@@ -49,7 +49,7 @@ class Intent(unittest.TestCase):
 
 class Opening(unittest.TestCase):
     def test_configuration_commands_leave_the_opening_open(self):
-        session = {}
+        session = {"intent": None}
         sl.on_command(session, "<command-name>/clear</command-name><command-args></command-args>", "/w")
         sl.on_command(session, "<command-name>/model</command-name><command-args>opus</command-args>", "/w")
         self.assertIsNone(session.get("intent"))
@@ -57,22 +57,35 @@ class Opening(unittest.TestCase):
         self.assertEqual(session["intent"], "take")
 
     def test_a_command_record_is_the_opening_and_later_turns_do_not_relabel_it(self):
-        session = {}
+        session = {"intent": None}
         sl.on_command(session, "<command-message>scope</command-message>\n<command-name>/scope</command-name>", "/w")
         sl.on_human_turn(session, "Drops approved", "/w")
         self.assertEqual(session["intent"], "scope")
 
     def test_typed_commands_count_like_command_records(self):
-        session = {}
+        session = {"intent": None}
         sl.on_human_turn(session, "/clear", "/w")
         self.assertIsNone(session.get("intent"))
         sl.on_human_turn(session, "$scope obs-b2cedd", "/w")
         self.assertEqual(session["intent"], "scope")
 
-    def test_a_path_is_not_a_command(self):
-        session = {}
-        sl.on_human_turn(session, "/mnt/ssd/x is broken", "/w")
-        self.assertEqual(session["intent"], "other")
+    def test_a_path_or_variable_is_not_a_command(self):
+        for text in ("/mnt/ssd/x is broken", "$HOME is unset"):
+            with self.subTest(text=text):
+                session = {"intent": None}
+                sl.on_human_turn(session, text, "/w")
+                self.assertEqual(session["intent"], "other")
+
+    def test_a_configuration_command_typed_ahead_of_the_prompt_is_skipped(self):
+        session = {"intent": None}
+        sl.on_human_turn(session, "/clear\nLet's take obs-b2cedd", "/w")
+        self.assertEqual(session["intent"], "take")
+
+    def test_state_saved_before_the_labels_leaves_the_opening_unknown(self):
+        session = {"human_turns": 3}
+        sl.on_command(session, "<command-name>/scope</command-name>", "/w")
+        sl.on_human_turn(session, "Let's take obs-b2cedd", "/w")
+        self.assertNotIn("intent", session)
 
 
 class Outcome(unittest.TestCase):
@@ -86,6 +99,11 @@ class Outcome(unittest.TestCase):
             "**Revise before planning.** I reviewed the spec.": "review-revise",
             "I'd change three things in this spec.": "review-revise",
             "Plan revision 3 is ready for your approval: all findings are folded in.": "parked",
+            "I need your approval before merging the branch.": "parked",
+            "Approve the revised plan? I recommend it because it removes a review.": "parked",
+            "Done. The fixture is updated.": "done",
+            "Nothing was merged; the branch waits on CI.": "other",
+            "The fix has not landed yet.": "other",
             "Scoped two MM30 follow-ups and shelved one.": "scoped",
             "Yes. I filed two follow-ups under the existing goal.": "filed",
             "Dropped ops-e83c0c as a duplicate.": "dropped",

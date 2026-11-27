@@ -55,6 +55,9 @@ commits = { rule = "rate", denominator = "active_hours", inputs = { codex = ["ca
 test_runs = { rule = "rate", denominator = "active_hours", inputs = { codex = ["calls[].input_text"], claude-code = ["calls[].command"] } }
 waits = { rule = "transform", transform = "long_waits", denominator = "human_turns", inputs = {} }
 harness_version = { exclude = "dimension" }
+# Labels to stratify by (evidence/session_labels.py), NULL until a file is reparsed.
+intent = { exclude = "dimension", null_share = false }
+outcome = { exclude = "dimension", null_share = false }
 
 [columns.turns]
 file_id = { exclude = "id" }

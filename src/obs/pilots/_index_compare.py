@@ -9,11 +9,12 @@ from obs.evidence import failures
 FILES_OPERATIONAL = frozenset(('file_id','indexed_at_ms','extractors','parser_state'))
 
 
-# Old schemas lack the failure columns, decoder 26's injection text parts and the files'
-# store origin and indexing host. Each column is projected out only when a build lacks it;
-# one both builds have is compared in full.
+# Old schemas lack the failure columns, decoder 26's injection text parts, the files' store
+# origin and indexing host, and the session labels. Each column is projected out only when a
+# build lacks it; one both builds have is compared in full.
 LABELS = {'tool_calls': failures.CALL_COLUMNS, 'tool_commands': failures.COMMAND_COLUMNS,
-          'injections': ('text_parts',), 'files': ('store_origin', 'index_host')}
+          'injections': ('text_parts',), 'files': ('store_origin', 'index_host'),
+          'sessions': ('intent', 'outcome')}
 
 # Tables an older schema lacks: loaded from the environment ledger, not from transcripts. A
 # table one side lacks is left out; two builds that both have it compare it in full.

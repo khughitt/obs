@@ -640,7 +640,7 @@ def make_index(path, sessions):
                      "NULL, 'none', '{}', 0, 0, ?, '')", (db.FILE_SCHEMA,))
         for harness, session, parent in sessions:
             conn.execute("INSERT INTO sessions VALUES (1, ?, ?, 'p', 'main', '/c', 'cli', 'm', ?, NULL, "
-                         "0, 1, 0, 9999, 0, 0, 0, 0, 0, 0.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL)",
+                         "0, 1, 0, 9999, 0, 0, 0, 0, 0, 0.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL)",
                          (harness, session, parent))
     finally:
         conn.close()

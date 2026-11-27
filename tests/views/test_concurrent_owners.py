@@ -114,7 +114,7 @@ class ConcurrentOwnershipTests(unittest.TestCase):
                           "1, 1, 1, 1, NULL, 'none', '{}', 0, 0, 13, '')")
         self.conn.execute("INSERT INTO sessions VALUES (29, 'claude-code', 'agent-nest', 'demo', "
                           "'main', '/c', 'cli', 'm', ?, NULL, 1, 1, ?, ?, 1, 1, 0, 0, 0, 1.0, "
-                          "0, 0, 0, 0, '{}', 0, 0, '[]', NULL)",
+                          "0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL)",
                           (parent_session, at(0), at(190)))
         self.conn.execute("INSERT INTO dispatch_prompts VALUES (21, 'claude-code', 'agent-sa', "
                           "'call-nest', 'agent-nest', ?, ?)", (at(171), json.dumps([C])))

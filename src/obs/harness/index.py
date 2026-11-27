@@ -942,9 +942,11 @@ class IndexAdapter:
         rows=[]
         for session in state.get('consumer',{}).get('sessions',{}).values():
             row={k:v for k,v in session.items() if k not in internal}
-            # A session with no opening or no assistant text yet is labelled 'none'.
-            row['intent'] = row['intent'] or 'none'
-            row['outcome'] = row['outcome'] or 'none'
+            # A session with no opening or no assistant text yet is labelled 'none'. Reader
+            # state saved before the labels (the spend readers keep theirs across runs) has
+            # no label keys; its labels stay unknown (NULL).
+            for label in ('intent', 'outcome'):
+                row[label] = (row[label] or 'none') if label in row else None
             # The harness-specific interactive populations are existing measurement policy.
             row['interactive'] = (None if row['subagent'] is None else
                                   not row['subagent'] if self.harness == 'agy' else

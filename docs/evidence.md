@@ -216,14 +216,17 @@ are `take`, `pair`, `brief` (a prompt another agent wrote), `review`, `scope`, `
 `other-skill`, `other`, `test` (a probe, by working directory or prompt shape) and
 `none` (no opening). These extend the 28-day first-prompt inspection's buckets
 (hq-83c787) with the phrasing variants since. `sessions.outcome` comes from the first
-two sentences of the last nonempty assistant text: `done`, `review-accept`,
+two sentences, within 300 characters, of the last nonempty assistant text: `done`, `review-accept`,
 `review-revise`, `scoped`, `filed`, `dropped`, `recorded`, `parked`,
 `recommend-next`, `running`, `question` (the text ends with one), `other` and `none`.
+`parked` also covers a request for the user's approval or decision, which is checked
+before the review verdicts; `done` is skipped when the lead negates it.
 The labels are only as good as these patterns. Their rule order settles a text that
 matches several labels. A rule change bumps `session_labels.VERSION`, which is part of
 the extractor stamp, so every file is reparsed. Rows from files not yet reparsed hold
-NULL. The labels mean the same for every harness, but only interactive sessions open
-with a person's prompt.
+NULL, as do sessions restored from reader state saved before the labels (the spend
+readers keep theirs across runs). The labels mean the same for every harness, but only
+interactive sessions open with a person's prompt.
 
 The index keeps compaction evidence per event. It counts a Claude summary once and
 joins its explicit idle notice by the decoder's boundary ID. A manual Claude trigger

@@ -79,7 +79,7 @@ def build(conn):
                      "0, 0, 13, '')", (file_id, harness, f"/concurrency-{file_id}", file_id))
         conn.execute("INSERT INTO sessions VALUES (?, ?, ?, 'demo', 'main', '/c', 'cli', 'm', "
                      "?, NULL, ?, 1, ?, ?, 1, 1, 0, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', "
-                     "NULL)", (file_id, harness, sid, parent, subagent, at(0), at(160)))
+                     "NULL, NULL, NULL)", (file_id, harness, sid, parent, subagent, at(0), at(160)))
     for task_id in (A, B, G, G1, G2, Z, C, CA, CB):
         conn.execute("INSERT INTO task_records (project, task_id, status, title, child_count, "
                      "indexed_at_ms) VALUES ('demo', ?, 'done', ?, 0, 1)", (task_id, task_id))

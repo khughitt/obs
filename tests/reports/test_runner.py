@@ -38,7 +38,7 @@ class ReportTests(unittest.TestCase):
                   "indexed_at_ms, missing_since_ms, usage_source, parser_state, partial_tail, "
                   "malformed_lines, indexed_schema, extractors) VALUES (1, 'claude-code', '/a', 1, 1, 1, 1, 1, NULL, 'none', '{}', 0, 0, 1, '')")
         c.execute("INSERT INTO sessions VALUES (1, 'claude-code', 's', 'demo', 'main', '/c', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2000, "
-                  "2, 3, 1, 0, 0, 10.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL)")
+                  "2, 3, 1, 0, 0, 10.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL)")
         turn(c, 1, "s", "r1", 1, 1000, 0, 1000, 100, 0, 400, 40)     # 4 bytes/token on output
         turn(c, 1, "s", "r2", 2, 1500, 1000, 500, 50, 10, 160, 20)
         c.execute("INSERT INTO injections VALUES (1, 'claude-code', 's', 0, 0, 'r1', 900, 'skill_listing', NULL, 2000, NULL)")
@@ -261,7 +261,7 @@ class ReportTests(unittest.TestCase):
                   "indexed_at_ms, missing_since_ms, usage_source, parser_state, partial_tail, "
                   "malformed_lines, indexed_schema, extractors) VALUES (2, 'claude-code', '/old', 2, 1, 1, 1, 1, NULL, 'none', '{}', 0, 0, 1, '')")
         c.execute("INSERT INTO sessions VALUES (2, 'claude-code', 'old', 'demo', 'main', '/c', 'cli', 'm', NULL, NULL, 0, 1, 10, 20, "
-                  "1, 1, 0, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL)")
+                  "1, 1, 0, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL)")
         turn(c, 2, "old", "o1", 1, 9000, 0, 9000, 10, 0, 40, 4, at=10)
         everything = runner.run_view(c, "cache", project="demo", declarations=DECLARATIONS)[0]
         recent = runner.run_view(c, "cache", project="demo", since_ms=1000, now_ms=86_400_000 + 1000, declarations=DECLARATIONS)[0]
@@ -274,7 +274,7 @@ class ReportTests(unittest.TestCase):
                   "indexed_at_ms, missing_since_ms, usage_source, parser_state, partial_tail, "
                   "malformed_lines, indexed_schema, extractors) VALUES (3, 'claude-code', '/b', 3, 1, 1, 1, 1, NULL, 'none', '{}', 0, 0, 1, '')")
         c.execute("INSERT INTO sessions VALUES (3, 'claude-code', 's2', 'demo', 'main', '/c', 'cli', 'm', NULL, NULL, 0, 1, 1000, 3000, "
-                  "3, 4, 1, 0, 0, 12.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL)")
+                  "3, 4, 1, 0, 0, 12.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL)")
         turn(c, 3, "s2", "r1", 1, 1000, 0, 1000, 100, 0, 400, 40)
         turn(c, 3, "s2", "r2", 2, 1500, 1000, 500, 50, 10, 160, 20)
         turn(c, 3, "s2", "r3", 3, 1800, 1500, 300, 40, 0, 160, 20)
@@ -301,11 +301,11 @@ class ReportTests(unittest.TestCase):
                   "(5, 'claude-code', '/moved/z', 5, 1, 1, 1, 2, NULL, 'none', '{}', 0, 0, 1, '')")
         c.execute("INSERT INTO sessions VALUES "
                   "(3, 'claude-code', 's', 'demo', 'main', '/moved', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2000, "
-                  "2, 3, 1, 0, 0, 10.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "2, 3, 1, 0, 0, 10.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(4, 'claude-code', 's-zero', 'demo', 'main', '/c', 'cli', 'm', NULL, NULL, 0, 1, 1200, 1300, "
-                  "0, 0, 0, 0, 0, 0.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "0, 0, 0, 0, 0, 0.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(5, 'claude-code', 's-zero', 'demo', 'main', '/moved', 'cli', 'm', NULL, NULL, 0, 1, 1200, 1300, "
-                  "0, 0, 0, 0, 0, 0.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL)")
+                  "0, 0, 0, 0, 0, 0.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL)")
         turn(c, 3, "s", "r1", 1, 1000, 0, 1000, 100, 0, 400, 40)
         turn(c, 3, "s", "r2", 2, 1500, 1000, 500, 50, 10, 160, 20)
         c.execute("INSERT INTO injections VALUES (3, 'claude-code', 's', 0, 0, 'r1', 900, 'skill_listing', NULL, 2000, NULL)")
@@ -352,41 +352,41 @@ class ReportTests(unittest.TestCase):
                   "(21, 'claude-code', '/moved/turn-loss', 21, 1, 1, 1, 2, NULL, 'none', '{}', 0, 0, 1, '')")
         c.execute("INSERT INTO sessions VALUES "
                   "(3, 'claude-code', 's', 'demo', 'main', '/moved', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2500, "
-                  "3, 4, 1, 0, 0, 11.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "3, 4, 1, 0, 0, 11.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(6, 'claude-code', 's2', 'demo', 'main', '/moved', 'cli', 'm', NULL, NULL, 0, 1, 1000, 3000, "
-                  "4, 5, 1, 0, 0, 12.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "4, 5, 1, 0, 0, 12.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(7, 'claude-code', 'trunc', 'demo', 'main', '/c', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2000, "
-                  "2, 2, 1, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "2, 2, 1, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(8, 'claude-code', 'trunc', 'demo', 'main', '/moved', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2000, "
-                  "2, 2, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "2, 2, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(8, 'claude-code', 'other-in-8', 'demo', 'main', '/moved', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2000, "
-                  "0, 0, 1, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "0, 0, 1, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(9, 'claude-code', 'both-live', 'demo', 'main', '/moved', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2000, "
-                  "1, 1, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "1, 1, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(10, 'claude-code', 'both-live', 'demo', 'main', '/moved', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2000, "
-                  "1, 1, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "1, 1, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(11, 'claude-code', 'both-gone', 'demo', 'main', '/c', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2000, "
-                  "1, 1, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "1, 1, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(12, 'claude-code', 'both-gone', 'demo', 'main', '/c', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2000, "
-                  "1, 1, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "1, 1, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(13, 'claude-code', 'ht-loss', 'demo', 'main', '/c', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2000, "
-                  "3, 0, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "3, 0, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(14, 'claude-code', 'ht-loss', 'demo', 'main', '/moved', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2000, "
-                  "1, 0, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "1, 0, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(15, 'claude-code', 'te-loss', 'demo', 'main', '/c', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2000, "
-                  "1, 0, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "1, 0, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(16, 'claude-code', 'te-loss', 'demo', 'main', '/moved', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2000, "
-                  "1, 0, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "1, 0, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(17, 'claude-code', 'cont', 'demo', 'main', '/c', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2000, "
-                  "2, 2, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "2, 2, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(18, 'claude-code', 'cont', 'demo', 'main', '/moved', 'cli', 'm', NULL, NULL, 0, 1, 1000, 3000, "
-                  "4, 4, 0, 0, 0, 10.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "4, 4, 0, 0, 0, 10.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(19, 'claude-code', 'cont-fork', 'demo', 'main', '/moved', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2500, "
-                  "3, 3, 0, 0, 0, 8.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "3, 3, 0, 0, 0, 8.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(20, 'claude-code', 'turn-loss', 'demo', 'main', '/c', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2000, "
-                  "2, 2, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL), "
+                  "2, 2, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL), "
                   "(21, 'claude-code', 'turn-loss', 'demo', 'main', '/moved', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2000, "
-                  "2, 2, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL)")
+                  "2, 2, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL)")
         for fid, sid in ((3, "s"), (6, "s2")):
             turn(c, fid, sid, "r1", 1, 1000, 0, 1000, 100, 0, 400, 40)
             turn(c, fid, sid, "r2", 2, 1500, 1000, 500, 50, 10, 160, 20)
@@ -437,7 +437,7 @@ class ReportTests(unittest.TestCase):
                           "malformed_lines, indexed_schema, extractors) VALUES (?, 'claude-code', ?, ?, 1, 1, 1, 1, NULL, 'none', '{}', 0, 0, 1, '')",
                           (file_id, f'/file{file_id}', file_id))
         self.conn.execute("INSERT INTO sessions VALUES (?, 'claude-code', ?, ?, 'main', '/c', 'cli', 'm', NULL, ?, ?, 1, 1000, 3000, "
-                          "1, 2, 0, 0, 0, 3600, 1, 0, 0, 0, '{}', 0, 0, '[]', NULL)",
+                          "1, 2, 0, 0, 0, 3600, 1, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL)",
                           (file_id, sid, project, superseded, subagent))
 
     def add_cost_session(self, file_id, harness, sid, parent=None, subagent=0):
@@ -448,7 +448,7 @@ class ReportTests(unittest.TestCase):
             (file_id, harness, f"/cost-{file_id}", file_id))
         self.conn.execute(
             "INSERT INTO sessions VALUES (?, ?, ?, 'demo', 'main', '/c', 'cli', 'm', ?, NULL, ?, 1, "
-            "9000, 18000, 1, 1, 0, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL)",
+            "9000, 18000, 1, 1, 0, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL)",
             (file_id, harness, sid, parent, subagent))
 
     def add_cost_turn(self, file_id, harness, sid, response_id, at_ms, output=10, effort=None):
@@ -791,7 +791,7 @@ class ReportTests(unittest.TestCase):
                   "indexed_at_ms, missing_since_ms, usage_source, parser_state, partial_tail, "
                   "malformed_lines, indexed_schema, extractors) VALUES (5, 'codex', '/x', 5, 1, 1, 1, 1, NULL, 'none', '{}', 0, 0, 2, '')")
         c.execute("INSERT INTO sessions VALUES (5, 'codex', 'cx', 'demo', 'main', '/c', 'codex-tui', 'g1', NULL, NULL, 0, 1, 1000, 2000, "
-                  "1, 1, 2, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL)")
+                  "1, 1, 2, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL)")
         c.execute("INSERT INTO turns VALUES (5, 'codex', 'cx', 'tc:cx:1', 1, 1001, NULL, 10, 0, 0, 10, 2, 0, NULL, 0, 8, 3, '{}', NULL)")
         c.execute("INSERT INTO skill_calls VALUES (5, 'codex', 'cx', 'tc:cx:1', 'ka', 1001, 'brainstorming', 'inferred', 'exec')")
         c.execute("INSERT INTO skill_calls VALUES (5, 'codex', 'cx', NULL, 'kb', 1002, 'brainstorming', 'inferred', 'exec')")
@@ -799,7 +799,7 @@ class ReportTests(unittest.TestCase):
                   "indexed_at_ms, missing_since_ms, usage_source, parser_state, partial_tail, "
                   "malformed_lines, indexed_schema, extractors) VALUES (6, 'codex', '/y', 6, 1, 1, 1, 1, NULL, 'none', '{}', 0, 0, 2, '')")
         c.execute("INSERT INTO sessions VALUES (6, 'codex', 'cy', 'demo', 'main', '/c', 'codex-tui', NULL, NULL, NULL, 0, 1, 1000, 2000, "
-                  "1, 1, 1, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL)")
+                  "1, 1, 1, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL)")
         c.execute("INSERT INTO skill_calls VALUES (6, 'codex', 'cy', NULL, 'kc', 1003, 'brainstorming', 'inferred', 'exec_command')")
 
         rows = runner.run_view(c, "skills")
@@ -830,7 +830,7 @@ class ReportTests(unittest.TestCase):
                   "indexed_at_ms, missing_since_ms, usage_source, parser_state, partial_tail, "
                   "malformed_lines, indexed_schema, extractors) VALUES (5, 'codex', '/x', 5, 1, 1, 1, 1, NULL, 'none', '{}', 0, 0, 16, '')")
         c.execute("INSERT INTO sessions VALUES (5, 'codex', 'cx', 'other', 'main', '/c', 'codex-tui', 'g1', NULL, NULL, 0, 1, 1000, 2000, "
-                  "1, 1, 3, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL)")
+                  "1, 1, 3, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL)")
         c.execute(insert, (5, "codex", "cx", "x1", "exec", 9000, "dropped", 15808, None))
         c.execute(insert, (5, "codex", "cx", "x2", "exec", 9000, "dropped", 40000, None))
         c.execute(insert, (5, "codex", "cx", "x3", "exec", 100, "none", None, None))
@@ -877,7 +877,7 @@ class ReportTests(unittest.TestCase):
                   "indexed_at_ms, missing_since_ms, usage_source, parser_state, partial_tail, "
                   "malformed_lines, indexed_schema, extractors) VALUES (2, 'claude-code', '/old', 2, 1, 1, 1, 1, NULL, 'none', '{}', 0, 0, 1, '')")
         c.execute("INSERT INTO sessions VALUES (2, 'claude-code', 'old', 'demo', 'main', '/c', 'cli', 'm', NULL, NULL, 0, 1, 10, 20, "
-                  "1, 1, 0, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL)")
+                  "1, 1, 0, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL)")
         c.execute("INSERT INTO skill_calls VALUES (2, 'claude-code', 'old', NULL, 'ko', 15, 'tasks', 'native', 'Skill')")
         c.execute("INSERT INTO skill_calls VALUES (1, 'claude-code', 's', 'r1', 'k1', 1001, 'tasks', 'native', 'Skill')")
         self.assertEqual(sum(r["invocations"] for r in runner.run_view(c, "skills")), 2)
@@ -937,9 +937,9 @@ class ReportTests(unittest.TestCase):
                   "indexed_at_ms, missing_since_ms, usage_source, parser_state, partial_tail, "
                   "malformed_lines, indexed_schema, extractors) VALUES (3, 'claude-code', '/copy', 3, 1, 1, 1, 1, NULL, 'none', '{}', 0, 0, 5, '')")
         c.execute("INSERT INTO sessions VALUES (2, 'claude-code', 'agent-1', 'demo', 'main', '/c', 'cli', 'm', 's', NULL, 1, 0, 1000, 2000, "
-                  "0, 1, 1, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL)")
+                  "0, 1, 1, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL)")
         c.execute("INSERT INTO sessions VALUES (3, 'claude-code', 's', 'demo', 'main', '/c', 'cli', 'm', NULL, NULL, 0, 1, 1000, 2000, "
-                  "0, 1, 1, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL)")
+                  "0, 1, 1, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL)")
         quiet = lambda minutes: json.dumps({"reason": "quiet", "waiting_on": "user",
                                             "needs": "idle", "minutes": minutes})
         self.add_task("demo-q")
@@ -1247,7 +1247,7 @@ class ReportTests(unittest.TestCase):
     def test_quiet_runs_follow_nested_subagents_once(self):
         self.quiet_fixture()
         self.conn.execute("INSERT INTO sessions VALUES (2, 'claude-code', 'agent-2', 'demo', 'main', '/c', 'cli', 'm', 'agent-1', NULL, 1, 0, 1000, 2000, "
-                          "0, 1, 1, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL)")
+                          "0, 1, 1, 0, 0, 1.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL)")
         self.add_run(2, "agent-2", "r10", 7_200_000, 7_500_000)
         row = runner.run_view(self.conn, "quiet", task_id="demo-q")["rows"][0]
         sources = [run["source"] for run in row["run_list"]]
@@ -1273,7 +1273,7 @@ class ReportTests(unittest.TestCase):
                           "malformed_lines, indexed_schema, extractors) VALUES "
                           "(2, 'agy', '/b', 2, 1, 1, 1, 1, NULL, 'record', '{}', 0, 0, 20, '')")
         self.conn.execute("INSERT INTO sessions VALUES (2, 'agy', 's-agy', 'demo', 'main', '/c', NULL, 'agy-m', "
-                          "NULL, NULL, 0, 1, 1000, 2000, 1, 1, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL)")
+                          "NULL, NULL, 0, 1, 1000, 2000, 1, 1, 0, 0, 0, 5.0, 0, 0, 0, 0, '{}', 0, 0, '[]', NULL, NULL, NULL)")
         self.conn.execute("INSERT INTO skill_calls VALUES (2, 'agy', 's-agy', NULL, 'skill:1', 1500, 'tasks', 'inferred', '/skills/tasks/SKILL.md')")
         rows = runner.run_view(self.conn, "skills", harness="agy", now_ms=2000)
         self.assertEqual(rows, [{"harness": "agy", "skill": "tasks", "kind": "inferred", "project": "demo",

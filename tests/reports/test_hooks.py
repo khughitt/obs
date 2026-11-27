@@ -70,7 +70,7 @@ class HookReportTests(unittest.TestCase):
     def session(self, sid, project, subagent=False, waits=()):
         self.conn.execute(
             "INSERT INTO sessions VALUES (1, 'claude-code', ?, ?, 'main', '/c', 'cli', 'm', NULL, NULL, "
-            "?, 1, 0, 9999, 0, 0, 0, 0, 0, 0.0, 0, 0, 0, 0, '{}', 0, 0, ?, NULL)",
+            "?, 1, 0, 9999, 0, 0, 0, 0, 0, 0.0, 0, 0, 0, 0, '{}', 0, 0, ?, NULL, NULL, NULL)",
             (sid, project, int(subagent), json.dumps(list(waits))))
 
     def turn_end(self, sid, turn_end_id, at_ms, guard=False, guard_ms=None):

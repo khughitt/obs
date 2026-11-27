@@ -17,7 +17,7 @@ CONFIG = frozenset({"/clear", "/model", "/effort", "/login", "/status", "/copy",
 SCOPE_COMMANDS = frozenset({"/scope", "$scope"})
 COMMAND_NAME = re.compile(r"<command-name>\s*(\S+?)\s*</command-name>")
 COMMAND_ARGS = re.compile(r"<command-args>(.*?)</command-args>", re.S)
-TYPED_COMMAND = re.compile(r"^([/$][A-Za-z][\w:-]*)(?=\s|$)")
+TYPED_COMMAND = re.compile(r"^([/$][a-z][a-z0-9:-]*)(?=\s|$)")
 PASTE_TAG = re.compile(r"</?pasted_content[^>]*>")
 TEST_CWD = re.compile(r"/tmp/|relay-smoke|/cwd$|/wt$|bg-tasks")
 TEST_TEXT = re.compile(r"^(reply with (just )?the (single )?word|use the (agent|askuserquestion|shell) tool|"
@@ -38,7 +38,7 @@ INTENT_RULES = (
     ("execute", re.compile(r"^(let'?s |lets )?(execut|run superpowers|please run docs/plans|run the live cutover)", re.I)),
     ("review", re.compile(r"^(please |pleaes |plase )?r(e)?view\b|^please r(e)?view|^let'?s review (the|some|pr|#)", re.I)),
     ("next", re.compile(r"^(what (tasks )?should we tackle?|choose (the )?next|next-steps)", re.I)),
-    ("reply", re.compile(r"^(drops? approved|approve|> |review complete|\d\. |me:|okay great|i found one issue|"
+    ("reply", re.compile(r"^(drops? approved|approve|> |\d\. |me:|okay great|i found one issue|"
                          r"the brief|i'?ve finished|--- user ---)|"
                          rf"^{TASK_ID}\s*(:|-|–|—)\s", re.I)),
     ("relayed-status", re.compile(r"^(\S+-[0-9a-f]{6}|[a-z0-9]+-\d+) is (done|complete|parked for your|"
@@ -65,6 +65,10 @@ LEAD_SENTENCES = 2
 LEAD_END = re.compile(r"(?<=[.!?])\s+|\n")
 MARKUP = re.compile(r"[*_`#>]+|^\s*[-\d.]+\s+")
 OUTCOME_RULES = (
+    # A request for the user's decision comes first: it may name an approval or a revision.
+    ("parked", re.compile(r"\b(parked|waiting (on|for) your|awaiting your|needs? your (approval|decision|review)|"
+                          r"i need your|ready for your (\w+ )?(approval|review))\b|"
+                          r"^(approve|merge|proceed with|publish|push|run|activate)\b[^.?]*\?", re.I)),
     ("review-revise", re.compile(r"\b(revise|not ready|needs? (changes|revision|work)|"
                                  r"before (planning|execution|implementation|approv\w*|merg\w*)|"
                                  r"i'?d change|(recommend|request) (one |two |three )?(revisions?|changes)|"
@@ -72,9 +76,7 @@ OUTCOME_RULES = (
     ("review-accept", re.compile(r"\b(verdict: accept|accept(ed)? in round|accepted with|i recommend approv|"
                                  r"i'?d approve|i accept\b|recommend authoriz|(yes, )?approve (it|the|this|both|all)|lgtm|"
                                  r"looks (good|right|ready))", re.I)),
-    ("parked", re.compile(r"\b(parked|waiting (on|for) your|awaiting your|needs? your (approval|decision|review)|"
-                          r"i need your|ready for your (\w+ )?(approval|review))\b", re.I)),
-    ("done", re.compile(r"\b(is (done|closed|complete|merged|live)|are (done|closed|merged|live)|merged|"
+    ("done", re.compile(r"^done\b|\b(is (done|closed|complete|merged|live)|are (done|closed|merged|live)|merged|"
                         r"closed|completed|finished|landed|fixed)\b", re.I)),
     ("scoped", re.compile(r"^reviewed (\w+ ){1,3}(ideas|reports|entries)\b|\b(scoped|scope pass|scope queue|shelved|briefed|no (new|additional) tasks|"
                           r"(queue|inbox) is (now )?empty)\b", re.I)),
@@ -87,6 +89,9 @@ OUTCOME_RULES = (
                                   rf"{TASK_ID}))", re.I)),
     ("running", re.compile(r"\b(still running|i'?ll wait|is running|are running)\b", re.I)),
 )
+# "Nothing was merged" and "has not landed yet" report work that is not done.
+NOT_DONE = re.compile(r"\b(nothing|not|n't|no|never)\b[^.;]{0,40}\b(done|closed|complete|merged|live|"
+                      r"completed|finished|landed|fixed)\b", re.I)
 
 
 def _flat(text):
@@ -115,7 +120,7 @@ def outcome_of(text):
     lead = " ".join(LEAD_END.split(flat[:LEAD_CHARS])[:LEAD_SENTENCES])
     lead = MARKUP.sub("", lead).strip()
     for label, pattern in OUTCOME_RULES:
-        if pattern.search(lead):
+        if pattern.search(lead) and not (label == "done" and NOT_DONE.search(lead)):
             return label
     return "question" if flat.endswith("?") else "other"
 
@@ -129,10 +134,16 @@ def command_of(text):
     return name.group(1), (args.group(1).strip() if args else "")
 
 
+def _opening_open(session):
+    """True until the opening is labelled. A session restored from state saved before these
+    labels has no `intent` key: its opening may have passed unseen, so it stays unknown."""
+    return "intent" in session and session["intent"] is None
+
+
 def on_command(session, text, cwd):
     """A command record before the opening: a configuration command leaves the opening open;
     any other command is the opening."""
-    if session.get("intent") is not None:
+    if not _opening_open(session):
         return
     found = command_of(text)
     if found is None or found[0] in CONFIG:
@@ -141,12 +152,18 @@ def on_command(session, text, cwd):
 
 
 def on_human_turn(session, text, cwd):
-    if session.get("intent") is not None:
+    if not _opening_open(session):
         return
-    typed = TYPED_COMMAND.match(text.lstrip())
+    text = text.lstrip()
+    typed = TYPED_COMMAND.match(text)
     command = typed.group(1) if typed else None
     if command in CONFIG:
-        return
+        # A configuration command typed ahead of the prompt in the same turn: read the rest.
+        text = text[len(command):].lstrip()
+        if not text:
+            return
+        typed = TYPED_COMMAND.match(text)
+        command = typed.group(1) if typed else None
     session["intent"] = intent_of(text, cwd, command)
 
 

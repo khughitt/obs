@@ -51,6 +51,20 @@ class SessionLabelMappingTests(unittest.TestCase):
                           user('Thanks', 20))
         self.assertEqual((row['intent'], row['outcome']), ('take', 'done'))
 
+    def test_reader_state_saved_before_the_labels_gives_unknown_labels(self):
+        # The spend readers keep session state across runs; old sessions lack the label keys.
+        declaration = DECLARATIONS['claude-code']
+        state = {}
+        for value in (user("Let's take obs-b2cedd", 0), assistant('Done.', 10)):
+            list(index._map(value, state, harness='claude-code', declaration=declaration))
+        session = next(iter(state['sessions'].values()))
+        del session['intent'], session['outcome']
+        list(index._map(user('Thanks', 20), state, harness='claude-code', declaration=declaration))
+        adapter = index.IndexAdapter(None, None, declaration=declaration)
+        adapter.harness = 'claude-code'
+        [row] = adapter.session_rows({'consumer': state})
+        self.assertEqual((row['human_turns'], row['intent'], row['outcome']), (2, None, None))
+
     def test_a_session_without_an_opening_or_reply_is_labelled_none(self):
         [row] = self.rows(user('<command-name>/clear</command-name>', 0, marker='start'))
         self.assertEqual((row['human_turns'], row['intent'], row['outcome']), (0, 'none', 'none'))
