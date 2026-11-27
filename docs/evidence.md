@@ -224,8 +224,9 @@ before the review verdicts; `done` is skipped when the lead negates it.
 The labels are only as good as these patterns. Their rule order settles a text that
 matches several labels. A rule change bumps `session_labels.VERSION`, which is part of
 the extractor stamp, so every file is reparsed. Rows from files not yet reparsed hold
-NULL, as do sessions restored from reader state saved before the labels (the spend
-readers keep theirs across runs). The labels mean the same for every harness, but only
+NULL. A session restored from reader state saved before the labels (the spend readers
+keep theirs across runs) keeps a NULL intent, and its outcome stays NULL until its next
+assistant text. The labels mean the same for every harness, but only
 interactive sessions open with a person's prompt.
 
 The index keeps compaction evidence per event. It counts a Claude summary once and

@@ -90,8 +90,8 @@ OUTCOME_RULES = (
     ("running", re.compile(r"\b(still running|i'?ll wait|is running|are running)\b", re.I)),
 )
 # "Nothing was merged" and "has not landed yet" report work that is not done.
-NOT_DONE = re.compile(r"\b(nothing|not|n't|no|never)\b[^.;]{0,40}\b(done|closed|complete|merged|live|"
-                      r"completed|finished|landed|fixed)\b", re.I)
+DONE_WORDS = r"(done|closed|complete|merged|live|completed|finished|landed|fixed)\b"
+NOT_DONE = re.compile(rf"\b(nothing|not|never)\s+(\w+\s+){{0,2}}?{DONE_WORDS}|n't\s+(\w+\s+)?{DONE_WORDS}", re.I)
 
 
 def _flat(text):
@@ -120,7 +120,8 @@ def outcome_of(text):
     lead = " ".join(LEAD_END.split(flat[:LEAD_CHARS])[:LEAD_SENTENCES])
     lead = MARKUP.sub("", lead).strip()
     for label, pattern in OUTCOME_RULES:
-        if pattern.search(lead) and not (label == "done" and NOT_DONE.search(lead)):
+        negated = label == "done" and not lead.lower().startswith("done") and NOT_DONE.search(lead)
+        if pattern.search(lead) and not negated:
             return label
     return "question" if flat.endswith("?") else "other"
 
@@ -158,8 +159,9 @@ def on_human_turn(session, text, cwd):
     typed = TYPED_COMMAND.match(text)
     command = typed.group(1) if typed else None
     if command in CONFIG:
-        # A configuration command typed ahead of the prompt in the same turn: read the rest.
-        text = text[len(command):].lstrip()
+        # A configuration command typed ahead of the prompt in the same turn: its line is the
+        # command and its arguments; read the lines after it.
+        text = text.split("\n", 1)[1].lstrip() if "\n" in text else ""
         if not text:
             return
         typed = TYPED_COMMAND.match(text)

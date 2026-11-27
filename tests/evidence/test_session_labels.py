@@ -80,6 +80,9 @@ class Opening(unittest.TestCase):
         session = {"intent": None}
         sl.on_human_turn(session, "/clear\nLet's take obs-b2cedd", "/w")
         self.assertEqual(session["intent"], "take")
+        session = {"intent": None}
+        sl.on_human_turn(session, "/model opus\nLet's take obs-b2cedd", "/w")
+        self.assertEqual(session["intent"], "take")
 
     def test_state_saved_before_the_labels_leaves_the_opening_unknown(self):
         session = {"human_turns": 3}
@@ -104,6 +107,10 @@ class Outcome(unittest.TestCase):
             "Done. The fixture is updated.": "done",
             "Nothing was merged; the branch waits on CI.": "other",
             "The fix has not landed yet.": "other",
+            "The fix hasn't landed yet.": "other",
+            "Nothing was merged.": "other",
+            "Done — merged with no conflicts and closed obs-x.": "done",
+            "obs-x is done: no regressions, merged into main.": "done",
             "Scoped two MM30 follow-ups and shelved one.": "scoped",
             "Yes. I filed two follow-ups under the existing goal.": "filed",
             "Dropped ops-e83c0c as a duplicate.": "dropped",
