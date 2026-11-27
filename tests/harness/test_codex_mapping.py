@@ -10,7 +10,7 @@ from obs.evidence import coverage, failures
 from obs.harness.index import IndexAdapter
 from obs.index.db import Restart
 from support.codex_index_facts import client_for, mapped, shared_coverage, stream, frames, framed
-from support.index_facts import source
+from support.index_facts import original_session_rows, source
 from support.off_task_fixtures import RELAY_FUNCTION_ROWS, RELAY_ROWS
 
 
@@ -68,7 +68,7 @@ class CodexMapping(unittest.TestCase):
                 stored.update(kept_rows(map(unlabelled, rows)))
                 expected = step['expected']
                 self.assertEqual(stored, kept_rows(expected['rows']))
-                self.assertEqual(sessions, expected['sessions'])
+                self.assertEqual(original_session_rows(sessions), expected['sessions'])
                 self.assertEqual(list(shared_coverage(coverage.rows(consumer))), expected['coverage'])
                 self.assertEqual({key: consumer.get(key) for key in expected['state']}, expected['state'])
                 checkpoints.append((decoder, consumer, stored))

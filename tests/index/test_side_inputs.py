@@ -29,7 +29,9 @@ class SideInputsTests(unittest.TestCase):
         conn.close()
         conn = db.open_index(state)
         self.addCleanup(conn.close)
-        self.assertEqual(conn.execute('SELECT * FROM sessions').fetchall(), before)
+        # The migration appends the session labels unfilled, after every older column.
+        self.assertEqual(conn.execute('SELECT * FROM sessions').fetchall(),
+                         [row + (None, None) for row in before])
         conn.execute('UPDATE sessions SET subagent=NULL,interactive=NULL')
         self.assertEqual(conn.execute('SELECT subagent,interactive FROM sessions').fetchall(), [(None, None)])
         self.assertEqual(conn.execute('SELECT * FROM live_sessions').fetchall(), [])

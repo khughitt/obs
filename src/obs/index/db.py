@@ -16,6 +16,7 @@ from obs.evidence import call_targets
 from obs.evidence import coverage
 from obs.state import private, state_directory
 from obs.evidence import review_text
+from obs.evidence import session_labels
 from obs.evidence import failures
 from obs.evidence import shell_clear
 
@@ -50,8 +51,8 @@ NOTICE_SCHEMA = 12
 TRUNCATION_SCHEMA = 16
 DAY_MS = 86_400_000
 DECODER_EXTRACTOR = f"decoder:{pinned_revision(Path(__file__).resolve().parents[3])}"
-_SHARED_EXTRACTORS = ",".join((shell_clear.VERSION, review_text.VERSION, calls.PLACE_VERSION,
-                              "truncation-v2", "activity-runs-v1", "index-mapping-v2",
+_SHARED_EXTRACTORS = ",".join((shell_clear.VERSION, review_text.VERSION, session_labels.VERSION,
+                              calls.PLACE_VERSION, "truncation-v2", "activity-runs-v1", "index-mapping-v2",
                               call_targets.VERSION, failures.VERSION, DECODER_EXTRACTOR))
 # Add a token here when an extractor change affects only the named harness.
 _HARNESS_EXTRACTORS: dict[str, tuple[str, ...]] = {}
@@ -104,6 +105,9 @@ OUTCOME_COLUMNS = {
     "env_records": {"full_digest": "TEXT"},
     # Decoder 26's per-part {sha256, utf8_bytes} list as compact JSON; NULL for a non-text piece.
     "injections": {"text_parts": "TEXT"},
+    # session_labels' intent and outcome; NULL until the file is reparsed, which the
+    # extractor stamp's session_labels.VERSION forces.
+    "sessions": {"intent": "TEXT", "outcome": "TEXT"},
 }
 
 SCHEMA = """
@@ -127,6 +131,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   questions INTEGER NOT NULL, questions_with_rec INTEGER NOT NULL, rec_accepted INTEGER NOT NULL,
   rec_free_text INTEGER NOT NULL, tasks_cmds TEXT NOT NULL, commits INTEGER NOT NULL,
   test_runs INTEGER NOT NULL, waits TEXT NOT NULL, harness_version TEXT,
+  intent TEXT, outcome TEXT,
   PRIMARY KEY (file_id, session_id));
 CREATE TABLE IF NOT EXISTS compaction_events (
   file_id INTEGER NOT NULL REFERENCES files(file_id), harness TEXT NOT NULL,

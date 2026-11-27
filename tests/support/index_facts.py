@@ -37,6 +37,12 @@ def original_index_rows(rows):
             for row in rows if row['table'] != 'compaction_events']
 
 
+def original_session_rows(sessions):
+    """The frozen session oracles predate the session intent and outcome labels."""
+    return [{key: value for key, value in row.items() if key not in ('intent', 'outcome')}
+            for row in sessions]
+
+
 def wire_client(responses):
     client = IndexClient.__new__(IndexClient)
     client.harnesses = ("claude-code",)

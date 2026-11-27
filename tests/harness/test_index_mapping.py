@@ -8,7 +8,8 @@ from obs.decoder import DecoderError
 from obs.evidence import coverage
 from obs.index import db
 from obs.harness.index import IndexAdapter
-from support.index_facts import CORPUS, frames, original_index_rows, restore, source, wire_client
+from support.index_facts import (CORPUS, frames, original_index_rows, original_session_rows, restore,
+                                 source, wire_client)
 
 
 class MappingTests(unittest.TestCase):
@@ -34,13 +35,13 @@ class MappingTests(unittest.TestCase):
             with self.assertRaisesRegex(AttributeError,'items'):
                 for row in adapter.parse([],state):rows.append(row)
             self.assertEqual(original_index_rows(rows),control['rows'])
-            self.assertEqual(adapter.session_rows(state),control['sessions'])
+            self.assertEqual(original_session_rows(adapter.session_rows(state)),control['sessions'])
             # The old coverage is partial-use-site evidence; no new checkpoint is accepted.
             self.assertNotIn('decoder',state)
             return
         rows,sessions,state,_=self.mapped(case['full'])
         self.assertEqual(original_index_rows(rows),control['rows'],name)
-        self.assertEqual(sessions,control['sessions'],name)
+        self.assertEqual(original_session_rows(sessions),control['sessions'],name)
         self.assertEqual(coverage.rows(state),(control['records'],control['fields']),name)
 
     def test_null_components_reproduce_old_zero_arithmetic(self):
@@ -60,7 +61,7 @@ class MappingTests(unittest.TestCase):
         for values,control in zip(case['replay'],case['control']['replay'],strict=True):
             rows,sessions,state,_=self.mapped(values,state)
             self.assertEqual(original_index_rows(rows),restore(control['rows']))
-            self.assertEqual(sessions,control['sessions'])
+            self.assertEqual(original_session_rows(sessions),control['sessions'])
             self.assertEqual(coverage.rows(state),(control['records'],control['fields']))
 
     def test_questions_review_active_time_and_commands_remain_consumer_rules(self):
@@ -200,7 +201,7 @@ class MappingTests(unittest.TestCase):
                 with self.subTest(name=name,through_line=control['through_line']):
                     rows,sessions,state,_=self.mapped(values,state)
                     self.assertEqual(original_index_rows(rows),restore(control['rows']))
-                    self.assertEqual(sessions,control['sessions'])
+                    self.assertEqual(original_session_rows(sessions),control['sessions'])
                     self.assertEqual(coverage.rows(state),(control['records'],control['fields']))
 
     def test_wire_unavailable_totals_keep_finite_components_and_exact_huge_integer(self):

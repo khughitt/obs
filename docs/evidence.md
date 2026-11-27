@@ -207,6 +207,24 @@ transcript-reader coverage. Antigravity spend is not yet qualified (privately
 tracked as obs-7cd8ba); spend monitoring keeps its separate Claude Code/Codex
 population.
 
+Each session row carries two rule-based labels from `evidence/session_labels.py`,
+which reads text during indexing and keeps only the label. `sessions.intent` comes from
+the opening: the first human turn, or a Claude command record such as `/scope`, after
+any configuration commands (`/clear`, `/model`, `/effort` and the like). Its values
+are `take`, `pair`, `brief` (a prompt another agent wrote), `review`, `scope`, `next`,
+`execute`, `question`, `idea`, `relayed-status`, `reply`, `quiet-window`,
+`other-skill`, `other`, `test` (a probe, by working directory or prompt shape) and
+`none` (no opening). These extend the 28-day first-prompt inspection's buckets
+(hq-83c787) with the phrasing variants since. `sessions.outcome` comes from the first
+two sentences of the last nonempty assistant text: `done`, `review-accept`,
+`review-revise`, `scoped`, `filed`, `dropped`, `recorded`, `parked`,
+`recommend-next`, `running`, `question` (the text ends with one), `other` and `none`.
+The labels are only as good as these patterns. Their rule order settles a text that
+matches several labels. A rule change bumps `session_labels.VERSION`, which is part of
+the extractor stamp, so every file is reparsed. Rows from files not yet reparsed hold
+NULL. The labels mean the same for every harness, but only interactive sessions open
+with a person's prompt.
+
 The index keeps compaction evidence per event. It counts a Claude summary once and
 joins its explicit idle notice by the decoder's boundary ID. A manual Claude trigger
 remains unknown for idle/pressure reporting. Codex compactions set

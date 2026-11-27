@@ -3,7 +3,7 @@ import hashlib
 import json
 import re
 from obs.decoder import DecoderError
-from obs.evidence import calls, call_targets, coverage, dispatch, failures, review_text, waits
+from obs.evidence import calls, call_targets, coverage, dispatch, failures, review_text, session_labels, waits
 from obs.harness import activity_runs
 from obs.harness import _compactions
 from obs.harness import _failure_labels
@@ -139,6 +139,8 @@ def _session(state, identity, harness):
         "commits": 0,
         "test_runs": 0,
         "waits": [],
+        "intent": None,
+        "outcome": None,
         "_last_ms": None,
         "_last_assistant_ms": None,
         "_prompt_bytes": 0,
@@ -256,6 +258,14 @@ def _human(message):
             and ('pasted_content' in starts or not tagged and not origin['unrecognized_tag']['joined']))
 
 
+def _command_record(message):
+    """A Claude command record: the user ran a slash command, which the human rule excludes."""
+    origin = message['origin']
+    return ('meta' not in origin['flags']
+            and any(m['name'] == 'command_name' and m['joined'] in ('start', 'inside')
+                    for m in origin['markers']))
+
+
 def _compaction(facts, session, offset, at_ms):
     event_id = facts.get('id')
     if facts['rule'] == 'compact_boundary':
@@ -343,6 +353,7 @@ def _map(event, state, *, harness, declaration):
             request['output_text_bytes'] += message['assistant_output_bytes']
             for block in message['blocks']:
                 review_text.on_assistant_text(session,block['text'])
+                session_labels.on_assistant_text(session,block['text'])
         session['model_first'] = session['model_first'] or request['model']
         for fact in event['calls']:
             kind, call_id = fact['kind'],fact['id']
@@ -395,12 +406,16 @@ def _map(event, state, *, harness, declaration):
         if human:
             _human_turn(session, at_ms)
             session['_prompt_bytes'] = message['joined_bytes']
+            session_labels.on_human_turn(session, message['text'], session['cwd'])
             found = review_text.on_human_turn(session, message['text'])
             if found is not None:
                 yield {'table':'review_candidates','session_id':session_id,'record_offset':offset,'at_ms':at_ms,**found}
-        elif kinds is not None:
-            counts = state.setdefault('nonhuman_user_events', {})
-            counts[origin_class] = counts.get(origin_class, 0) + 1
+        else:
+            if _command_record(message):
+                session_labels.on_command(session, message['text'], session['cwd'])
+            if kinds is not None:
+                counts = state.setdefault('nonhuman_user_events', {})
+                counts[origin_class] = counts.get(origin_class, 0) + 1
     turn = event['turn_end']
     if turn is not None:
         yield {'table':'turn_ends','session_id':session_id,'turn_end_id':turn['id'],'at_ms':at_ms,
@@ -759,6 +774,7 @@ def _map_terminal(event, state, defaults):
                     and not any(m['joined'] == 'start' and m['name'] != 'interrupt' for m in origin['markers'])):
                 _human_turn(session, at_ms)
                 _turn(state, session)['prompt_bytes'] += message['joined_bytes']
+                session_labels.on_human_turn(session, message['text'], session['cwd'])
                 found = review_text.on_human_turn(session, message['text'])
                 if found is not None:
                     yield {'table':'review_candidates','session_id':session_id,
@@ -768,6 +784,7 @@ def _map_terminal(event, state, defaults):
             session['_last_assistant_ms'] = at_ms
             _turn(state, session)['output_text_bytes'] += message['assistant_output_bytes']
             review_text.on_assistant_text(session, message['text'])
+            session_labels.on_assistant_text(session, message['text'])
             if message['text'].strip().endswith('?'):
                 session['questions'] += 1
     for fact in event['calls']:
@@ -925,6 +942,9 @@ class IndexAdapter:
         rows=[]
         for session in state.get('consumer',{}).get('sessions',{}).values():
             row={k:v for k,v in session.items() if k not in internal}
+            # A session with no opening or no assistant text yet is labelled 'none'.
+            row['intent'] = row['intent'] or 'none'
+            row['outcome'] = row['outcome'] or 'none'
             # The harness-specific interactive populations are existing measurement policy.
             row['interactive'] = (None if row['subagent'] is None else
                                   not row['subagent'] if self.harness == 'agy' else
