@@ -6,6 +6,7 @@ import sys
 
 from obs.index import db
 from obs.work import join
+from support.hq_homes import hq_path
 from support.dashboard_fixtures import _insert, add_event, add_file, add_session
 
 HOUR = 3600000
@@ -67,7 +68,7 @@ def resolver_env(root, registry=REGISTRY):
     shim.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(FAKE_RESOLVE))} "$@"\n')
     shim.chmod(0o755)
     register(root, registry)
-    return {'PATH': f"{root/'bin'}:/usr/bin:/bin", 'HOME': str(root/'h'),
+    return {'PATH': hq_path(f"{root/'bin'}:/usr/bin:/bin"), 'HOME': str(root/'h'),
             'XDG_CONFIG_HOME': str(root/'cfg')}
 
 
@@ -88,7 +89,7 @@ def client_environment(root):
     home, config = root/'home', root/'config'
     home.mkdir(exist_ok=True)
     config.mkdir(exist_ok=True)
-    return {'PATH':'/usr/bin:/bin','HOME':str(home),'XDG_CONFIG_HOME':str(config),
+    return {'PATH':hq_path(),'HOME':str(home),'XDG_CONFIG_HOME':str(config),
             'USER':'fixture','GIT_CONFIG_GLOBAL':str(root/'gitconfig'),
             'GIT_CONFIG_NOSYSTEM':'1','GIT_AUTHOR_NAME':'Fixture',
             'GIT_AUTHOR_EMAIL':'fixture@example.invalid','GIT_COMMITTER_NAME':'Fixture',

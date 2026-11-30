@@ -15,6 +15,7 @@ import time
 
 from obs.harness import stores
 from obs.decoder import Client, DecoderError
+from obs.session_logs._place import UnsupportedHome
 from obs.session_logs import _query as sq
 from obs.session_logs import _read as sr
 from obs.session_logs import _show as sw
@@ -181,8 +182,6 @@ def parse(argv: list[str]) -> tuple[sq.Query | Show, bool]:
     Usage."""
     args = _parser().parse_args(argv)
     if getattr(args, 'harness', None) and 'agy' in args.harness:
-        raise Usage('Antigravity session-logs needs reader support: obs-b09712')
-    if getattr(args, 'home', None) and 'agy' in args.home:
         raise Usage('Antigravity session-logs needs reader support: obs-b09712')
     if args.verb == "show":
         return _show(args), args.pretty
@@ -383,6 +382,9 @@ def main(argv: list[str], env: dict, stdout=None, stderr=None, now_ms: int | Non
     try:
         with Client(env, Path(__file__).resolve().parents[3], harnesses=stores.READER_WIRE) as client:
             return _emit(q, render, env, now, stdout, stderr, client)
+    except UnsupportedHome as error:
+        stderr.write(f"usage: {USAGE[argv[0]]}\n{PROG}: error: {error}\n")
+        return 2
     except DecoderError as error:
         stderr.write(json.dumps({"error": {"kind": "decoder_failed", "detail": str(error)}}) + "\n")
         return 1

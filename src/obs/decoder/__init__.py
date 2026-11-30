@@ -710,25 +710,6 @@ def _capability_harnesses(resolved: Path) -> dict:
     return harnesses
 
 
-def discovery_defaults(env: dict, checkout: Path, *,
-                       harnesses: tuple[str, ...]) -> dict[str, tuple[str, ...]]:
-    """Read the requested harnesses' ordered home-relative roots from the pin."""
-    declarations = _capability_harnesses(resolve(env, checkout))
-    defaults = {}
-    for harness in harnesses:
-        message = f"invalid declared roots for {harness}"
-        try:
-            paths = declarations[harness]["discovery"]["default_roots"]
-        except (KeyError, TypeError) as error:
-            raise DecoderError(f"Invalid decoder protocol: {message}") from error
-        _require(isinstance(paths, list) and bool(paths) and all(
-            isinstance(path, str) and path and "\0" not in path
-            and not Path(path).is_absolute() and ".." not in Path(path).parts
-            for path in paths), message)
-        defaults[harness] = tuple(paths)
-    return defaults
-
-
 def logical_side_inputs(env: dict, checkout: Path, logical: Path, *, harness: str, root: Path) -> dict | None:
     """Resolve effective side-input fingerprints for `logical` under `root` via the pinned decoder."""
     try:

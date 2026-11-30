@@ -30,7 +30,7 @@ from obs.session_logs import _place as sp
 from obs.session_logs._lines import Place, ref, unescape_lenient
 from obs.session_logs._read import COLLAPSED, FORMAT, Entry, Failure, Loaded, at_ms, capped, \
     components, cut_text, explicit_entry, index_block, iso, load, \
-    missing_item, public, raw_lines, root_for, root_label, root_states, shaped, store_entry, stream
+    missing_item, public, raw_lines, root_for, root_states, shaped, store_entry, stream
 from obs.session_logs._lines import FileRead
 from obs.session_logs._read import CLASSIFIER
 from obs.session_logs import _sessions as ss
@@ -274,7 +274,8 @@ class _Run:
         self.scope = scope_of(q)
         self.match = lru_cache(maxsize=128)(matcher(q.pattern, q.regex, q.case))
         self.since, self.until, self.since_default = window(q, now_ms)
-        self.roots_all = sp.roots(env, client)
+        self.roots_all = [] if self.scope == "explicit" else sp.roots(env, client)
+        sp.require_readable_homes(q.home, self.roots_all)
         self.selected = [r for r in self.roots_all
                          if (not q.harness or r.harness in q.harness)
                          and (not q.home or r.home in q.home)
@@ -363,7 +364,7 @@ class _Run:
         then the index's missing files under them whose span reaches `since`, read from a
         readable copy."""
         listing = sp.list_files(self.selected, since, fresh=False)
-        self.root_entries = [dict(entry, root=root_label(root))
+        self.root_entries = [dict(entry, root=root.label)
                              for entry, root in zip(listing.roots, self.selected)]
         self.skipped_by_mtime += listing.skipped_by_mtime
         self.aliases += len(listing.aliases)
@@ -659,8 +660,8 @@ class _Run:
             return
         if entry.place.store != "explicit":
             root = root_for(entry.place, self.roots_all)
-            self.root_reads[root_label(root)] += 1
-            self.root_bytes[root_label(root)] += loaded.size
+            self.root_reads[root.label] += 1
+            self.root_bytes[root.label] += loaded.size
         for record in read.records:
             if record.get("copy"):
                 self.copies[record["copy"]] += 1

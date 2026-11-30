@@ -38,7 +38,7 @@ def run(args, mode: str) -> int:
                          conn.execute('SELECT path, harness, read_path FROM files')
                          if row[1] in stores.READER_HARNESSES]
                 claims = decoder.filename_claims(os.environ, CHECKOUT, files,
-                                                roots=stores.configured_roots(os.environ, CHECKOUT),
+                                                roots=stores.configured_roots(os.environ),
                                                 harnesses=stores.READER_HARNESSES)
                 payload = readiness.state(conn, time.time_ns() // 1_000_000, filename_claims=claims)
         except (OSError, sqlite3.Error, ValueError, DecoderError) as error:

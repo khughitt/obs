@@ -12,13 +12,14 @@ from unittest import mock
 
 from obs.session_logs import _place as sp
 from support.session_logs_harness import PATHS, build_index, install_stubs, materialize, ref_of, \
-    write_task_fixture
+    run_cli, write_task_fixture
 from obs.session_logs._lines import ref
 from obs.index import db
 from obs.collect import pipeline
 from obs.index import db
 from obs.harness import stores
 from support import tasks_stubs
+from support.hq_homes import hq_path, registry_command
 
 CA_ID = "c0000000-0000-4000-8000-00000000000a"
 CW_ID = "c0000000-0000-4000-8000-00000000000b"
@@ -45,7 +46,7 @@ class PlaceTest(unittest.TestCase):
         self.tmp = Path(tmp.name)
         self.home = materialize("home", self.tmp)
         self.state = self.tmp / "state"
-        self.env = {"HOME": str(self.home)}
+        self.env = {"HOME": str(self.home), "PATH": hq_path()}
         self.roots = sp.roots(self.env)
         self.now = int(time.time() * 1000)
 
@@ -73,6 +74,105 @@ class PlaceTest(unittest.TestCase):
 
     def shapes(self, found):
         return sorted((c.relation, c.place.relpath, c.state) for c in found)
+
+    def test_reader_uses_the_declared_home_name_profile_and_relative_path(self):
+        home = self.home / ".operator"
+        store = home / "data/projects"
+        path = store / "project" / f"{CA_ID}.jsonl"
+        path.parent.mkdir(parents=True)
+        native = self.path("CA").read_bytes()
+        literal = {"ref": "data:projects/literal", "child": {"peer": "data:projects/source"}}
+        record = {"type": "user", "sessionId": CA_ID, "message": {"content": "literal"},
+                  "promptSource": literal}
+        path.write_bytes(native + (json.dumps(record) + "\n").encode())
+        homes = {
+            "agy": {"harness": "claude-code", "profile": "work", "path": str(home),
+                        "stores": {"live": str(store)}},
+            "second": {"harness": "claude-code", "profile": "personal", "path": str(self.home),
+                       "stores": {"live": str(self.home / "data/projects")}},
+            "third": {"harness": "claude-code", "profile": "work", "path": str(self.home / "third"),
+                      "stores": {"live": str(self.home / "third/data/projects")}},
+            "codex": {"harness": "codex", "profile": "personal", "path": str(home),
+                      "stores": {"live": str(home / "codex/sessions"),
+                                 "archived": str(home / "codex/archive")}},
+            "antigravity": {"harness": "agy", "profile": "personal", "path": str(home),
+                    "stores": {"live": str(home / "agy/brain")}},
+        }
+        env = {"HOME": str(self.home), "PATH": registry_command(self.tmp, homes)}
+        roots = sp.roots(env)
+        place = sp.place_of(path, roots)
+        self.assertEqual((place.profile, place.store, ref(place)),
+                         ("work", "live", f"agy:data/projects/project/{CA_ID}.jsonl"))
+        code, objects, stderr = run_cli(["show", ref(place), "--lines", "1-80"], env, self.tmp)
+        self.assertEqual(code, 0, stderr)
+        records = [row for row in objects if row["type"] == "record"]
+        self.assertEqual(records[0]["ref"], ref(place) + "#L1")
+        self.assertEqual({(row["home"], row["profile"]) for row in records}, {("agy", "work")})
+        self.assertEqual(records[-1]["prompt_source"], literal)
+        coverage = objects[-1]
+        self.assertIn(("agy:data/projects", "work"),
+                      [(row["root"], row["profile"]) for row in coverage["roots"]])
+        for parent in (self.home, self.home / "third"):
+            duplicate = parent / "data/projects/project" / path.name
+            duplicate.parent.mkdir(parents=True)
+            shutil.copyfile(path, duplicate)
+        code, objects, stderr = run_cli(["search", "--all-time", "--copies", "--harness", "claude-code"],
+                                        env, self.tmp)
+        self.assertEqual(code, 0, stderr)
+        originals = [row["original"] for row in objects if row.get("copy") == "duplicate_file"]
+        self.assertTrue(originals)
+        self.assertTrue(all(value.startswith(ref(place) + "#L") for value in originals))
+
+        parent_id = "c0000000-0000-4000-8000-000000000009"
+        first = dict(json.loads(native.splitlines()[0]), sessionId=parent_id)
+        continued = {"type": "continued-in", "sessionId": parent_id, "continuedInSessionId": CA_ID}
+        parent = path.with_name(f"{parent_id}.jsonl")
+        parent.write_text("".join(json.dumps(row) + "\n" for row in (first, continued)))
+        code, objects, stderr = run_cli(["search", "--all-time", "--no-limit", "--copies",
+                                        "--harness", "claude-code"], env, self.tmp)
+        self.assertEqual(code, 0, stderr)
+        resumed, = [row for row in objects if row.get("ref") == ref(place) + "#L1"]
+        self.assertEqual(resumed["copy"], "resume_history")
+        self.assertEqual(resumed["original"], ref(sp.place_of(parent, roots)) + "#L1")
+        duplicates = [row for row in objects if row.get("original") == ref(place) + "#L1"]
+        self.assertEqual({row["home"] for row in duplicates}, {"second", "third"})
+
+    def test_standalone_file_read_does_not_use_hq(self):
+        self.index()
+        env = {"HOME": str(self.home), "PATH": str(self.tmp / "no-executables"),
+               "XDG_STATE_HOME": str(self.state)}
+        path = str(self.path("CA"))
+        for args in (["show", f"file:{path}", "--lines", "1-4"], ["search", "--file", path]):
+            with self.subTest(args=args):
+                code, objects, stderr = run_cli(args, env, self.tmp)
+                self.assertEqual(code, 0, stderr)
+                self.assertGreater(len(objects), 1)
+                self.assertIsNone(objects[-1]["index"]["rows_outside_roots"])
+                self.assertEqual(objects[-1]["index"]["outside_root_paths"], [])
+
+    def test_declared_live_copies_precede_renamed_archives(self):
+        personal, work = self.home / "personal", self.home / "work"
+        archive, live = personal / "cold", work / "sessions"
+        for store in (archive, live):
+            store.mkdir(parents=True)
+            shutil.copyfile(self.path("XP"), store / self.path("XP").name)
+        homes = {
+            "claude": {"harness": "claude-code", "profile": "personal", "path": str(personal),
+                       "stores": {"live": str(personal / "projects")}},
+            "personal": {"harness": "codex", "profile": "personal", "path": str(personal),
+                         "stores": {"live": str(personal / "sessions"), "archived": str(archive)}},
+            "work": {"harness": "codex", "profile": "work", "path": str(work),
+                     "stores": {"live": str(live), "archived": str(work / "old")}},
+            "agy": {"harness": "agy", "profile": "personal", "path": str(personal),
+                    "stores": {"live": str(personal / "brain")}},
+        }
+        env = {"HOME": str(self.home), "PATH": registry_command(self.tmp, homes)}
+        code, objects, stderr = run_cli(["search", "--all-time", "--copies", "--harness", "codex"],
+                                        env, self.tmp)
+        self.assertEqual(code, 0, stderr)
+        records = [row for row in objects if row["type"] == "record"]
+        self.assertEqual({row["store"] for row in records if row.get("copy") == "duplicate_file"},
+                         {"archived"})
 
 
     def test_state_dir_agrees_with_obs(self):
@@ -279,7 +379,7 @@ class PlaceTest(unittest.TestCase):
         """XK holds a later session_meta for f9: the index keeps rows under f9 for XK's file,
         and XK is f9's child by its first session_meta's parent."""
         home = materialize("turns", self.tmp)
-        roots = sp.roots({"HOME": str(home)})
+        roots = sp.roots({"HOME": str(home), "PATH": hq_path()})
         build_index(self, home, self.tmp / "turns-state", self.now)
         facts = sp.read_index(self.tmp / "turns-state" / "obs", self.now, roots, [])
         found = sp.candidates("01900000-0000-7000-8000-0000000000f9", roots, facts)

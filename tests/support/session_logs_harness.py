@@ -16,6 +16,7 @@ from obs.decoder import Client
 from obs.session_logs import _read as reader
 from obs.session_logs._lines import Place
 from support import tasks_stubs
+from support.hq_homes import hq_path
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "session-logs"
 OBS = Path(__file__).resolve().parents[2]
@@ -135,7 +136,7 @@ def cli_env(home: Path, state: Path, tasks_fixture: Path | None) -> dict[str, st
     if tasks_fixture is None:
         tasks_fixture = state / "tasks.json"
         tasks_fixture.write_text(json.dumps({"list": [], "show": {}, "fail": []}))
-    return {"PATH": f"{state / 'stub-bin'}:/usr/bin:/bin", "HOME": str(home),
+    return {"PATH": hq_path(f"{state / 'stub-bin'}:/usr/bin:/bin"), "HOME": str(home),
             "XDG_STATE_HOME": str(state), "XDG_CONFIG_HOME": str(state / "cfg"),
             "TASK_FIXTURE": str(tasks_fixture), "TASK_LOG": str(state / "tasks.log")}
 

@@ -1,4 +1,5 @@
 from support.harness_metadata import DECLARATIONS
+from support.hq_homes import hq_path
 import contextlib
 import fcntl
 import functools
@@ -509,7 +510,7 @@ class RunTests(unittest.TestCase):
             "timestamp": "2026-09-17T09:00:00.000Z", "type": "session_meta",
             "payload": {"id": "s1", "cwd": str(project_a)},
         }) + "\n")
-        env = {"GIT_CONFIG_GLOBAL":"/dev/null", "GIT_CONFIG_NOSYSTEM":"1", "PATH": str(bin_dir), "XDG_CONFIG_HOME": str(root / "cfg"),
+        env = {"GIT_CONFIG_GLOBAL":"/dev/null", "GIT_CONFIG_NOSYSTEM":"1", "PATH": hq_path(str(bin_dir)), "XDG_CONFIG_HOME": str(root / "cfg"),
                "HOME": str(root), "OBS_CLAUDE_PROJECTS": str(root / "claude-missing"),
                "OBS_CODEX_SESSIONS": str(codex_store),
                "TASK_FIXTURE": str(data_path), "TASK_LOG": str(log_path)}
@@ -585,7 +586,7 @@ class RunTests(unittest.TestCase):
             "WHERE project = 'b' ORDER BY task_id").fetchall()
         errors = io.StringIO()
         with contextlib.redirect_stderr(errors):
-            no_tasks_run = pipeline.run(state, {**env, "PATH": ""}, list(stores.INDEX_HARNESSES),
+            no_tasks_run = pipeline.run(state, {**env, "PATH": hq_path("")}, list(stores.INDEX_HARNESSES),
                                       None, False, 6000, declarations=DECLARATIONS)
         no_tasks = no_tasks_run["tasks"]
         self.assertEqual(no_tasks_run["files"]["codex"]["unchanged"], 1)
@@ -738,7 +739,7 @@ class StoreRootsTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.env = {'PATH':os.environ['PATH'], 'HOME':str(self.root),
+        self.env = {'PATH':hq_path(os.environ['PATH']), 'HOME':str(self.root),
                     'XDG_CONFIG_HOME':str(self.root/'config'),
                     'GIT_CONFIG_GLOBAL':'/dev/null', 'GIT_CONFIG_NOSYSTEM':'1'}
 
@@ -760,20 +761,12 @@ class StoreRootsTests(unittest.TestCase):
         from obs import decoder
         for harness, key in (('claude-code', 'OBS_CLAUDE_PROJECTS'), ('agy', 'OBS_AGY_BRAIN'),
                              ('pi', 'OBS_PI_SESSIONS')):
-            env = {**self.env, key: str(self.root / 'chosen')}
+            env = {**self.env, 'PATH': '', key: str(self.root / 'chosen')}
             with self.subTest(harness=harness), patch.object(decoder, 'discover', return_value=[]) as discover:
                 self.assertEqual(stores.discover(env, stores.CHECKOUT, harnesses=[harness]), [])
             self.assertEqual(discover.call_count, 1)
             self.assertTrue(all('home' not in call.kwargs for call in discover.call_args_list))
             self.assertEqual(discover.call_args_list[0].kwargs['roots'], [{'harness': harness, 'path': env[key]}])
-
-    def test_claude_defaults_are_the_producers_declared_roots(self):
-        from obs import decoder
-        view = decoder.capabilities(self.env, stores.CHECKOUT)
-        view['harnesses']['claude-code']['discovery']['default_roots'] = ['producer-location']
-        with patch.object(decoder, 'capabilities', return_value=view):
-            result = stores.store_roots(self.env)
-        self.assertEqual(result['claude-code'], [self.root/'producer-location'])
 
     def test_codex_override_replaces_only_its_discovery_population(self):
         from obs import decoder
@@ -785,15 +778,10 @@ class StoreRootsTests(unittest.TestCase):
         self.assertEqual([r['path'] for r in roots if r['harness']=='claude-code'],
                          [str(p) for p in stores.store_roots(self.env)['claude-code']])
 
-    def test_codex_roots_follow_declaration_or_discovered_rows(self):
-        from obs import decoder
-        view = decoder.capabilities(self.env, stores.CHECKOUT)
-        view['harnesses']['codex']['discovery']['default_roots'] = ['producer-codex']
-        with patch.object(decoder, 'capabilities', return_value=view):
-            self.assertEqual(stores.store_roots(self.env, harnesses=('codex',))['codex'],
-                             [self.root/'producer-codex'])
+    def test_discovered_roots_are_used_without_rereading_the_registry(self):
         rows = [{'object': 'root', 'harness': 'codex', 'path': str(self.root/'listed')}]
-        self.assertEqual(stores.store_roots(self.env, discovered=rows, harnesses=('codex',))['codex'],
+        env = {"HOME": str(self.root), "PATH": ""}
+        self.assertEqual(stores.store_roots(env, discovered=rows, harnesses=('codex',))['codex'],
                          [self.root/'listed'])
 
     def test_decoder_enumeration_skips_symlinks(self):

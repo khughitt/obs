@@ -6,6 +6,8 @@ from pathlib import Path
 import sys
 import tempfile
 
+from support.hq_homes import hq_path
+
 SUPPORT = Path(__file__).resolve().parent
 FAKE = SUPPORT / "fake_tasks_resolve.py"
 
@@ -25,7 +27,7 @@ def scratch(test, projects):
     (bin_dir / "tasks").write_text(
         f"#!/bin/sh\necho \"$@\" >> {log}\nexec {FAKE} \"$@\"\n")
     (bin_dir / "tasks").chmod(0o755)
-    env = {"PATH": f"{bin_dir}:{os.environ['PATH']}", "XDG_CONFIG_HOME": str(root / "cfg"),
+    env = {"PATH": hq_path(f"{bin_dir}:{os.environ['PATH']}"), "XDG_CONFIG_HOME": str(root / "cfg"),
            "HOME": str(root), "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
     return root, env, log
 
@@ -77,7 +79,7 @@ def tasks_stub(root: Path) -> dict:
                     f"    os.execv({projects!r}, [{projects!r}, 'projects'])\n"
                     "print(json.dumps({'tasks': [], 'warnings': []}))\n")
     stub.chmod(0o755)
-    env = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "PATH": f"{bin_dir}:{os.environ['PATH']}", "HOME": str(root),
+    env = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "PATH": hq_path(f"{bin_dir}:{os.environ['PATH']}"), "HOME": str(root),
             "XDG_CONFIG_HOME": str(root / "cfg"),
             "OBS_CLAUDE_PROJECTS": str(root / "claude"), "OBS_CODEX_SESSIONS": str(root / "codex"),
             "OBS_AGY_BRAIN": str(root / "agy" / "brain")}

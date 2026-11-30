@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from obs import decoder
 from obs.harness import metadata
+from support.hq_homes import hq_path
 from support.harness_metadata import DECLARATIONS
 from support.dashboard_fixtures import NOW, TZ, empty_resolve, open_fixture
 from obs.dashboard import snapshot
@@ -157,7 +158,7 @@ class Declarations(unittest.TestCase):
                 path.parent.mkdir(parents=True,exist_ok=True)
                 path.touch()  # Population tests need no native records.
             (root/'.codex/sessions/alias.jsonl').symlink_to(root/paths[0])
-            env = {'PATH':os.environ['PATH'],'HOME':home,'XDG_CONFIG_HOME':home+'/config',
+            env = {'PATH':hq_path(os.environ['PATH']),'HOME':home,'XDG_CONFIG_HOME':home+'/config',
                    'GIT_CONFIG_GLOBAL':'/dev/null','GIT_CONFIG_NOSYSTEM':'1'}
             checkout = Path(__file__).resolve().parents[2]
             for overrides, want in [({},paths[:5]),
