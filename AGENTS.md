@@ -34,6 +34,10 @@ main-checkout only. It links the checkout's launcher under `~/.local/bin`.
   and staged whitespace; code changes compile staged blobs. Docs-only staged
   paths skip compilation. Pre-push checks the working tree and records the suite
   decision separately. Never bypass the hooks.
+- obs was published from a fresh root (`public_root` in the justfile); its earlier
+  history is private. Pre-push first refuses any pushed commit that reaches another
+  root (`scripts/lineage_guard.py`). Move an old-lineage branch over with the
+  `git rebase --onto` command the refusal prints, never by merging it.
 - `just docs` regenerates the identity and family sections after changes to
   `identity.toml` or the supplied `tools/family.toml`. Do not edit those sections.
 

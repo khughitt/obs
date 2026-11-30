@@ -428,7 +428,7 @@ class Layout(unittest.TestCase):
 
     def test_tests_mirror_the_package(self):
         """tests/<subsystem>/ mirrors src/obs/<subsystem>/: each directory is a package, only the
-        five repository checks sit directly under tests/, and a test module uses from another
+        six repository checks sit directly under tests/, and a test module uses from another
         only constants and helpers (a TestCase it imported or subclassed would run once per
         importing module), whether by `from m import Case`, `m.Case` or `pkg.m.Case`; tests/support/
         imports no test module, so helpers shared by tests live in support."""
@@ -441,7 +441,7 @@ class Layout(unittest.TestCase):
             self.assertEqual((tests / name / "__init__.py").read_text(), "", f"tests/{name}/__init__.py")
         self.assertEqual(sorted(p.name for p in tests.glob("test_*.py")),
                          ["test_check_gate.py", "test_cli_dispatch.py", "test_cli_surface.py",
-                          "test_launchers.py", "test_layout.py"])
+                          "test_launchers.py", "test_layout.py", "test_lineage_guard.py"])
         offenders, inverted, checked = [], [], 0
         for path in sources(tests):
             tree, label = ast.parse(path.read_text(), str(path)), path.relative_to(ROOT)

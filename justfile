@@ -16,6 +16,10 @@ docs_paths := "*.md docs/*"
 ci_suite_refs := "refs/heads/*"
 ci_remote := "origin"
 
+# The fresh root obs was published from; history before it is private. Pushes must
+# descend from it alone (scripts/lineage_guard.py).
+public_root := "4e261baa6b29df2649d17000acb7c01dc4e38b41"
+
 # ops-docs's family check compares tools/family.toml with the supplier's file byte for byte.
 ws_exclude := "':(exclude)tools/family.toml'"
 
@@ -178,9 +182,11 @@ hook-pre-commit-docs:
     {{tt}} hook-pre-commit-docs -- just _pre-commit-docs
 
 hook-pre-push:
+    python3 scripts/lineage_guard.py {{public_root}}
     {{tt}} hook-pre-push -- just _push-checks
     just test
 
 hook-pre-push-fast:
+    python3 scripts/lineage_guard.py {{public_root}}
     {{tt}} hook-pre-push-fast -- just _push-checks
     just test-fast
