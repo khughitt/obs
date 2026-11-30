@@ -221,12 +221,11 @@ def _ref_field(data, key, translate):
     return data
 
 
-def _has_original_line(output: FileOutput, line: str) -> bool:
+def _has_original_line(output: FileOutput, line: str, copy_kind: str) -> bool:
     key = "L" + line
     records = (output.objects[key],) if key in output.objects else (
         item for name, item in output.objects.items() if name.startswith(key + "#"))
-    return any(item.get("object") == "record"
-               and item.get("copy") not in ("duplicate_file", "resume_history") for item in records)
+    return any(item.get("object") == "record" and item.get("copy") != copy_kind for item in records)
 
 
 def decoded(output: FileOutput, place: Place, raw: bool = False, *, root=None, origins=None) -> FileRead:
@@ -249,7 +248,8 @@ def decoded(output: FileOutput, place: Place, raw: bool = False, *, root=None, o
             if copy_kind in ("duplicate_file", "resume_history"):
                 other = {name: source for name, source in mapped.items() if name != ref(place)}
                 mapped = (other if len(other) == 1 else
-                          {name: source for name, source in other.items() if _has_original_line(source, line)})
+                          {name: source for name, source in other.items()
+                           if _has_original_line(source, line, copy_kind)})
             if len(mapped) != 1:
                 raise decoder.DecoderError(f"ambiguous original record reference {value}")
         return next(iter(mapped)) + separator + line if mapped else local(value)

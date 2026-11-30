@@ -123,6 +123,20 @@ class PlaceTest(unittest.TestCase):
         self.assertTrue(originals)
         self.assertTrue(all(value.startswith(ref(place) + "#L") for value in originals))
 
+        parent_id = "c0000000-0000-4000-8000-000000000009"
+        first = dict(json.loads(native.splitlines()[0]), sessionId=parent_id)
+        continued = {"type": "continued-in", "sessionId": parent_id, "continuedInSessionId": CA_ID}
+        parent = path.with_name(f"{parent_id}.jsonl")
+        parent.write_text("".join(json.dumps(row) + "\n" for row in (first, continued)))
+        code, objects, stderr = run_cli(["search", "--all-time", "--no-limit", "--copies",
+                                        "--harness", "claude-code"], env, self.tmp)
+        self.assertEqual(code, 0, stderr)
+        resumed, = [row for row in objects if row.get("ref") == ref(place) + "#L1"]
+        self.assertEqual(resumed["copy"], "resume_history")
+        self.assertEqual(resumed["original"], ref(sp.place_of(parent, roots)) + "#L1")
+        duplicates = [row for row in objects if row.get("original") == ref(place) + "#L1"]
+        self.assertEqual({row["home"] for row in duplicates}, {"second", "third"})
+
     def test_standalone_file_read_does_not_use_hq(self):
         self.index()
         env = {"HOME": str(self.home), "PATH": str(self.tmp / "no-executables"),
