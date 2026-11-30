@@ -11,11 +11,13 @@ import time
 
 from obs.index import db
 from obs.reports import interruptions
-from obs.reports import runner, trace, usage_trend
+from obs.reports import lore_context, runner, trace, usage_trend
 from obs.views import apply, calendar, style
 from obs.commands import dates
 from obs.commands import _output
-from obs.decoder import DecoderError
+from obs.decoder import DecoderError, pinned_revision
+from obs.decoder.index import IndexClient
+from obs.harness import stores
 from obs.harness import metadata
 from obs import state
 
@@ -64,8 +66,60 @@ def usage_painter(args, env, stream):
                          projects=project_colors(env) if args.project is not None else {})
 
 
+def lore_roots(env):
+    """Where Lore text lives: the registered lore checkout and the skill homes linked into it."""
+    done = subprocess.run(['tasks', 'projects', '--paths', '--json'], env=env, capture_output=True, text=True,
+                          timeout=30, stdin=subprocess.DEVNULL, check=False)
+    if done.returncode != 0:
+        raise ValueError(f'tasks projects failed with exit {done.returncode}: {done.stderr.strip()}')
+    roots = [row['root'] for row in json.loads(done.stdout)['projects'] if row.get('prefix') == 'lore']
+    if len(roots) != 1:
+        raise ValueError('lore-context needs exactly one registered lore checkout')
+    home = Path(env['HOME'])
+    homes = [home / '.agents/skills', home / '.claude/skills', home / '.codex/skills']
+    return sorted({os.path.realpath(path) for path in (roots[0], *homes) if os.path.exists(path)})
+
+
+def lore_context_view(args, state_dir, env, *, now_ms):
+    """Capture, replay or seal; only a capture opens the index and native stores."""
+    if args.write_seal is not None:
+        receipt = lore_context.load(args.receipt)
+        value = lore_context.seal(receipt, json.loads(Path(args.seal_input).read_text()), now_ms)
+        return {'view': 'lore-context-seal', **lore_context.write(args.write_seal, value)}
+    if args.receipt is not None:
+        receipt = lore_context.load(args.receipt)
+        seal_value = None if args.seal is None else lore_context.load_seal(args.seal, receipt)
+        return lore_context.report(receipt, seal_value=seal_value)
+    capture_input = lore_context.check_input(json.loads(Path(args.capture_input).read_text()))
+    before = None
+    if args.before_receipt is not None:
+        before_receipt = lore_context.load(args.before_receipt)
+        before = {'sha256': lore_context.digest(before_receipt),
+                  'seal': lore_context.load_seal(args.seal, before_receipt), 'receipt': before_receipt}
+    roots = lore_roots(env)
+    native_roots = stores.configured_roots(env, harnesses=('claude-code', 'codex'))
+    conn = db.open_index_readonly(state_dir)
+    try:
+        with db.read_snapshot(conn), IndexClient(env, CHECKOUT, pinned_revision(CHECKOUT), roots=native_roots,
+                                                 harnesses=stores.DECODED) as client:
+            indexed_pi = {sid: True for (sid,) in conn.execute("SELECT session_id FROM sessions WHERE harness = 'pi'")}
+            receipt = lore_context.capture(
+                conn, since_ms=dates.since_ms(args.since), until_ms=dates.until_ms(args.until),
+                capture_input=capture_input, read_native=lore_context.decoder_reader(client),
+                lore_roots=roots, now_ms=now_ms, revisions=lore_context.revisions(CHECKOUT), before=before,
+                band_root=capture_input.get('band_root'), indexed_pi=indexed_pi)
+    finally:
+        conn.close()
+    written = lore_context.write(args.write_receipt, receipt)
+    return {**lore_context.report(receipt), 'written': written}
+
+
 def render(rows, *, compact=False, painter=style.PLAIN):
     """Specialized report payloads use their renderer; other views use runner.render."""
+    if isinstance(rows,dict) and rows.get('view') == 'lore-context':
+        return lore_context.render(rows)
+    if isinstance(rows,dict) and rows.get('view') == 'lore-context-seal':
+        return f"seal {rows['sha256']} {'written to' if rows['written'] else 'already at'} {rows['path']}"
     if isinstance(rows,dict) and rows.get('view') == 'usage-trend':
         return usage_trend.render(rows,compact=compact,painter=painter)
     if isinstance(rows,dict) and rows.get('view') == 'profile':
@@ -84,6 +138,10 @@ def run(args, mode: str) -> int:
         declarations = (metadata.declarations(os.environ, CHECKOUT)
                         if args.view in (*runner.DECLARED_VIEWS, 'profile', 'usage-trend', 'trace') else None)
         state_dir = state.state_dir(args)
+        if args.view == "lore-context":
+            rows = lore_context_view(args, state_dir, os.environ, now_ms=time.time_ns() // 1_000_000)
+            print(json.dumps(rows) if mode == "json" else render(rows))
+            return 0
         painter = (usage_painter(args,os.environ,sys.stdout)
                    if args.view == "usage-trend" and mode == "pretty" else style.PLAIN)
         pause_view = args.view in ('hooks', 'interruptions')

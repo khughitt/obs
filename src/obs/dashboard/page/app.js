@@ -685,6 +685,40 @@
       el("p", null, link("close", {task: ""})));
   }
 
+  // The Lore context comparison: a replayed receipt's dated cells and verdicts, never a
+  // current observation. The report and this panel read the same receipt.
+  function loreContext() {
+    const view = S.lore_context;
+    if (!S.sections.lore_context) return null;  // a snapshot built before the panel existed
+    return section("lore_context", "Lore context comparison (dated receipt)", () => {
+      if (!view || view.status !== "ok") {
+        return el("p", {class: "note"}, "Unavailable: build with --lore-context-receipt to show a receipt.");
+      }
+      const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+      const mean = (v) => (v === null ? "–" : num(Math.round(v)));
+      const parts = [
+        el("p", null, `${view.role} window ${day(view.window.since_ms)} to ${day(view.window.until_ms - 1)} UTC, ` +
+          `receipt ${view.receipt_sha256.slice(0, 12)} captured ${day(view.captured_at_ms)}; threshold ` +
+          `${num(view.threshold.bytes)} bytes per measured launch (${view.threshold.status}); projection ` +
+          `${view.projection.status}.`),
+        el("p", {class: "note"}, "Launch U is the global file F plus all initial hook text H, in bytes. " +
+          "Whole-session means cover complete sessions only, as exact Lore bytes (lower) and with mixed text (upper)."),
+        table(["project", "harness", "role", "exposure", "K/N", "mean F", "mean H", "mean U", "verdict", "complete",
+               "whole lower", "whole upper"],
+          view.cells.map((c) => [c.project, c.harness, c.role, c.exposure, `${c.measured}/${c.eligible}`, mean(c.mean_F),
+            mean(c.mean_H), mean(c.mean_U), c.verdict, c.complete, mean(c.whole_lower_mean),
+            mean(c.whole_upper_mean)])),
+      ];
+      if (view.comparison) {
+        parts.push(el("h3", null, `Compared with before receipt ${view.before_receipt_sha256.slice(0, 12)}`),
+          table(["project", "harness", "role", "before", "after", "transition", "launch U change"],
+            view.comparison.map((e) => [e.project, e.harness, e.role, e.before ?? "–", e.after ?? "–",
+              e.transition, e.launch_mean_U ? mean(e.launch_mean_U.absolute) : "–"])));
+      }
+      return parts;
+    });
+  }
+
   function render() {
     if (!S) {
       main.replaceChildren(el("p", {class: "error"}, "No snapshot here: run obs dashboard build."));
@@ -701,7 +735,8 @@
     main.replaceChildren(...[empty, drillPanel(s), sessionDetail(s), taskDetail(s), attention(s), spend(s),
       costPerTask(s), toolFailures(s), friction(s),
       section("loops", "Loops", () => null), section("tests", "Tests", () => null), section("ci", "CI", () => null),
-      sessionsList(s), tasksList(s), context(s), usageTrends(s), skills(s), coverage(s), outcomes(s)].filter(Boolean));
+      sessionsList(s), tasksList(s), context(s), usageTrends(s), skills(s), coverage(s), outcomes(s),
+      loreContext()].filter(Boolean));
   }
 
   window.addEventListener("hashchange", render);

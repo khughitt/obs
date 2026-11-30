@@ -68,6 +68,33 @@ def _text_parts(value):
         and _integer(part['utf8_bytes']) for part in value)
 
 
+# Decoder 27's delivery/1 facts on an injection piece: all four or none (an older pin).
+DELIVERY_FIELDS = frozenset(('record', 'event', 'segments', 'segment_reason'))
+SEGMENT_ROLES = frozenset(('wrapper', 'user_instructions', 'project_doc', 'other'))
+SEGMENT_REASONS = frozenset(('unrecognized_wrapper', 'no_separator', 'repeated_separator'))
+
+
+def _delivery(piece):
+    """A piece's delivery facts; segments must cover each native text part exactly."""
+    _require(DELIVERY_FIELDS <= piece.keys(), 'incomplete injection delivery facts')
+    _fields(piece, nullable=('record', 'event'))
+    segments, reason = piece['segments'], piece['segment_reason']
+    _require(reason is None or reason in SEGMENT_REASONS, 'invalid injection segment reason')
+    if segments is None:
+        return
+    _require(reason is None and isinstance(segments, list) and segments, 'invalid injection segments')
+    totals = {}
+    for item in segments:
+        _require(isinstance(item, dict) and set(item) == {'part', 'role', 'utf8_bytes', 'sha256'}
+                 and _integer(item['part']) and _integer(item['utf8_bytes'])
+                 and item['role'] in SEGMENT_ROLES and isinstance(item['sha256'], str)
+                 and re.fullmatch('[0-9a-f]{64}', item['sha256']) is not None, 'invalid injection segment')
+        totals[item['part']] = totals.get(item['part'], 0) + item['utf8_bytes']
+    parts = piece['text_parts'] or []
+    _require(totals == {i: part['utf8_bytes'] for i, part in enumerate(parts)},
+             'injection segments do not cover their parts')
+
+
 def _scalar(value):
     """A native JSON scalar passed through unrepaired; its type stays the mapper's test."""
     return value is None or type(value) in (str, bool, int) or type(value) is float and math.isfinite(value)
@@ -225,6 +252,8 @@ def _event(value, harness, features, check=_require):
         _fields(piece, strings=('native_kind',), integers=('piece','bytes'))
         _require('source' in piece and _storage(piece['source']), 'invalid injection storage source')
         _require('text_parts' in piece and _text_parts(piece['text_parts']), 'invalid injection text_parts')
+        if piece.keys() & DELIVERY_FIELDS:
+            _delivery(piece)
     for notice in value['notifications']:
         _fields(notice, nullable=('call_id','status'))
         _require('exit_code' in notice and (notice['exit_code'] is None or type(notice['exit_code']) is int),

@@ -230,3 +230,52 @@ class OriginDeclarationTests(unittest.TestCase):
                       {'typed': {'class': 'user_typed', 'basis': 'native', 'extra': True}}):
             with self.subTest(value=value), self.assertRaises(decoder.DecoderError):
                 origin_kinds(value)
+
+
+DELIVERY_CASE = 'fix1-attachment-ignored-message.jsonl'
+
+
+def delivery_frames(**facts):
+    values = frames(DELIVERY_CASE)
+    piece = next(item for item in values if item.get('injections'))['injections'][0]
+    piece.update({'record': 'a1', 'event': 'SessionStart', 'segments': None, 'segment_reason': None, **facts})
+    return values
+
+
+def segment(part, role, size):
+    return {'part': part, 'role': role, 'utf8_bytes': size, 'sha256': 'b' * 64}
+
+
+class DeliveryFactTests(unittest.TestCase):
+    """Decoder 27's delivery/1 facts are optional as a set: absent on older pins, whole when present."""
+
+    def events(self, values):
+        return [piece for row in wire_client([values]).events(source()) for piece in row.get('injections', [])]
+
+    def test_accepts_absent_and_complete_delivery_facts(self):
+        self.assertNotIn('record', self.events(frames(DELIVERY_CASE))[0])
+        piece, = self.events(delivery_frames())
+        self.assertEqual((piece['record'], piece['event']), ('a1', 'SessionStart'))
+
+    def test_accepts_segments_covering_each_part(self):
+        values = delivery_frames(segments=[segment(0, 'wrapper', 1), segment(0, 'user_instructions', 1)])
+        piece = next(item for item in values if item.get('injections'))['injections'][0]
+        piece['text_parts'] = [{'sha256': 'a' * 64, 'utf8_bytes': 2}]
+        self.assertEqual(self.events(values)[0]['segments'][1]['role'], 'user_instructions')
+
+    def test_refuses_partial_or_malformed_delivery_facts(self):
+        bad_values = []
+        values = delivery_frames()
+        del next(item for item in values if item.get('injections'))['injections'][0]['event']
+        bad_values.append(values)
+        bad_values.append(delivery_frames(record=1))
+        bad_values.append(delivery_frames(segment_reason='guess'))
+        bad_values.append(delivery_frames(segments=[segment(0, 'lore', 2)]))
+        bad_values.append(delivery_frames(segments=[], segment_reason='no_separator'))
+        mismatched = delivery_frames(segments=[segment(0, 'wrapper', 5)])
+        next(item for item in mismatched if item.get('injections'))['injections'][0]['text_parts'] = [
+            {'sha256': 'a' * 64, 'utf8_bytes': 2}]
+        bad_values.append(mismatched)
+        for number, values in enumerate(bad_values):
+            with self.subTest(number=number), self.assertRaises(decoder.DecoderError):
+                self.events(values)

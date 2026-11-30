@@ -14,7 +14,7 @@ from obs.dashboard import _changes, _health, health_view
 from obs.harness import usage
 from obs.harness.stores import HARNESSES, INDEX_HARNESSES
 from obs.index import db
-from obs.reports import usage_trend
+from obs.reports import lore_context, usage_trend
 from obs.outcomes import report
 from obs.outcomes import derive
 from obs.observer import reconcile
@@ -479,6 +479,7 @@ SECTIONS = {
                 "evidence": {"turn_one_context": "observed", "cached_share": "observed"}},
     "skills": {"tables": ("skills",)},
     "coverage": {"tables": ("coverage",), "evidence": {"counts": "observed"}},
+    "lore_context": {"tables": (), "evidence": {"bytes": "observed", "verdict": "inferred"}},
     "outcomes": {"tables": OUTCOME_TABLES,
                  "evidence": {"comparisons": "inferred", "authorship": "inferred", "rounds": "per entry"}},
 }
@@ -728,10 +729,25 @@ def _replace(path, data):
     os.replace(temporary, path)
 
 
+def lore_context_panel(receipt_path, seal_path=None):
+    """The comparison panel's data: a replayed receipt's cells and verdicts, never its
+    per-session rows, under its seal when one is given. Without a receipt the panel is
+    unavailable; a supplied receipt or seal that fails validation fails the build."""
+    if receipt_path is None:
+        if seal_path is not None:
+            raise ValueError("a lore-context seal needs its receipt")
+        return {"status": "unavailable", "reason": "no_receipt"}
+    receipt = lore_context.load(receipt_path)
+    seal_value = None if seal_path is None else lore_context.load_seal(seal_path, receipt)
+    return {"status": "ok", **lore_context.report(receipt, seal_value=seal_value)}
+
+
 def build(state_dir, out_dir, now_ms, days, env, host, *, settled_only=False,
-             run=subprocess.run, run_names=subprocess.run, declarations):
+             run=subprocess.run, run_names=subprocess.run, declarations, lore_context_receipt=None,
+             lore_context_seal=None):
     """Write snapshot.js and the page into out_dir. A failure before the write
     leaves the previous snapshot in place; a section error is written and returned."""
+    panel = lore_context_panel(lore_context_receipt, lore_context_seal)
     tz = calendar.zone(env)
     conn = db.open_index_readonly(state_dir)
     try:
@@ -739,6 +755,7 @@ def build(state_dir, out_dir, now_ms, days, env, host, *, settled_only=False,
                         run=run, run_names=run_names, declarations=declarations)
     finally:
         conn.close()
+    snap["lore_context"] = panel
     data = encode(snap).encode()
     if len(data) > MAX_BYTES:
         sizes = sorted(((len(json.dumps(table)), name) for name, table in snap["tables"].items()),

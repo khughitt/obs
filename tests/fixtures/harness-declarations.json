@@ -400,6 +400,17 @@
         "coverage_keys": [
           "applied:attachment/input:body"
         ],
+        "delivery": {
+          "event": {
+            "*": "none",
+            "hook_*": "attachment.hookEvent"
+          },
+          "projection": "delivery/1",
+          "record": "uuid",
+          "segments": {
+            "*": "none"
+          }
+        },
         "provenance": [
           "attachment",
           "attachment.content",
@@ -1848,6 +1859,17 @@
           "applied:text_block/input:text",
           "compacted/input:history"
         ],
+        "delivery": {
+          "event": {
+            "*": "none"
+          },
+          "projection": "delivery/1",
+          "record": "none",
+          "segments": {
+            "*": "none",
+            "user_injection:# AGENTS.md": "codex_agents_layout"
+          }
+        },
         "provenance": [
           "payload.base_instructions.text",
           "payload.content",

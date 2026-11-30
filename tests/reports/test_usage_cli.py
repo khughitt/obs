@@ -187,7 +187,8 @@ class UsageCli(unittest.TestCase):
         for view in runner.PUBLIC_VIEWS:
             if view=='usage-trend':continue
             def unexpected_dispatch(*args):self.fail('dispatched')
-            options=['--task','demo-000001'] if view in ('profile','trace') else []
+            options=(['--task','demo-000001'] if view in ('profile','trace')
+                     else ['--receipt','receipt.json'] if view=='lore-context' else [])
             with self.subTest(view=view),patch.dict(cli.HANDLERS,{'report':unexpected_dispatch}):
                 rc,out,err=self.invoke('report',view,'--compact',*options)
                 self.assertEqual((rc,out),(2,''),err)
@@ -283,7 +284,8 @@ class UsageColor(unittest.TestCase):
         for view in runner.PUBLIC_VIEWS:
             if view=='usage-trend':continue
             def unexpected_dispatch(*args):self.fail('dispatched')
-            options=['--task','demo-000001'] if view in ('profile','trace') else []
+            options=(['--task','demo-000001'] if view in ('profile','trace')
+                     else ['--receipt','receipt.json'] if view=='lore-context' else [])
             with self.subTest(view=view),patch.dict(cli.HANDLERS,{'report':unexpected_dispatch}):
                 rc,out,err=self.invoke('report',view,'--color','always',*options)
                 self.assertEqual((rc,out),(2,''),err)
