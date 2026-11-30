@@ -314,15 +314,16 @@ class PinnedDecoderTests(unittest.TestCase):
                 return json.dumps({"timestamp": f"2026-11-20T10:00:{n:02d}.000Z", "type": kind,
                                    "payload": payload}) + "\n"
             sid = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
-            def developer(text, kind, provenance):
+            def developer(text, kind, provenance=None):
+                metadata = {"content_item_kinds": [kind]}
+                if provenance is not None:
+                    metadata["content_item_metadata"] = [{"provenance": provenance}]
                 return {"type": "message", "role": "developer",
                         "content": [{"type": "input_text", "text": text}],
-                        "internal_chat_message_metadata_passthrough": {
-                            "content_item_kinds": [kind],
-                            "content_item_metadata": [{"provenance": provenance}],
-                        }}
+                        "internal_chat_message_metadata_passthrough": metadata}
 
-            config, first_hook, later_hook = "configured é", "hook é", "later hook"
+            config, first_hook, second_hook, later_hook = "configured é", "hook é", "second hook", "later hook"
+            launch_hook_bytes = len(first_hook.encode()) + len(second_hook.encode())
             hook_proof = {"type": "harness", "hook": True}
             codex.write_text("".join([
                 rollout(0, "session_meta", {"id": sid, "cwd": "/w"}),
@@ -331,12 +332,13 @@ class PinnedDecoderTests(unittest.TestCase):
                 rollout(2, "response_item", developer(config, "generic.developer_instructions",
                         {"type": "developer_instructions", "from_additional_requirements": False})),
                 rollout(3, "response_item", developer(first_hook, "hooks.additional_context", hook_proof)),
-                rollout(4, "event_msg", {"type": "token_count", "info": {
+                rollout(4, "response_item", developer(second_hook, "hooks.additional_context")),
+                rollout(5, "event_msg", {"type": "token_count", "info": {
                     "last_token_usage": {"input_tokens": 5, "output_tokens": 1},
                     "total_token_usage": {"input_tokens": 5, "output_tokens": 1},
                     "model_context_window": 1000}}),
-                rollout(5, "response_item", developer(later_hook, "hooks.additional_context", hook_proof)),
-                rollout(6, "event_msg", {"type": "token_count", "info": {
+                rollout(6, "response_item", developer(later_hook, "hooks.additional_context", hook_proof)),
+                rollout(7, "event_msg", {"type": "token_count", "info": {
                     "last_token_usage": {"input_tokens": 6, "output_tokens": 1},
                     "total_token_usage": {"input_tokens": 11, "output_tokens": 2},
                     "model_context_window": 1000}}),
@@ -364,9 +366,9 @@ class PinnedDecoderTests(unittest.TestCase):
                          [hashlib.sha256(global_text.encode()).hexdigest()])
         record = records["codex"]
         self.assertEqual(record["launch"], {"status": "measured", "reason": None,
-                                            "F": 300, "H": len(first_hook.encode())})
+                                            "F": 300, "H": launch_hook_bytes})
         self.assertEqual(record["deliveries"]["initial"],
-                         {"exact": 300, "mixed": len(config.encode()) + len(first_hook.encode())})
+                         {"exact": 300, "mixed": len(config.encode()) + launch_hook_bytes})
         self.assertEqual(record["deliveries"]["later_unknown"], {"exact": 0, "mixed": len(later_hook.encode())})
         self.assertEqual(record["channels"]["developer_instructions"], "bounded")
         self.assertEqual(record["classification"], "complete", record["reasons"])
