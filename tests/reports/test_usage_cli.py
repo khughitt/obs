@@ -54,6 +54,37 @@ class UsageCli(unittest.TestCase):
         self.assertEqual((rc, err), (0, ''))
         self.assertIsInstance(json.loads(out), list)
 
+    def test_named_pretty_report_passes_width_without_changing_json(self):
+        rows = [{'id': 'demo-000001', 'worktree': 'long named workspace for a report', 'sessions': 3}]
+        self.env['COLUMNS'] = '24'
+        with patch('obs.commands.report.runner.run_view', return_value=rows):
+            rc, pretty, err = self.invoke('report', 'skills', '--pretty')
+            self.assertEqual((rc, err), (0, ''))
+            self.assertIn('demo-000001', pretty)
+            self.assertIn('sessions: 3', pretty)
+            self.assertTrue(all(len(line)<=24 for line in pretty.splitlines()))
+            rc, encoded, err = self.invoke('report', 'skills', '--json')
+        self.assertEqual((rc, err), (0, ''))
+        self.assertEqual(json.loads(encoded), rows)
+
+    def test_dashboard_tasks_wraps_titles_but_keeps_json(self):
+        from obs.commands.dashboard import render
+
+        payload = {'recurrences': {'stale_records': 0, 'rows': [{
+            'task_id': 'demo-000001', 'days_overdue': 4, 'every': 'weekly',
+            'due': '2026-11-26', 'title': 'Long task title with several words to wrap',
+        }]}, 'doc_findings': None, 'long_doing': None}
+        with patch('obs.commands.dashboard.snapshot.task_records', return_value=payload), \
+                patch.object(render, 'terminal_size', return_value=(33, None)):
+            rc, pretty, err = self.invoke('dashboard', 'tasks', '--pretty')
+            self.assertEqual((rc, err), (0, ''))
+            self.assertIn('demo-000001', pretty)
+            self.assertIn(payload['recurrences']['rows'][0]['title'], ' '.join(pretty.split()))
+            self.assertTrue(all(len(line)<=33 for line in pretty.splitlines()))
+            rc, encoded, err = self.invoke('dashboard', 'tasks', '--json')
+        self.assertEqual((rc, err), (0, ''))
+        self.assertEqual(json.loads(encoded), payload)
+
     def invoke(self,*args,state=None,tty=False):
         out=io.StringIO();err=io.StringIO()
         out.isatty = lambda: tty

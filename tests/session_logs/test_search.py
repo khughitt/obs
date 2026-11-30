@@ -897,6 +897,20 @@ class MentionBound(SearchTest):
 
 
 class Cli(SearchTest):
+    def test_pretty_wraps_excerpts_without_changing_json(self):
+        env = self.env(self.home("home"))
+        sample = self.tmp / "sample.jsonl"
+        phrase = "Read the adjacent evidence and verify each boundary " * 3
+        sample.write_text(claude_line(phrase))
+        args = ["search", "--file", str(sample)]
+        code, plain, err = run_cli([*args, "--pretty"], env, self.tmp, raw=True)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("Read the adjacent evidence", plain)
+        self.assertTrue(all(len(line) <= 100 for line in plain.splitlines()))
+        code, serialized, _ = run_cli(args, env, self.tmp, raw=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(serialized.splitlines()[0])["text"], phrase)
+
     def test_cli_errors(self):
         env = self.env(self.home("home"))
         odd = self.tmp / "odd.jsonl"

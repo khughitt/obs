@@ -255,18 +255,26 @@ def _header(window, painter):
     tz=ZoneInfo(window['tz'])
     start,end=(dt.datetime.fromtimestamp(window[k]/1000,tz) for k in ('start_ms','end_ms'))
     project,harness=window['project'],window['harness']
-    return [painter.paint('Usage trend',style.HEADING)+
-            f" | {start:%Y-%m-%d %H:%M} -> {end:%Y-%m-%d %H:%M} | {window['tz']} | bucket {window['bucket']}",
-            'Task-associated sessions (implementation, design, review and scoping included)',
-            'Window: project '+('all' if project is None else painter.paint(project,painter.project(project)))+
-            ' | harness '+('all' if harness is None else painter.paint(harness,painter.harness(harness)))+
-            f" | unresolved_project {str(window['unresolved_project']).lower()}"]
+    heading = f"Usage trend | {start:%Y-%m-%d %H:%M} -> {end:%Y-%m-%d %H:%M} | {window['tz']} | bucket {window['bucket']}"
+    scope, spans = 'Window:', []
+    for label, value, shade in (('project', project, painter.project), ('harness', harness, painter.harness)):
+        scope += f' {label} ' if label == 'project' else f' | {label} '
+        if value is None:
+            scope += 'all'
+        else:
+            spans.append((len(scope), len(scope) + len(value), shade(value)))
+            scope += value
+    scope += f" | unresolved_project {str(window['unresolved_project']).lower()}"
+    return [(heading, [(0, len('Usage trend'), style.HEADING)]),
+            ('Task-associated sessions (implementation, design, review and scoping included)', []),
+            (scope, spans)]
 
 
 def render(payload, *, compact=False, width=None, painter=style.PLAIN):
+    from obs.reports import _usage_overview
+
     width = width if width is not None else shutil.get_terminal_size(fallback=(100, 0))[0]
     if compact:
-        from obs.reports import _usage_overview
         return _usage_overview.render(payload, width=width, painter=painter)
     def cell_style(key,row):
         if key=='harness':
@@ -283,8 +291,10 @@ def render(payload, *, compact=False, width=None, painter=style.PLAIN):
             return painter.paint('none',style.CHROME)
         keys=list(dict.fromkeys([*lead,*(k for r in records for k in r)]))
         return table.table([{k:fmt_cell(k,r.get(k)) for k in keys} for r in records],
-                           painter=painter,cell_style=cell_style,width=width)
-    sections=_header(payload['window'],painter)
+                           painter=painter,cell_style=cell_style,width=width,
+                           format_cell=lambda key, value: _usage_overview._fmt_pct(value)
+                           if key.endswith('_change_pct') else None)
+    sections=[_usage_overview._wrap(_header(payload['window'],painter), width, painter)]
     for title,key in [('Changes','changes'),('Usage','rows'),('Composition','composition'),
                       ('Skill summary','skill_summary'),('Skills','skills'),
                       ('Versions','versions'),('Diagnostics','diagnostics')]:

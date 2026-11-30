@@ -321,6 +321,14 @@ class ColoredOverview(unittest.TestCase):
         self.assertIn("−<0.1%[1]", row)
         self.assertEqual(lines[lines.index("Key") - 1], "")
 
+    def test_narrow_overview_keeps_value_and_unit_together(self):
+        payload = overview_payload([(25, 1, 1, 1), (25.001, 1, 1, 1)])
+        plain = usage_trend.render(payload, compact=True, width=18)
+        self.assertIn("25 tok", plain)
+        self.assertNotIn("25\ntok", plain)
+        self.assertEqual(SGR.sub('', usage_trend.render(payload, compact=True, width=18, painter=PAINT)),
+                         plain)
+
     def test_unknown_width_and_wide_glyphs_preserve_the_selected_project(self):
         project = "漢" * 48
         payload = self.payload(project)

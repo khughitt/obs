@@ -184,6 +184,18 @@ def _wrap(lines, width, painter):
     return '\n'.join(wrapped)
 
 
+def _pack(fields, width):
+    line = ''
+    for field in (field for field in fields if field):
+        if line and display_width(f'{line} {field}') > width:
+            yield line
+            line = field
+        else:
+            line = f'{line} {field}'.lstrip()
+    if line:
+        yield line
+
+
 def _comparison(changes_by_metric, bucket):
     req=changes_by_metric.get('requests')
     if req is None or req['earlier_span'] is None:
@@ -248,10 +260,11 @@ def render(payload, *, width, painter=style.PLAIN):
             missing = f'raw {raw_change}' if reading == raw else ''
             table_rows.append((label, f'{reading} {missing}'.rstrip(), med_change, adj_change,
                                top_share, counts, share))
-            narrow_lines.extend((
-                f'{label}: {reading} | obs/adj {counts} | Unr {share}',
-                f'  {missing} med {med_change} adj {adj_change} top {top_share}'.strip(),
-            ))
+            inline_change = f'({raw_change})' if reading != raw else ''
+            narrow_lines.extend(_pack(
+                (f'{label}:', raw, inline_change, f'| obs/adj {counts}', f'| Unr {share}'), width))
+            narrow_lines.extend(_pack(
+                (missing, f'med {med_change}', f'adj {adj_change}', f'top {top_share}'), width))
         widths=[max(display_width(h),*(display_width(r[i]) for r in table_rows))
                 for i,h in enumerate(_HEADERS)]
         if sum(widths) + len(widths) - 1 <= width:

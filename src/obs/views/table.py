@@ -41,7 +41,38 @@ def wrap_display(text, width):
         text = text[end:].lstrip()
 
 
-def table(rows, *, painter=None, cell_style=None, width=None):
+def wrap_lines(lines, width):
+    for line in lines:
+        if display_width(line) <= width:
+            yield line
+            continue
+        indent = line[:len(line) - len(line.lstrip())]
+        current = indent
+        for word in line.split():
+            if current.strip():
+                next_line = f"{current} {word}"
+                if display_width(next_line) <= width:
+                    current = next_line
+                else:
+                    yield current
+                    current = "    " + word
+            else:
+                current += word
+        yield current
+
+
+def clip_display(text, width):
+    if display_width(text) <= width:
+        return text
+    used = 0
+    for index, char in enumerate(text):
+        used += _char_width(char)
+        if used >= width:
+            return text[:index].rstrip() + "…"
+    raise AssertionError("display width disagrees with cell counts")
+
+
+def table(rows, *, painter=None, cell_style=None, width=None, format_cell=None):
     """Rows of one shape as aligned columns: numbers right, text left, None as `-`.
 
     An enabled `painter` dims the header row and `-` cells and paints each other
@@ -50,8 +81,14 @@ def table(rows, *, painter=None, cell_style=None, width=None):
     if not rows:
         return ''
     keys = [key for key in rows[0] if not isinstance(rows[0][key], (list, dict))]
-    cells = [[('-' if row[key] is None else f'{row[key]:.{DECIMALS.get(key, 2)}f}'
-               if isinstance(row[key], float) else str(row[key])) for key in keys] for row in rows]
+    def value(key, item):
+        if item is None:
+            return '-'
+        if format_cell is not None and (formatted := format_cell(key, item)) is not None:
+            return formatted
+        return f'{item:.{DECIMALS.get(key, 2)}f}' if isinstance(item, float) else str(item)
+
+    cells = [[value(key, row[key]) for key in keys] for row in rows]
     widths = [max(display_width(key), *(display_width(row[i]) for row in cells)) for i, key in enumerate(keys)]
     # A column is numeric when any row holds a number there, so its empty cells align too.
     numeric = {key for key in keys if any(isinstance(row[key], (int, float)) for row in rows)}
