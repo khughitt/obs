@@ -1,6 +1,7 @@
 """Linked checkouts, end to end: sessions in a linked code
 checkout and its worktrees index under the linked project's prefix through the real tasks
 resolver, and a foreign clone nested in a registered project keeps the answer it had."""
+from support.hq_homes import hq_path
 from support.harness_metadata import DECLARATIONS
 import json
 import os
@@ -46,7 +47,7 @@ class LinkedPlacesTests(unittest.TestCase):
         home, cfg, xstate = base / "home", base / "cfg", base / "xstate"
         for d in (home, cfg, xstate, base / "codex"):
             d.mkdir(parents=True)
-        self.env = {"PATH": os.environ["PATH"], "HOME": str(home), "XDG_CONFIG_HOME": str(cfg),
+        self.env = {"PATH": hq_path(os.environ["PATH"]), "HOME": str(home), "XDG_CONFIG_HOME": str(cfg),
                     "XDG_STATE_HOME": str(xstate), "OBS_CLAUDE_PROJECTS": str(base / "claude"),
                     "OBS_CODEX_SESSIONS": str(base / "codex"), "TASKS_OWNER": "fixture",
                     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",

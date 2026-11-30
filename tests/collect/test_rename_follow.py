@@ -1,5 +1,6 @@
 """Rename following, end to end: the real tasks binary renames and moves a
 scratch project between two obs index runs; nothing in the index may split it."""
+from support.hq_homes import hq_path
 from support.harness_metadata import DECLARATIONS
 import contextlib
 import datetime
@@ -56,7 +57,7 @@ def scenario(old, new, scratch, outage=None):
     home, xdg_config, xdg_state = scratch / "home", scratch / "cfg", scratch / "xstate"
     for d in (home, xdg_config, xdg_state):
         d.mkdir(parents=True)
-    env = {"PATH": os.environ["PATH"], "HOME": str(home), "XDG_CONFIG_HOME": str(xdg_config),
+    env = {"PATH": hq_path(os.environ["PATH"]), "HOME": str(home), "XDG_CONFIG_HOME": str(xdg_config),
            "XDG_STATE_HOME": str(xdg_state), "OBS_CLAUDE_PROJECTS": str(scratch / "claude"),
            "OBS_CODEX_SESSIONS": str(scratch / "codex"), "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
            # A scratch home has no USER and no commit yet; tasks needs an owner to start a task

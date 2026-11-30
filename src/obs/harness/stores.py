@@ -1,5 +1,7 @@
-"""Configured store roots and normalized discovery from the pinned producer."""
+"""HQ store declarations, obs overrides, and normalized transcript discovery."""
 
+from dataclasses import dataclass
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -22,38 +24,96 @@ OVERRIDES = {"claude-code": "OBS_CLAUDE_PROJECTS", "codex": "OBS_CODEX_SESSIONS"
 CHECKOUT = Path(__file__).resolve().parents[3]
 
 
-def configured_roots(env, checkout, *, harnesses=HARNESSES):
-    """Apply OBS configuration to the producer's home-relative root declarations."""
-    home = Path(env.get("HOME", "~")).expanduser()
-    declarations = decoder.capabilities(env, checkout)['harnesses']
+@dataclass(frozen=True)
+class Store:
+    harness: str
+    home: str
+    profile: str
+    kind: str
+    home_path: Path
+    path: Path
+
+
+def _absolute_path(value):
+    if not isinstance(value, str) or "\0" in value:
+        raise ValueError("expected an absolute path")
+    path = Path(value)
+    if not path.is_absolute() or ".." in path.parts:
+        raise ValueError("expected an absolute path without '..'")
+    return path
+
+
+def declared_roots(env, harnesses) -> list[Store]:
+    """Read schema 1 from HQ without looking for directories on disk."""
+    command = ["hq", "homes", "--json"]
+    try:
+        result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=10)
+        if result.returncode:
+            raise ValueError(result.stderr.strip() or f"exit {result.returncode}")
+        payload = json.loads(result.stdout)
+        if not isinstance(payload, dict) or type(payload.get("schema")) is not int or payload["schema"] != 1:
+            raise ValueError("expected registry schema 1")
+        homes = payload.get("homes")
+        if not isinstance(homes, dict) or not homes:
+            raise ValueError("expected a nonempty homes object")
+        by_harness = {harness: [] for harness in INDEX_HARNESSES}
+        paths = set()
+        for name, entry in homes.items():
+            try:
+                harness = entry["harness"]
+                profile = entry["profile"]
+                home = _absolute_path(entry["path"])
+                kinds = ("live", "archived") if harness == "codex" else ("live",)
+                stores = entry["stores"]
+                if (not name or name == "file" or any(char in name for char in ":/\0")
+                        or harness not in INDEX_HARNESSES or profile not in ("personal", "work")
+                        or not isinstance(stores, dict) or set(stores) != set(kinds)):
+                    raise ValueError("invalid home name, harness, profile or store kinds")
+                for kind in kinds:
+                    path = _absolute_path(stores[kind])
+                    if path == home or not path.is_relative_to(home) or path in paths:
+                        raise ValueError(f"store {path} must be unique and lie under its declared home")
+                    paths.add(path)
+                    by_harness[harness].append(Store(harness, name, profile, kind, home, path))
+            except (TypeError, KeyError, ValueError) as error:
+                raise ValueError(f"home {name!r}: {error}") from error
+        for harness in harnesses:
+            if not by_harness[harness]:
+                raise ValueError(f"no declared stores for {harness}")
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        raise decoder.DecoderError(f"hq homes --json: {error}") from error
+    return [root for harness in harnesses for root in by_harness[harness]]
+
+
+def configured_roots(env, *, harnesses=HARNESSES):
+    """Replace a harness's HQ stores when its OBS override is set."""
+    defaults = tuple(harness for harness in harnesses if not env.get(OVERRIDES[harness]))
+    declarations = declared_roots(env, defaults) if defaults else []
     roots = []
     for harness in harnesses:
-        paths = declarations[harness]['discovery']['default_roots']
-        if (not isinstance(paths, list) or not paths or any(
-                not isinstance(p, str) or not p or Path(p).is_absolute() or '..' in Path(p).parts
-                for p in paths)):
-            raise decoder.DecoderError(f'Invalid declared roots for {harness}')
         override = env.get(OVERRIDES[harness])
         if override and harness == 'codex':
             # HQ discovers from its package directory. Keep the caller's logical store paths.
             selected = [Path(path).absolute() for path in override.split(os.pathsep) if path]
+            if not selected:
+                raise decoder.DecoderError(f"{OVERRIDES[harness]} contains no store paths")
         elif override:
             selected = [override]
         else:
-            selected = [home / path for path in paths]
+            selected = [root.path for root in declarations if root.harness == harness]
         roots.extend({'harness': harness, 'path': str(path)} for path in selected)
     return roots
 
 
 def store_origin(env, harness) -> str:
     """How `configured_roots` chose this harness's roots in `env`: `override` when its OBS_*
-    variable is set (non-empty), else `default`, the producer's declared home-relative roots."""
+    variable is set (non-empty), else `default`, the stores declared by HQ."""
     return "override" if env.get(OVERRIDES[harness]) else "default"
 
 
 def store_roots(env, *, discovered=None, harnesses=HARNESSES) -> dict[str, list[Path]]:
     """Return each selected harness's configured or discovered roots."""
-    rows = (configured_roots(env, CHECKOUT, harnesses=harnesses) if discovered is None else
+    rows = (configured_roots(env, harnesses=harnesses) if discovered is None else
             [row for row in discovered if row['object'] == 'root'])
     return {harness: [Path(row['path']) for row in rows if row['harness'] == harness]
             for harness in harnesses}
@@ -63,7 +123,7 @@ def discover(env, checkout, *, roots=None, harnesses=HARNESSES, since_ms: int | 
     """HQ owns locations and enumeration; OBS overrides replace their populations.
     Without explicit roots, only the selected harnesses' configured roots are listed."""
     if roots is None:
-        roots = configured_roots(env, checkout, harnesses=harnesses)
+        roots = configured_roots(env, harnesses=harnesses)
     return decoder.discover(env, checkout, roots=roots, harnesses=harnesses, since_ms=since_ms)
 
 

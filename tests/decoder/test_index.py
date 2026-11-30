@@ -255,7 +255,9 @@ for line in sys.stdin:
                          [('agy', str(agy)), ('claude-code', str(claude))])
         with self.assertRaisesRegex(DecoderError, 'unsupported discovery harness'):
             decoder.discover(env, ROOT, home=self.home, harnesses=stores.HARNESSES)
-        index_rows = stores.discover(env, ROOT, harnesses=stores.INDEX_HARNESSES)
+        from support.hq_homes import hq_path
+        index_rows = stores.discover({**env, 'PATH': hq_path(env['PATH'])}, ROOT,
+                                     harnesses=stores.INDEX_HARNESSES)
         self.assertEqual({row['harness'] for row in index_rows if row['object'] == 'root'},
                          {'claude-code', 'codex', 'agy', 'pi'})
 
@@ -302,57 +304,6 @@ for line in sys.stdin:
         failed = decoder.header(env, ROOT, [entry], roots=declared_roots, harnesses=('claude-code', 'codex'))
         self.assertEqual(failed[0]['status'], 'vanished')
         self.assertEqual(failed[0]['error']['type'], 'FileNotFoundError')
-
-    def cached_artifact(self, name, artifact):
-        import json
-
-        checkout = self.root / name
-        revision = 'a' * 40
-        package = checkout / '.cache/harness-evidence' / revision / 'harness_evidence'
-        package.mkdir(parents=True)
-        (checkout / 'harness-evidence.toml').write_text(f'commit = "{revision}"\n')
-        (package / 'REVISION').write_text(revision + '\n')
-        (package / '__init__.py').touch()
-        (package / '__main__.py').touch()
-        (package / 'capabilities.json').write_text(json.dumps(artifact))
-        return checkout
-
-    def test_discovery_defaults_returns_only_requested_harnesses_in_order(self):
-        from obs import decoder
-
-        checkout = self.cached_artifact('selected', {
-            'schema': 'harness-evidence/1', 'decoder_version': '23',
-            'harnesses': {
-                'claude-code': {'discovery': {'default_roots': ['.claude/projects']}},
-                'codex': {'discovery': {'default_roots': ['.codex/sessions', '.codex/archived_sessions']}},
-                'pi': {},
-            },
-        })
-        result = decoder.discovery_defaults(self.env(), checkout, harnesses=('codex', 'claude-code'))
-        self.assertEqual(list(result.items()), [
-            ('codex', ('.codex/sessions', '.codex/archived_sessions')),
-            ('claude-code', ('.claude/projects',)),
-        ])
-
-    def test_discovery_defaults_refuses_invalid_pinned_declarations(self):
-        from obs import decoder
-
-        valid = {'schema': 'harness-evidence/1', 'decoder_version': '23',
-                 'harnesses': {'codex': {'discovery': {'default_roots': ['.codex/sessions']}}}}
-        cases = [
-            ({**valid, 'schema': 'harness-evidence/2'}, 'unknown schema'),
-            ({**valid, 'decoder_version': 23}, 'invalid decoder capability version'),
-            ({**valid, 'decoder_version': ''}, 'invalid decoder capability version'),
-            ({**valid, 'harnesses': {}}, 'invalid declared roots for codex'),
-            ({**valid, 'harnesses': {'codex': {}}}, 'invalid declared roots for codex'),
-        ]
-        for roots in ('sessions', [], [''], [7], ['/sessions'], ['.codex/../sessions'], ['sess\0ions']):
-            cases.append(({**valid, 'harnesses': {'codex': {'discovery': {'default_roots': roots}}}},
-                          'invalid declared roots for codex'))
-        for case, (artifact, error) in enumerate(cases):
-            with self.subTest(artifact=artifact), self.assertRaisesRegex(DecoderError, error):
-                checkout = self.cached_artifact(f'invalid-{case}', artifact)
-                decoder.discovery_defaults(self.env(), checkout, harnesses=('codex',))
 
     def test_resolve_revision_preserves_default_pin_and_fails_closed(self):
         from obs import decoder

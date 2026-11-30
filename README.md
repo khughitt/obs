@@ -21,8 +21,9 @@ band (private) · [familiar](https://github.com/khughitt/familiar "Agent pets an
 ## Usage
 
 Use Linux with procfs mounted, Python 3.11+, Git, `just` and the tasks CLI on
-`PATH`. Indexing opens SQLite through `/proc/self/fd`. Start in a Git checkout
-of obs and run the bundled Codex fixture in a temporary home.
+`PATH`. Default store discovery also uses `hq homes --json`. Indexing opens
+SQLite through `/proc/self/fd`. Start in a Git checkout of obs and run the
+bundled Codex fixture in a temporary home.
 
 ```sh
 demo=$(mktemp -d) &&
@@ -32,6 +33,7 @@ env -i PATH="$PATH" HOME="$demo/home" OBS_DEMO="$demo" \
   sh -eu -c '
     git clone https://github.com/khughitt/harness-quarters.git "$OBS_DEMO/hq"
     OBS_HQ_GIT="$OBS_DEMO/hq" just setup
+    export PATH="$OBS_DEMO/hq/tools:$PATH"
     export OBS_CODEX_SESSIONS="$PWD/tests/fixtures/session-logs/home/.codex/sessions"
     bin/obs --state-dir "$OBS_DEMO/state" index --harness codex --json
     bin/obs --state-dir "$OBS_DEMO/state" index-state --json

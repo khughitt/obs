@@ -17,6 +17,7 @@ import tomllib
 import unittest
 from unittest.mock import patch
 
+from support.hq_homes import hq_path
 from obs.pilots import _index_compare
 
 
@@ -897,9 +898,10 @@ class PipelineTests(unittest.TestCase):
             path = frozen / name
             path.write_bytes(raw)
             return {'path': str(path), 'sha256': hashlib.sha256(raw).hexdigest()}
-        source_home = '/cutover-original-home'
+        source_home = str(root / 'cutover-original-home')
+        Path(source_home).mkdir()
         roots = [{'harness': key, 'path': str(value)}
-                 for key, values in stores.store_roots({'HOME': source_home}).items() for value in values]
+                 for key, values in stores.store_roots({'HOME': source_home, 'PATH': hq_path()}).items() for value in values]
         claude = next(row['path'] for row in roots if row['harness'] == 'claude-code')
         lines = fixture()  # Unchanged pre-existing native fixture; no new native records.
         raw = ''.join(lines).encode()

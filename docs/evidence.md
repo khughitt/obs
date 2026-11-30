@@ -158,9 +158,9 @@ selection is unknown. Partial lines, missing counters and unresolved ancestry mu
 attempt comparisons as coverage gaps. Use explicit qualified session bindings
 with the indexed file span and response times for trial joins.
 
-Antigravity store discovery and parsing belong to the pinned decoder. `OBS_AGY_BRAIN`
-overrides its discovered root; `OBS_CLAUDE_PROJECTS` and `OBS_CODEX_SESSIONS` retain
-their existing meanings. Mirror files are excluded by the decoder's generic `copy`
+HQ declares the Antigravity store root. `OBS_AGY_BRAIN` replaces that declaration
+for an index run. The pinned decoder enumerates and parses the files. Mirror files
+are excluded by the decoder's generic `copy`
 label. A file's `side_inputs` fingerprint is part of its unchanged-file identity:
 a changed summary fact starts decoding again from no checkpoint, even when the
 transcript itself has not changed. Missing or unreadable summaries leave the role

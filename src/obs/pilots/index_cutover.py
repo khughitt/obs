@@ -783,10 +783,24 @@ def _environment(output, layout, dependencies):
     env.update(runpy.run_path(str(PROVIDER))['prepare'](
         Path(env['FROZEN_TASKS']), env['FROZEN_TASKS_SHA256'], output / 'dependencies/provider'))
     decoded_overrides = {'claude-code': 'OBS_CLAUDE_PROJECTS', 'agy': 'OBS_AGY_BRAIN'}
+    homes = {}
     for harness, key in decoded_overrides.items():
         paths = [row['path'] for row in layout['roots'] if row['harness'] == harness]
         if len(paths) == 1:
             env[key] = paths[0]
+        else:
+            for number, path in enumerate(paths):
+                homes[f'{harness}-{number}'] = {'harness': harness, 'profile': 'personal',
+                    'path': str(Path(path).parent), 'stores': {'live': path}}
+    if homes:
+        # The captured layout is the worker's only store registry.
+        launcher = bin_dir / 'hq'
+        registry_json = json.dumps({'schema': 1, 'homes': homes})
+        launcher.write_text(f'#!{sys.executable}\nimport sys\n'
+                            'if sys.argv[1:] != ["homes", "--json"]:\n'
+                            '    raise SystemExit("expected hq homes --json")\n'
+                            f'print({registry_json!r})\n')
+        launcher.chmod(0o700)
     codex = [row['path'] for row in layout['roots'] if row['harness'] == 'codex']
     env['OBS_CODEX_SESSIONS'] = os.pathsep.join(codex)
     return env, dependencies

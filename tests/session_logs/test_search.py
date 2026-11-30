@@ -17,6 +17,7 @@ import weakref
 
 from obs.session_logs import cli
 from obs.session_logs import _query as sq
+from support.hq_homes import hq_path
 from support.session_logs_harness import FIXTURES, OBS, PATHS, build_index, cli_env, materialize, ref_of, \
     run_cli, write_task_fixture
 
@@ -164,7 +165,7 @@ class Matching(SearchTest):
     def test_default_window_and_until(self):
         empty = self.tmp / "empty"
         empty.mkdir()
-        env = {"PATH": "/usr/bin:/bin", "HOME": str(empty), "XDG_STATE_HOME": str(self.state),
+        env = {"PATH": hq_path(), "HOME": str(empty), "XDG_STATE_HOME": str(self.state),
                "XDG_CONFIG_HOME": str(self.tmp / "cfg")}
         now = ms("2026-10-23T12:00:00+00:00")
         cov = self.in_process([], env, now)[-1]
@@ -278,7 +279,7 @@ class Selection(SearchTest):
         """A file deleted between listing and reading is vanished; a rollout moved to
         another Codex root in between is found there and read."""
         home = self.home("home")
-        env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "XDG_STATE_HOME": str(self.state),
+        env = {"PATH": hq_path(), "HOME": str(home), "XDG_STATE_HOME": str(self.state),
                "XDG_CONFIG_HOME": str(self.tmp / "cfg")}
         xa = home / under_home("XA")
         moved = home / ".codex" / "sessions" / xa.name
@@ -449,7 +450,7 @@ class Coverage(SearchTest):
         within --cwd, as for a candidate found unreadable."""
         home = self.home("home")
         self.index(home)
-        env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "XDG_STATE_HOME": str(self.state),
+        env = {"PATH": hq_path(), "HOME": str(home), "XDG_STATE_HOME": str(self.state),
                "XDG_CONFIG_HOME": str(self.tmp / "cfg")}
         args = ["--session", CA_ID, "--since", "2026-10-01"]
         with mock.patch.object(sq, "_candidate_mtime", side_effect=PermissionError("denied")):
@@ -491,7 +492,7 @@ class Coverage(SearchTest):
     def test_candidate_gone_before_its_mtime_check_is_vanished(self):
         """Fix round 1 (minor 6)."""
         home = self.home("home")
-        env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "XDG_STATE_HOME": str(self.state),
+        env = {"PATH": hq_path(), "HOME": str(home), "XDG_STATE_HOME": str(self.state),
                "XDG_CONFIG_HOME": str(self.tmp / "cfg")}
         with mock.patch.object(sq, "_candidate_mtime", side_effect=FileNotFoundError("gone")):
             cov = self.in_process(["--session", CA_ID, "--since", "2026-10-01"], env, now_ms())[-1]
@@ -825,7 +826,7 @@ class FinalReviewFixes(SearchTest):
                 path.write_text(claude_line(f"file {d} {f}", session=session, uuid=f"u-{d}-{f}"))
                 stamp = base - (f * 8 + d) * 60  # mtimes interleave across the directories
                 os.utime(path, (stamp, stamp))
-        env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "XDG_STATE_HOME": str(self.state),
+        env = {"PATH": hq_path(), "HOME": str(home), "XDG_STATE_HOME": str(self.state),
                "XDG_CONFIG_HOME": str(self.tmp / "cfg")}
         from obs.session_logs import _read as sr
         real = sr.load

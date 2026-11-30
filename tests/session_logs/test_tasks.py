@@ -7,6 +7,7 @@ import time
 import unittest
 
 from obs.session_logs import _place as sp
+from support.hq_homes import hq_path
 from support.session_logs_harness import read_place, read_places
 from obs.session_logs import _sessions as ss
 from obs.session_logs import _tasks as tasks_evidence
@@ -43,7 +44,7 @@ class FixtureIndex:
         test.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
         self.home = materialize(home_name, self.tmp)
-        self.roots = sp.roots({"HOME": str(self.home)})
+        self.roots = sp.roots({"HOME": str(self.home), "PATH": hq_path()})
         now = int(time.time() * 1000)
         build_index(test, self.home, self.tmp / "state", now)
         facts = sp.read_index(self.tmp / "state" / "obs", now, self.roots, [task_id])
@@ -244,8 +245,9 @@ class InlineCommandTests(unittest.TestCase):
     def test_codex_exec_call_has_no_command(self):
         """XC:5 is a Codex `exec` (code-mode) call: its shell command is inside a script, so
         the reader records none and a failed row from it is task_command / no_command."""
-        path = FIXTURES / PATHS["XC"]
-        place = sp.place_of(path, sp.roots({"HOME": str(FIXTURES / "home")}))
+        home = materialize("home", Path(self.enterContext(tempfile.TemporaryDirectory())))
+        path = home / PATHS["XC"].split("/", 1)[1]
+        place = sp.place_of(path, sp.roots({"HOME": str(home), "PATH": hq_path()}))
         read = read_place(place)
         calls = tasks_evidence.paired_calls(read.records)
         xc = "01900000-0000-7000-8000-0000000000c1"
@@ -296,7 +298,7 @@ class CopiedHistoryTests(unittest.TestCase):
         path = self.home / ".claude" / "projects" / "-w-x" / f"{session}.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"".join(json.dumps(line).encode() + b"\n" for line in lines))
-        place = sp.place_of(path, sp.roots({"HOME": str(self.home)}))
+        place = sp.place_of(path, sp.roots({"HOME": str(self.home), "PATH": hq_path()}))
         return read_place(place)
 
     def pair(self, b_at):

@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from support.hq_homes import hq_path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "bin/obs"
@@ -74,6 +75,7 @@ class Surface(unittest.TestCase):
                        'XDG_DATA_HOME': self.state, 'GIT_CONFIG_GLOBAL': '/dev/null',
                        'GIT_CONFIG_NOSYSTEM': '1'}
         fixture_env.update(env or {})
+        fixture_env['PATH'] = hq_path(fixture_env['PATH'])
         if 'reconcile' in args:
             relay = Path(self.state) / 'fixture-relay'
             (relay / 'bin').mkdir(parents=True, exist_ok=True)

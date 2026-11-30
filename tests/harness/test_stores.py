@@ -1,9 +1,42 @@
-"""Normalized discovery selection and mirror filtering in obs.harness.stores."""
+"""Registry-backed discovery selection and mirror filtering in obs.harness.stores."""
+import json
 from pathlib import Path
+import tempfile
 import unittest
 
 from obs import decoder
 from obs.harness import stores
+
+
+class DeclaredStoresTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.home = Path(scratch.name)
+        self.env = {"PATH": str(self.home), "HOME": str(self.home)}
+
+    def registry(self, payload):
+        command = self.home / "hq"
+        command.write_text("#!/usr/bin/python3\nimport sys\n"
+                           "assert sys.argv[1:] == ['homes', '--json']\n"
+                           f"print({json.dumps(payload)!r})\n")
+        command.chmod(0o755)
+
+    def test_default_roots_follow_the_hq_registry(self):
+        home = self.home / "operator"
+        archive = home / "records/old"
+        live = home / "records/current"
+        self.registry({"schema": 1, "homes": {"analysis": {
+            "harness": "codex", "profile": "work", "path": str(home),
+            "stores": {"live": str(live), "archived": str(archive)},
+        }}})
+        self.assertEqual(stores.store_roots(self.env, harnesses=("codex",)),
+                         {"codex": [live, archive]})
+
+    def test_bad_registry_schema_fails_without_discovering_defaults(self):
+        self.registry({"schema": 2, "homes": {}})
+        with self.assertRaisesRegex(decoder.DecoderError, "hq homes.*schema"):
+            stores.store_roots(self.env, harnesses=("codex",))
 
 
 class DiscoveredFilesTests(unittest.TestCase):

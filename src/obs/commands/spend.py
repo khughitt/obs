@@ -137,7 +137,7 @@ def _root_home(conn, root: str) -> str:
 
 def _home_samples(env, home: str, since_ms: int) -> tuple[list[dict], dict]:
     """Historical meter samples and malformed counts for recent rollouts of one Codex home."""
-    roots = [root for root in stores.configured_roots(env, stores.CHECKOUT, harnesses=("codex",))
+    roots = [root for root in stores.configured_roots(env, harnesses=("codex",))
              if credits.codex_home(Path(root["path"])) == home]
     if not roots:
         raise ValueError(f"no configured Codex store belongs to home {home}")
