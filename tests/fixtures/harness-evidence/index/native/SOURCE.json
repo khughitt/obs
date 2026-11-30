@@ -1,0 +1,19 @@
+{
+  "repository": "hq",
+  "revision": "8cc1cdb0ddd2f94934995c731a77efdfb321fe93",
+  "purpose": "Unmodified original samples requiring true incremental producer state or error output",
+  "files": {
+    "original-029.jsonl": {
+      "path": "tools/fixtures/session-logs/index/original-029.jsonl",
+      "sha256": "932a5cefd22a5b495b288cf2b097679368ebaa3449c3c67fba7e3eebb41d3a49"
+    },
+    "original-033.jsonl": {
+      "path": "tools/fixtures/session-logs/index/original-033.jsonl",
+      "sha256": "a0eda78b17f8cbc2354341132d621bd147796d9cafc677dea7331a84a8b99943"
+    },
+    "original-061.jsonl": {
+      "path": "tools/fixtures/session-logs/index/original-061.jsonl",
+      "sha256": "c601f4f068daf7f9b9ae4d395d7ed3bda6fdd98fff2ea18603b37c74acc161e8"
+    }
+  }
+}

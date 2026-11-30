@@ -1,0 +1,168 @@
+# The metric catalog is described in docs/drift.md. Every column of
+# every metric table is classified here; an unclassified column fails `obs drift` and the
+# test suite. Both harnesses name decoded fields or exact declared scopes (`{}` when none);
+# drift resolves them through pinned provenance to historical coverage keys.
+# An `applied:<site>` input is effective coverage counted where the
+# parser applied the value; a `<kind>/input:<name>` input is raw presence on a record kind
+# that always supplies it. A nullable column also gets null_share(<table>.<column>) unless
+# it opts out with `null_share = false`, or its rule is `share` (NULL is then a category).
+
+evaluate_from = "2026-08-01"
+min_share_rows = 20
+
+[min_denominator]
+sessions = 5
+human_turns = 20
+questions = 10
+questions_with_rec = 10
+active_hours = 2
+turns = 100
+tool_calls = 100
+skill_calls = 20
+injections = 20
+turn_ends = 20
+hook_runs = 50
+records = 50
+seen = 50
+
+[columns.sessions]
+file_id = { exclude = "id" }
+harness = { exclude = "dimension" }
+session_id = { exclude = "id" }
+project = { exclude = "id" }
+worktree = { exclude = "id", null_share = false }
+cwd = { exclude = "id" }
+entrypoint = { rule = "share", denominator = "sessions", inputs = { codex = ["identity.entrypoint"] } }
+model_first = { exclude = "dimension" }
+parent_session = { exclude = "id", null_share = false }
+superseded_by = { exclude = "id", null_share = false }
+subagent = { exclude = "population filter" }
+interactive = { exclude = "population filter" }
+start_ms = { exclude = "timestamp", null_share = false }
+end_ms = { exclude = "timestamp", null_share = false }
+human_turns = { rule = "rate", denominator = "sessions", inputs = { codex = ["message.text"], claude-code = [{ field = "message.joined_bytes", where = { "message.channel" = "user" } }] } }
+assistant_msgs = { rule = "rate", denominator = "human_turns", inputs = { codex = ["message.joined_bytes"], claude-code = [{ field = "message.joined_bytes", where = { "message.channel" = "assistant" } }] } }
+tool_calls = { rule = "rate", denominator = "human_turns", inputs = { codex = ["calls[].native_name"], claude-code = ["calls[].native_name"] } }
+compactions = { rule = "rate", denominator = "human_turns", inputs = { codex = ["compaction"] } }  # Claude marks them with a flag
+interruptions = { rule = "rate", denominator = "human_turns", inputs = {} }
+active_seconds = { rule = "rate", denominator = "human_turns", inputs = {} }
+questions = { rule = "rate", denominator = "human_turns", inputs = { codex = ["message.text", "calls[].native_name"], claude-code = ["calls[].native_name"] } }
+questions_with_rec = { rule = "rate", denominator = "questions", inputs = { claude-code = ["calls[].questions[].options[].label"] } }
+rec_accepted = { rule = "rate", denominator = "questions_with_rec", inputs = { claude-code = ["results[].answers"] } }
+rec_free_text = { rule = "rate", denominator = "questions_with_rec", inputs = { claude-code = ["results[].answers"] } }
+tasks_cmds = { rule = "transform", transform = "command_rates", denominator = "human_turns", inputs = { codex = ["calls[].input_text"], claude-code = ["calls[].command"] }, baseline = false }
+commits = { rule = "rate", denominator = "active_hours", inputs = { codex = ["calls[].input_text"], claude-code = ["calls[].command"] } }
+test_runs = { rule = "rate", denominator = "active_hours", inputs = { codex = ["calls[].input_text"], claude-code = ["calls[].command"] } }
+waits = { rule = "transform", transform = "long_waits", denominator = "human_turns", inputs = {} }
+harness_version = { exclude = "dimension" }
+
+[columns.turns]
+file_id = { exclude = "id" }
+harness = { exclude = "dimension" }
+session_id = { exclude = "id" }
+response_id = { exclude = "id" }
+seq = { exclude = "ordinal" }
+at_ms = { exclude = "timestamp" }
+model = { exclude = "dimension" }
+context_tokens = { rule = "median", denominator = "turns", inputs = { codex = ["response.usage.context_total"], claude-code = ["response.usage.input_uncached", "response.usage.cache_write", "response.usage.cache_read"] } }
+cached_tokens = { rule = "rate", denominator = "turns", inputs = { codex = ["response.usage.cache_read"], claude-code = ["response.usage.cache_read"] } }
+cache_write_tokens = { rule = "rate", denominator = "turns", inputs = { codex = ["response.usage.cache_write"], claude-code = ["response.usage.cache_write"] } }
+uncached_tokens = { rule = "rate", denominator = "turns", inputs = { codex = ["response.usage.uncached_total"], claude-code = ["response.usage.input_uncached", "response.usage.cache_write"] } }
+output_tokens = { rule = "rate", denominator = "turns", inputs = { codex = ["response.usage.output"], claude-code = ["response.usage.output"] } }
+thinking_tokens = { rule = "rate", denominator = "turns", inputs = { codex = ["response.usage.thinking"], claude-code = ["response.usage.thinking"] } }
+context_window = { exclude = "model constant" }
+after_compaction = { rule = "rate", denominator = "turns", inputs = { codex = ["compaction"] } }
+output_text_bytes = { rule = "rate", denominator = "turns", inputs = { codex = ["message.text", "calls[].input_bytes"], claude-code = ["message.text", "calls[].input_bytes"] } }
+prompt_bytes = { rule = "rate", denominator = "turns", inputs = { codex = ["message.text"], claude-code = [{ field = "message.joined_bytes", where = { "message.channel" = "user" } }] } }
+native = { exclude = "raw source" }
+effort = { rule = "share", denominator = "turns", inputs = { codex = ["context.effort"], claude-code = ["response.effort"] } }
+
+[columns.tool_calls]
+file_id = { exclude = "id" }
+harness = { exclude = "dimension" }
+session_id = { exclude = "id" }
+response_id = { exclude = "id" }
+call_id = { exclude = "id" }
+at_ms = { exclude = "timestamp" }
+tool = { rule = "share", denominator = "tool_calls", inputs = { codex = ["calls[].native_name"], claude-code = ["calls[].native_name"] }, baseline = false }
+input_bytes = { rule = "median", denominator = "tool_calls", inputs = { codex = ["calls[].input_bytes"], claude-code = ["calls[].input_bytes"] } }
+result_bytes = { rule = "median", denominator = "tool_calls", inputs = { codex = ["results[].bytes"], claude-code = ["results[].bytes"] } }
+is_error = { rule = "rate", denominator = "tool_calls", inputs = { codex = ["results[].error", "execution.call_updates[].error"] } }  # a flag: absence is false
+interrupted = { rule = "rate", denominator = "tool_calls", inputs = { codex = ["results[].interrupted"] } }  # a flag: absence is false
+duration_ms = { rule = "median", denominator = "tool_calls", inputs = { codex = ["results[].call_id"], claude-code = ["results[].call_id"] } }  # result time minus call time
+truncation = { rule = "share", denominator = "tool_calls", inputs = { codex = ["results[].truncation"], claude-code = ["results[].bytes"] }, baseline = false }  # what a call reads decides its share; a vanished header still collapses it
+original_tokens = { rule = "median", denominator = "tool_calls", inputs = { codex = ["results[].truncation"] }, null_share = false, baseline = false }  # set only on a cut Codex call
+original_bytes = { rule = "median", denominator = "tool_calls", inputs = { claude-code = ["results[].truncation"] }, null_share = false, baseline = false }  # set only on a persisted Claude call
+failure_mode = { rule = "share", denominator = "tool_calls", inputs = { codex = ["results[].diagnostic", "execution.commands[].diagnostic", "execution.call_updates[].diagnostic"], claude-code = ["results[].diagnostic"] }, baseline = false }  # NULL on calls that did not fail, and on unlabelled history
+failure_kind = { rule = "share", denominator = "tool_calls", inputs = { codex = ["results[].diagnostic", "execution.commands[].diagnostic", "execution.call_updates[].diagnostic"], claude-code = ["results[].diagnostic"] }, baseline = false }
+failure_basis = { exclude = "dimension", null_share = false }
+exit_code = { exclude = "dimension", null_share = false }
+first_binary = { exclude = "dimension", null_share = false }
+last_binary = { exclude = "dimension", null_share = false }
+command_count = { exclude = "dimension", null_share = false }
+empty_result = { exclude = "dimension", null_share = false }
+
+[columns.skill_calls]
+file_id = { exclude = "id" }
+harness = { exclude = "dimension" }
+session_id = { exclude = "id" }
+response_id = { exclude = "id" }
+call_id = { exclude = "id" }
+at_ms = { exclude = "timestamp" }
+skill = { rule = "share", denominator = "skill_calls", inputs = { codex = ["calls[].skills"], claude-code = ["calls[].skill"] }, baseline = false }
+kind = { exclude = "provenance label" }
+source = { exclude = "provenance label" }
+
+[columns.injections]
+file_id = { exclude = "id" }
+harness = { exclude = "dimension" }
+session_id = { exclude = "id" }
+record_offset = { exclude = "ordinal" }
+piece_index = { exclude = "ordinal" }
+response_id = { exclude = "id" }
+at_ms = { exclude = "timestamp" }
+kind = { rule = "transform", transform = "bytes_by_kind", denominator = "turns", inputs = { codex = ["message.text", "injections"], claude-code = ["injections", { field = "message.joined_bytes", where = { "message.channel" = "user" } }] } }
+source = { exclude = "provenance label", null_share = false }
+bytes = { exclude = "weight" }
+text_parts = { exclude = "raw source", null_share = false }
+
+[columns.turn_ends]
+file_id = { exclude = "id" }
+harness = { exclude = "dimension" }
+session_id = { exclude = "id" }
+turn_end_id = { exclude = "id" }
+at_ms = { exclude = "timestamp" }
+hooks = { rule = "rate", denominator = "turn_ends", inputs = { claude-code = ["turn_end.hooks"] } }
+blocked = { rule = "rate", denominator = "turn_ends", inputs = { claude-code = ["turn_end.errors_bytes"] } }
+reason_bytes = { rule = "rate", denominator = "turn_ends", inputs = { claude-code = ["turn_end.errors_bytes"] } }
+
+[columns.hook_runs]
+file_id = { exclude = "id" }
+harness = { exclude = "dimension" }
+session_id = { exclude = "id" }
+turn_end_id = { exclude = "id" }
+seq = { exclude = "ordinal" }
+at_ms = { exclude = "timestamp" }
+command = { exclude = "dimension" }
+duration_ms = { rule = "median", denominator = "hook_runs", inputs = { claude-code = ["turn_end.hooks[].duration_ms"] } }  # NULL for a blocking hook and some plugin hooks
+blocked = { rule = "rate", denominator = "hook_runs", inputs = { claude-code = ["turn_end.hooks[].blocked"] } }
+reason_bytes = { exclude = "weight", null_share = false }  # NULL unless the hook blocked
+
+[columns.record_counts]
+file_id = { exclude = "id" }
+harness = { exclude = "dimension" }
+session_id = { exclude = "id" }
+day = { exclude = "timestamp" }
+record_kind = { rule = "kind_share" }
+known = { exclude = "weight" }
+records = { exclude = "weight" }
+
+[columns.field_presence]
+file_id = { exclude = "id" }
+harness = { exclude = "dimension" }
+session_id = { exclude = "id" }
+day = { exclude = "timestamp" }
+record_kind = { exclude = "dimension" }
+field = { rule = "presence" }
+seen = { exclude = "weight" }
+present = { exclude = "weight" }

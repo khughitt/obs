@@ -1,0 +1,503 @@
+{
+ "rows": [
+  {
+   "table": "shell_calls",
+   "session_id": "c1",
+   "call_id": "call_1",
+   "seq": 0,
+   "at_ms": 1788514708000,
+   "cleared": false,
+   "destinations": "[]",
+   "extractor": "clear-v1",
+   "places": "[\"/checkout\"]"
+  },
+  {
+   "table": "call_candidates",
+   "session_id": "c1",
+   "call_id": "call_1",
+   "record_offset": 564,
+   "seq": 0,
+   "at_ms": 1788514708000,
+   "parsed": 1,
+   "tasks": "[]",
+   "paths": "[]",
+   "prefixes": "[]"
+  },
+  {
+   "table": "activity_intervals",
+   "session_id": "c1",
+   "start_offset": 912,
+   "start_ms": 1788514708000,
+   "end_offset": 1087,
+   "end_ms": 1788514725000
+  },
+  {
+   "table": "turns",
+   "session_id": "c1",
+   "response_id": "tc:c1:1087",
+   "seq": 1,
+   "at_ms": 1788514725000,
+   "model": "gpt-5.6-sol",
+   "effort": "high",
+   "context_tokens": 100,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "uncached_tokens": 100,
+   "output_tokens": 5,
+   "thinking_tokens": 1,
+   "context_window": 258400,
+   "after_compaction": false,
+   "output_text_bytes": 14,
+   "prompt_bytes": 11,
+   "native": {
+    "input_tokens": 100,
+    "cached_input_tokens": 0,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 5,
+    "reasoning_output_tokens": 1,
+    "total_tokens": 105
+   }
+  },
+  {
+   "session_id": "c1",
+   "record_offset": 0,
+   "piece_index": 0,
+   "at_ms": 1788514708000,
+   "kind": "base_instructions",
+   "source": "session_meta",
+   "bytes": 50,
+   "table": "injections",
+   "response_id": "tc:c1:1087"
+  },
+  {
+   "table": "tool_calls",
+   "session_id": "c1",
+   "response_id": "tc:c1:1087",
+   "call_id": "call_1",
+   "at_ms": 1788514708000,
+   "tool": "shell",
+   "input_bytes": 9,
+   "result_bytes": 30,
+   "is_error": false,
+   "interrupted": false,
+   "duration_ms": 0,
+   "truncation": "none",
+   "original_tokens": null,
+   "original_bytes": null
+  }
+ ],
+ "sessions": [
+  {
+   "session_id": "c1",
+   "cwd": "/checkout",
+   "entrypoint": "codex-tui",
+   "model_first": "gpt-5.6-sol",
+   "parent_session": null,
+   "subagent": false,
+   "start_ms": 1788514708000,
+   "end_ms": 1788514725000,
+   "human_turns": 1,
+   "assistant_msgs": 1,
+   "tool_calls": 1,
+   "compactions": 0,
+   "interruptions": 0,
+   "active_seconds": 17.0,
+   "questions": 1,
+   "questions_with_rec": 0,
+   "rec_accepted": 0,
+   "rec_free_text": 0,
+   "tasks_cmds": {},
+   "commits": 0,
+   "test_runs": 1,
+   "waits": [],
+   "harness_version": null,
+   "interactive": true
+  }
+ ],
+ "coverage": [
+  [
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "event_msg:token_count",
+    "known": 1,
+    "records": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "response_item:custom_tool_call",
+    "known": 1,
+    "records": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "response_item:custom_tool_call_output",
+    "known": 1,
+    "records": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "response_item:message",
+    "known": 1,
+    "records": 2
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "session_meta",
+    "known": 1,
+    "records": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "turn_context",
+    "known": 1,
+    "records": 1
+   }
+  ],
+  [
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "applied:base_instructions",
+    "field": "input:text",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "applied:text_block",
+    "field": "input:text",
+    "seen": 2,
+    "present": 2
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "applied:tool_call",
+    "field": "input:call_id",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "applied:tool_call",
+    "field": "input:name",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "applied:tool_call",
+    "field": "input:value",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "applied:tool_output",
+    "field": "input:call_id",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "applied:tool_output",
+    "field": "input:output",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "applied:usage",
+    "field": "input:cache_write_input_tokens",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "applied:usage",
+    "field": "input:cached_input_tokens",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "applied:usage",
+    "field": "input:input_tokens",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "applied:usage",
+    "field": "input:output_tokens",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "applied:usage",
+    "field": "input:reasoning_output_tokens",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "event_msg:token_count",
+    "field": "input:context_window",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "event_msg:token_count",
+    "field": "payload.info.last_token_usage.cache_write_input_tokens",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "event_msg:token_count",
+    "field": "payload.info.last_token_usage.cached_input_tokens",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "event_msg:token_count",
+    "field": "payload.info.last_token_usage.input_tokens",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "event_msg:token_count",
+    "field": "payload.info.last_token_usage.output_tokens",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "event_msg:token_count",
+    "field": "payload.info.last_token_usage.reasoning_output_tokens",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "event_msg:token_count",
+    "field": "payload.info.model_context_window",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "event_msg:token_count",
+    "field": "payload.info.total_token_usage",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "response_item:custom_tool_call",
+    "field": "payload.call_id",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "response_item:custom_tool_call",
+    "field": "payload.input",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "response_item:custom_tool_call",
+    "field": "payload.name",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "response_item:custom_tool_call_output",
+    "field": "payload.call_id",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "response_item:custom_tool_call_output",
+    "field": "payload.output",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "response_item:message",
+    "field": "input:content",
+    "seen": 2,
+    "present": 2
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "response_item:message",
+    "field": "payload.content",
+    "seen": 2,
+    "present": 2
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "response_item:message",
+    "field": "payload.role",
+    "seen": 2,
+    "present": 2
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "session_meta",
+    "field": "input:entrypoint",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "session_meta",
+    "field": "input:session",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "session_meta",
+    "field": "input:version",
+    "seen": 1,
+    "present": 0
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "session_meta",
+    "field": "payload.cli_version",
+    "seen": 1,
+    "present": 0
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "session_meta",
+    "field": "payload.cwd",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "session_meta",
+    "field": "payload.id",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "session_meta",
+    "field": "payload.originator",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "session_meta",
+    "field": "payload.thread_source",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "turn_context",
+    "field": "input:effort",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "turn_context",
+    "field": "input:model",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "turn_context",
+    "field": "payload.collaboration_mode.settings.reasoning_effort",
+    "seen": 1,
+    "present": 0
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "turn_context",
+    "field": "payload.effort",
+    "seen": 1,
+    "present": 1
+   },
+   {
+    "session_id": "c1",
+    "day": "2026-09-04",
+    "record_kind": "turn_context",
+    "field": "payload.model",
+    "seen": 1,
+    "present": 1
+   }
+  ]
+ ],
+ "state": {
+  "identity": {
+   "thread_id": "c1",
+   "ancestors": [],
+   "conflicts": []
+  },
+  "usage_source": "count",
+  "run_diagnostics": null,
+  "command_diagnostics": null
+ }
+}

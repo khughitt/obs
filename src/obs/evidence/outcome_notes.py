@@ -1,0 +1,164 @@
+"""The outcome note grammars, the flow verified gate's review
+dispositions, the documentation-review notes of lore's curate-docs skill and the
+`tools:` notes that declare a task's external tools.
+Pure: note text in, typed dicts out; None when a note does not parse."""
+
+import re
+
+REVIEW_RE = re.compile(
+    r"review:\s*(spec|plan|impl)\s+round\s+(\d+)\s+—\s*verdict:\s*(revise|accept);\s*"
+    r"findings:\s*([^;]+?);\s*reviewer:\s*(\S+)")
+REGIME_ROUND = r"review regime: (spec|plan|impl) round ([1-9][0-9]*)"
+REGIME_KEY_RE = re.compile(REGIME_ROUND + r"(?=\s|$)")
+STAGE_PAIR = r"[a-z][a-z0-9]{1,7}=(?:experimental|pre-release|supported)"
+REGIME_RE = re.compile(
+    REGIME_ROUND + rf" — stages: ({STAGE_PAIR}(?:,{STAGE_PAIR})*); "
+    r"process: (direct|planned); rubric: ((?:early|supported)-[1-9][0-9]*)")
+FINDING_RE = re.compile(r"([A-Za-z][A-Za-z0-9]*)\s+(\d+)")
+CONCERNS_RE = re.compile(r"concerns:\s*([a-z0-9]+-[0-9a-f]{6})\s+(defect|change|extension)\s+—\s*\S.*", re.S)
+FIELD_RE = re.compile(r"(\w+):\s*([^;]*)")
+DISPOSITION_RE = re.compile(r"(important|minor)\s+(addressed|deferred)\s+\S[^,;]*")
+DISPOSITIONS = ("important_addressed", "important_deferred", "minor_addressed", "minor_deferred")
+# curate-docs notes (lore skills/curate-docs): a pass's review note, its resolution note
+# on the review task, and a confirmation on each reused owner task.
+TASK = r"[a-z0-9]+-[0-9a-f]{6}"
+DOC_REVIEW_RE = re.compile(r"curate-docs: rubric (v\d+); (.*); unresolved: (\d+)", re.S)
+DOC_COMMIT_RE = re.compile(r"(?:^|; )commit ([0-9a-f]{7,40})(?=[ ;]|$)")
+# The pilot backfills (rubric v1) point findings at their owners inside the review note.
+# A pointer is any arrow to something shaped like a task id, so a mistyped id still counts
+# as one and fails the note rather than dropping the finding.
+DOC_POINTER_RE = re.compile(rf"->\s*{TASK}")
+DOC_POINTED_RE = re.compile(rf"(?:(?:stale|proposed|refined|mechanical): )?(.+?) -> ({TASK})", re.S)
+DOC_RESOLVED_RE = re.compile(rf"(.+?) -> ({TASK}) \((reused|filed)\)", re.S)
+DOC_DECISIONS_RE = re.compile(r"decision: (\d+) awaiting the human")
+DOC_CONFIRMS_RE = re.compile(rf"curate-docs: ({TASK}) at ([0-9a-f]{{7,40}}) confirms: \S.*", re.S)
+TOOL_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
+
+
+def parse_review(text: str) -> dict | None:
+    match = REVIEW_RE.fullmatch(text.strip())
+    if match is None or int(match.group(2)) < 1:
+        return None
+    findings = {}
+    if match.group(4).strip() != "none":
+        for part in match.group(4).split(","):
+            finding = FINDING_RE.fullmatch(part.strip())
+            if finding is None or finding.group(1) in findings:
+                return None
+            findings[finding.group(1)] = int(finding.group(2))
+    return {"artifact": match.group(1), "round": int(match.group(2)), "verdict": match.group(3),
+            "findings": findings, "reviewer": match.group(5)}
+
+
+def review_regime_key(text: str) -> tuple[str, int] | None:
+    """Identify a round even when the rest of its companion is malformed."""
+    match = REGIME_KEY_RE.match(text.strip())
+    if match is None:
+        return None
+    try:
+        return match[1], int(match[2])
+    except ValueError:
+        return None
+
+
+def parse_review_regime(text: str) -> dict | None:
+    match = REGIME_RE.fullmatch(text.strip())
+    if match is None or (key := review_regime_key(text)) is None:
+        return None
+    pairs = [pair.split("=", 1) for pair in match[3].split(",")]
+    prefixes = [prefix for prefix, _ in pairs]
+    if prefixes != sorted(set(prefixes)):
+        return None
+    return {"artifact": key[0], "round": key[1], "stages": dict(pairs),
+            "process": match[4], "rubric": match[5]}
+
+
+def parse_concerns(text: str) -> dict | None:
+    match = CONCERNS_RE.fullmatch(text.strip())
+    if match is None:
+        return None
+    return {"concerns": match.group(1), "kind": match.group(2)}
+
+
+def parse_tools(text: str) -> dict | None:
+    """A `tools:` note as `{"names": sorted unique}`, `{"names": []}` for `tools: none`, or
+    `{"malformed": True}` when its list does not parse; None when it is not a `tools:` note."""
+    text = text.strip()
+    if not text.startswith("tools:"):
+        return None
+    body = text.removeprefix("tools:").strip()
+    if body == "none":
+        return {"names": []}
+    names = [part.strip() for part in body.split(",")]
+    if not all(TOOL_NAME_RE.fullmatch(name) for name in names) or "none" in names:
+        return {"malformed": True}
+    return {"names": sorted(set(names))}
+
+
+def review_field(detail: str | None) -> str | None:
+    """A verified gate's `review:` field as written, or None when the gate has none."""
+    if not detail or " — " not in detail:
+        return None
+    return dict(FIELD_RE.findall(detail.split(" — ", 1)[1])).get("review")
+
+
+def parse_dispositions(detail: str | None) -> dict | None:
+    """Counts from a verified gate's `review:` field; the grammar is tack's
+    agents/flow/gate-notes.md (finding := severity disposition text, text without , or ;).
+    None when there is no such field or it does not parse."""
+    review = review_field(detail)
+    if review is None:
+        return None
+    counts = dict.fromkeys(DISPOSITIONS, 0)
+    if review.strip() == "none":
+        return counts
+    for part in review.split(","):
+        finding = DISPOSITION_RE.fullmatch(part.strip())
+        if finding is None:
+            return None
+        counts[f"{finding.group(1)}_{finding.group(2)}"] += 1
+    return counts
+
+
+def parse_doc_review(text: str) -> dict | None:
+    """A curate-docs note as `{"form": "review" | "resolution" | "confirmation", ...}`.
+    A finding's owner is the task that resolves it; the resolution note names one per
+    finding, and a rubric v1 review note may too (the pilot backfills, the only review
+    notes that do). A finding whose text holds another pointer, a v1 segment that points
+    at a task but does not parse, or any unrecognized resolution item makes the note None."""
+    text = text.strip()
+    if text.startswith("curate-docs: resolution;"):
+        findings, decisions = [], None
+        for item in text.removeprefix("curate-docs: resolution;").split("; "):
+            item = item.strip()
+            resolved, decided = DOC_RESOLVED_RE.fullmatch(item), DOC_DECISIONS_RE.fullmatch(item)
+            if resolved is not None:
+                if DOC_POINTER_RE.search(resolved.group(1)):
+                    return None
+                findings.append({"text": resolved.group(1), "owner": resolved.group(2),
+                                 "action": resolved.group(3)})
+            elif decided is not None and decisions is None:
+                decisions = int(decided.group(1))
+            else:
+                return None
+        return {"form": "resolution", "decisions": decisions, "findings": findings}
+    confirms = DOC_CONFIRMS_RE.fullmatch(text)
+    if confirms is not None:
+        return {"form": "confirmation", "review": confirms.group(1), "commit": confirms.group(2)}
+    review = DOC_REVIEW_RE.fullmatch(text)
+    if review is None:
+        return None
+    commit = DOC_COMMIT_RE.search(review.group(2))
+    if commit is None:
+        return None
+    findings = []
+    for segment in review.group(2).split("; ") if review.group(1) == "v1" else ():
+        if DOC_POINTER_RE.search(segment) is None:
+            continue
+        pointed = DOC_POINTED_RE.fullmatch(segment)
+        if pointed is None or pointed.group(1).startswith("decision: ") \
+                or DOC_POINTER_RE.search(pointed.group(1)):
+            return None
+        findings.append({"text": pointed.group(1), "owner": pointed.group(2)})
+    return {"form": "review", "rubric": review.group(1), "commit": commit.group(1),
+            "unresolved": int(review.group(3)), "findings": findings}

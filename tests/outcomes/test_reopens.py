@@ -1,0 +1,101 @@
+import unittest
+
+from obs.outcomes._reopens import in_window, task_outcome
+
+
+def e(at, kind, state=None, detail=None):
+    return {"at_ms": at, "kind": kind, "state": state, "detail": detail}
+
+
+GATE = ("tree:" + "a" * 40 + " — checks: ok; review: important addressed x, minor deferred y; "
+        "reviewer: codex/x")
+
+# First two details: flows flow/gate-notes.jsonl at 3b79ed0c6f250d2052f969bd7da44c1c31d989eb.
+RECOVERIES = (
+    "— reopened: commit 0123abc landed tree:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, "
+    "verified tree:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "— reopened: verified gate recorded commit f5eaf94 instead of the required content fingerprint; "
+    "landed tree is 0983566083ae3876e8206a597acec00231360aad",
+    "— reopened: commit failed: hook",
+)
+
+
+class Reopens(unittest.TestCase):
+    def test_reopen_after_done_and_commit_recovery_exclusion(self):
+        for detail in RECOVERIES:
+            with self.subTest(detail=detail):
+                found = task_outcome([e(1, "start"), e(2, "gate", "verified", GATE), e(3, "close", "done"),
+                                      e(4, "resume"), e(5, "gate", "implementing", detail),
+                                      e(6, "close", "done"), e(7, "resume"), e(8, "close", "done")])
+                self.assertEqual(found["first_close_ms"], 3)
+                self.assertEqual(found["reopens"], [{"close_ms": 3, "reopen_ms": 4, "excluded": True},
+                                                    {"close_ms": 6, "reopen_ms": 7, "excluded": False}])
+                self.assertEqual(in_window(found, 3), {"reopened": False, "excluded": 1})
+                self.assertEqual(in_window(found, 10), {"reopened": True, "excluded": 1})
+                self.assertEqual(in_window(found, 0), {"reopened": False, "excluded": 0})
+                self.assertEqual(found["dispositions"], {"important_addressed": 1, "important_deferred": 0,
+                                                         "minor_addressed": 0, "minor_deferred": 1})
+
+    def test_only_an_implementing_recovery_gate_excludes_a_reopen(self):
+        for kind, state, detail in (
+                ("gate", "implementing", None),
+                ("gate", "implementing", "— reopened: fix a regression"),
+                ("gate", "implementing", "— reopened: verified gate recorded commitment"),
+                ("gate", "verified", RECOVERIES[1]),
+                ("note", None, RECOVERIES[1])):
+            with self.subTest(kind=kind, state=state, detail=detail):
+                found = task_outcome([e(1, "close", "done"), e(2, "resume"),
+                                      e(2, kind, state, detail), e(2, "close", "done")])
+                self.assertEqual(in_window(found, 30), {"reopened": True, "excluded": 0})
+
+    def test_one_window_from_the_first_close(self):
+        day = 86_400_000
+        found = task_outcome([e(0, "start"), e(day, "close", "done"), e(50 * day, "start"),
+                              e(51 * day, "close", "done"), e(52 * day, "start")])
+        self.assertEqual(in_window(found, 30 * day), {"reopened": False, "excluded": 0})
+        found = task_outcome([e(0, "start"), e(day, "close", "done"), e(10 * day, "start")])
+        self.assertEqual(in_window(found, 30 * day), {"reopened": True, "excluded": 0})
+
+    def test_drops_and_recurring_are_not_eligible(self):
+        found = task_outcome([e(1, "start"), e(2, "close", "dropped"), e(3, "start"),
+                              e(4, "close", "recurring"), e(5, "start")])
+        self.assertEqual((found["first_close_ms"], found["reopens"]), (None, []))
+
+    def test_a_reopen_lasts_until_the_next_close_of_any_kind(self):
+        found = task_outcome([e(1, "close", "done"), e(2, "start"), e(3, "close", "dropped"), e(4, "start"),
+                              e(5, "gate", "implementing", "— reopened: commit failed: hook"),
+                              e(6, "close", "done")])
+        self.assertEqual(found["reopens"], [{"close_ms": 1, "reopen_ms": 2, "excluded": False},
+                                            {"close_ms": 1, "reopen_ms": 4, "excluded": True}])
+
+    def test_a_verified_gate_whose_review_does_not_parse_is_counted_unparsed(self):
+        found = task_outcome([e(1, "start"), e(2, "gate", "verified", "tree:" + "a" * 40
+                                                 + " — checks: ok; review: P1 fixed; reviewer: codex/x"),
+                              e(3, "close", "done")])
+        self.assertEqual(found["dispositions"], "unparsed")
+
+    def test_a_verified_gate_without_a_review_field_has_no_verdict(self):
+        for detail in (None, "tree:" + "a" * 40, "tree:" + "a" * 40 + " — checks: ok; reviewer: codex/x"):
+            found = task_outcome([e(1, "gate", "verified", detail), e(2, "close", "done")])
+            self.assertEqual(found["dispositions"], "no_verdict", detail)
+
+    def test_an_ambiguous_close_is_not_eligible(self):
+        found = task_outcome([e(1, "start"), e(2, "close", None, "ambiguous"), e(3, "start")])
+        self.assertEqual((found["first_close_ms"], found["reopens"]), (None, []))
+
+    def test_a_verified_gate_after_the_first_close_is_not_its_disposition(self):
+        found = task_outcome([e(1, "start"), e(2, "close", "done"), e(3, "start"),
+                              e(4, "gate", "verified", GATE), e(5, "close", "done")])
+        self.assertIsNone(found["dispositions"])
+
+    def test_a_recovery_note_after_the_next_close_does_not_exclude(self):
+        for detail in RECOVERIES:
+            for close in ("done", "dropped", "recurring"):
+                with self.subTest(detail=detail, close=close):
+                    found = task_outcome([e(1, "close", "done"), e(2, "start"), e(3, "close", close),
+                                          e(3, "gate", "implementing", detail)])
+                    self.assertEqual(found["reopens"], [{"close_ms": 1, "reopen_ms": 2, "excluded": False}])
+
+
+if __name__ == "__main__":
+    unittest.main()

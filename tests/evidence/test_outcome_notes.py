@@ -1,0 +1,146 @@
+import unittest
+
+from obs.evidence.outcome_notes import (parse_concerns, parse_dispositions, parse_doc_review, parse_review,
+                                        parse_tools)
+
+
+class Review(unittest.TestCase):
+    def test_full_review_note(self):
+        self.assertEqual(
+            parse_review("review: plan round 2 — verdict: revise; findings: P1 1, P2 3; reviewer: codex/gpt-5.5"),
+            {"artifact": "plan", "round": 2, "verdict": "revise",
+             "findings": {"P1": 1, "P2": 3}, "reviewer": "codex/gpt-5.5"})
+
+    def test_acceptance_without_findings(self):
+        self.assertEqual(parse_review("review: spec round 1 — verdict: accept; findings: none; reviewer: human"),
+                         {"artifact": "spec", "round": 1, "verdict": "accept", "findings": {},
+                          "reviewer": "human"})
+
+    def test_acceptance_with_remaining_findings(self):
+        self.assertEqual(parse_review(
+            "review: impl round 3 — verdict: accept; findings: P3 1; reviewer: codex/gpt-5.5")["findings"],
+            {"P3": 1})
+
+    def test_malformed_notes_are_none(self):
+        for text in ("review: plan round 0 — verdict: revise; findings: none; reviewer: human",
+                     "review: design round 1 — verdict: revise; findings: none; reviewer: human",
+                     "review: plan round 1 — verdict: maybe; findings: none; reviewer: human",
+                     "review: plan round 1 — verdict: revise; findings: P1, P2 3; reviewer: human",
+                     "review: plan round 1 — verdict: revise; findings: P1 1, P1 2; reviewer: human",
+                     "review: plan round 1 — verdict: revise; findings: none"):
+            self.assertIsNone(parse_review(text), text)
+
+
+class Concerns(unittest.TestCase):
+    def test_concerns_note(self):
+        self.assertEqual(parse_concerns("concerns: relay-6e9410 defect — probe tests assume Linux"),
+                         {"concerns": "relay-6e9410", "kind": "defect"})
+
+    def test_malformed(self):
+        for text in ("concerns: relay-6e9410 bug — x", "concerns: relay-6e9410 defect",
+                     "concerns: nope defect — x"):
+            self.assertIsNone(parse_concerns(text), text)
+
+
+class Tools(unittest.TestCase):
+    def test_parse_tools_valid_none_and_malformed(self):
+        self.assertEqual(parse_tools("tools: jq, rg"), {"names": ["jq", "rg"]})
+        self.assertEqual(parse_tools("tools: rg,jq , rg, python3.12, g++, x_y-z"),
+                         {"names": ["g++", "jq", "python3.12", "rg", "x_y-z"]})
+        self.assertEqual(parse_tools("tools: none"), {"names": []})
+        for text in ("tools: jq;rm", "tools:", "tools: jq,", "tools: jq, , rg", "tools: none, jq",
+                     "tools: -rf", "tools: a b"):
+            self.assertEqual(parse_tools(text), {"malformed": True}, text)
+        for text in ("toolsjq", "tool: jq", "uses tools: jq", "review: spec round 1"):
+            self.assertIsNone(parse_tools(text), text)
+
+
+class Dispositions(unittest.TestCase):
+    def test_counts_by_severity_and_disposition(self):
+        detail = ("tree:" + "a" * 40 + " — checks: just gate passed; review: important addressed retry "
+                  "loop, minor deferred rename, minor addressed typo; reviewer: codex/gpt-5.5")
+        self.assertEqual(parse_dispositions(detail),
+                         {"important_addressed": 1, "important_deferred": 0,
+                          "minor_addressed": 1, "minor_deferred": 1})
+
+    def test_review_none_is_all_zero(self):
+        self.assertEqual(parse_dispositions("tree:" + "a" * 40 + " — checks: ok; review: none; reviewer: none"),
+                         {"important_addressed": 0, "important_deferred": 0,
+                          "minor_addressed": 0, "minor_deferred": 0})
+
+    def test_unparsable_is_none(self):
+        self.assertIsNone(parse_dispositions("tree:" + "a" * 40 + " — free text"))
+        self.assertIsNone(parse_dispositions(
+            "tree:" + "a" * 40 + " — checks: ok; review: important addressedness x; reviewer: none"))
+
+
+class DocReview(unittest.TestCase):
+    # Shapes from lore's curate-docs skill (section 5) and the first records ops's
+    # doc-review generator produced; the texts below are shortened real notes.
+    def test_review_note_v2_names_rubric_commit_and_unresolved(self):
+        text = ("curate-docs: rubric v2; commit bfea33f0; mechanical: ops-docs 2, ops-check 0: tools/ops-docs absent; "
+                "covered: README.md (1-133), AGENTS.md (1-98); excluded: docs/specs/: decision records; keep: 7, 10; "
+                "proposed: AGENTS.md: delete restatement, README.md: XDG_CONFIG_DIR -> XDG_CONFIG_HOME; "
+                "decision: niri-ipc/: declare subsystem; unresolved: 6")
+        self.assertEqual(parse_doc_review(text), {"form": "review", "rubric": "v2", "commit": "bfea33f0",
+                                                  "unresolved": 6, "findings": []})
+
+    def test_review_note_with_dirty_commit(self):
+        parsed = parse_doc_review("curate-docs: rubric v2; commit 7deccc9 dirty: none covered; covered: README.md; unresolved: 0")
+        self.assertEqual((parsed["commit"], parsed["unresolved"]), ("7deccc9", 0))
+
+    def test_review_note_v1_backfill_points_findings_at_owner_tasks(self):
+        text = ("curate-docs: rubric v1; commit e0123f6; covered: README.md, AGENTS.md; excluded: tasks/: task records; "
+                "not judged: criteria 10–11 were not evaluated; "
+                "stale: README.md and AGENTS.md: gate descriptions, restated global rules -> mind6-a30b25; "
+                "docs/guide/cli.md: setup/benchmark paths -> mind6-68f22c; unresolved: 10")
+        self.assertEqual(parse_doc_review(text)["findings"], [
+            {"text": "README.md and AGENTS.md: gate descriptions, restated global rules", "owner": "mind6-a30b25"},
+            {"text": "docs/guide/cli.md: setup/benchmark paths", "owner": "mind6-68f22c"}])
+
+    def test_a_later_rubric_review_note_points_at_nothing(self):
+        # Only the pilot backfills (v1) carry pointers in the review note; a v2 pass names
+        # owners in its resolution note, so an arrow to a task id in its text is prose.
+        text = ("curate-docs: rubric v2; commit 7deccc9; proposed: a.md: no owner, b.md: rename obs-old -> obs-abc123; "
+                "unresolved: 1")
+        self.assertEqual(parse_doc_review(text)["findings"], [])
+
+    def test_resolution_note_lists_findings_with_owner_and_action(self):
+        text = ("curate-docs: resolution; mechanical tools/ops-docs and identity.toml absent: complete guide adoption "
+                "-> material-ecfad5 (reused); docs/materials/README.md: correct backdrop-blur plan path "
+                "-> material-4498c6 (filed); decision: 5 awaiting the human")
+        self.assertEqual(parse_doc_review(text), {"form": "resolution", "decisions": 5, "findings": [
+            {"text": "mechanical tools/ops-docs and identity.toml absent: complete guide adoption",
+             "owner": "material-ecfad5", "action": "reused"},
+            {"text": "docs/materials/README.md: correct backdrop-blur plan path",
+             "owner": "material-4498c6", "action": "filed"}]})
+
+    def test_resolution_without_decisions(self):
+        self.assertEqual(parse_doc_review("curate-docs: resolution; README.md: fix -> ops-cab28b (filed)"),
+                         {"form": "resolution", "decisions": None,
+                          "findings": [{"text": "README.md: fix", "owner": "ops-cab28b", "action": "filed"}]})
+
+    def test_confirmation_note_names_its_review_and_commit(self):
+        self.assertEqual(parse_doc_review("curate-docs: dots-245e25 at f68131c confirms: AGENTS.md:3-4 repeats a rule"),
+                         {"form": "confirmation", "review": "dots-245e25", "commit": "f68131c"})
+
+    def test_malformed_notes_are_none(self):
+        for text in (
+            "curate-docs: rubric v2; covered: README.md; unresolved: 3",          # no commit
+            "curate-docs: rubric v2; commit 7deccc9; covered: README.md",         # no unresolved
+            "curate-docs: rubric; commit 7deccc9; unresolved: 1",                 # no version
+            "curate-docs: rubric v1; commit e0123f6; stale: x -> mind6-a30b25 and more; unresolved: 1",
+            "curate-docs: resolution; README.md: fix -> ops-cab28b",              # no action
+            "curate-docs: resolution; README.md: fix",                            # no owner
+            "curate-docs: resolution; decision: some awaiting the human",
+            "curate-docs: resolution; decision: 1 awaiting the human; decision: 2 awaiting the human",
+            # two findings joined by a comma would merge and lose an owner
+            "curate-docs: resolution; a.md: x -> ops-111111 (filed), b.md: y -> ops-222222 (filed)",
+            "curate-docs: rubric v1; commit e0123f6; stale: a.md: x -> mind6-a30b25, b.md: y -> mind6-68f22c; unresolved: 2",
+            "curate-docs: rubric v1; commit e0123f6; decision: a.md: x -> ops-abc123; unresolved: 0",
+            "curate-docs: rubric v1; commit e0123f6; stale: a.md: x -> ops-abc1234; unresolved: 1",  # id typo
+            "curate-docs: resolution",
+            "curate-docs: a pass never claims the review task",
+            "review: impl round 1 — verdict: accept; findings: none; reviewer: human",
+        ):
+            self.assertIsNone(parse_doc_review(text), text)

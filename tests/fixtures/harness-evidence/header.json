@@ -1,0 +1,85 @@
+[
+  {
+    "schema": "harness-evidence/1",
+    "decoder": {
+      "revision": "fixture",
+      "version": "16"
+    },
+    "request": 1,
+    "object": "header",
+    "file": 0,
+    "path": "/synthetic/projects/P/a",
+    "harness": "claude-code",
+    "harness_version": null,
+    "status": "ok",
+    "header": {
+      "session": "s",
+      "cwd": [
+        "finite",
+        1
+      ],
+      "start_ms": null
+    },
+    "provenance": {
+      "session": {
+        "native_paths": [
+          "opaque"
+        ],
+        "basis": "native",
+        "rule": "first_fifty_lines",
+        "revision": "fixture",
+        "ref": "declared-home:projects/P/a#L1",
+        "line": 1,
+        "offset": 0,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "cwd": {
+        "native_paths": [
+          "opaque"
+        ],
+        "basis": "native",
+        "rule": "first_fifty_lines",
+        "revision": "fixture",
+        "ref": "declared-home:projects/P/a#L1",
+        "line": 1,
+        "offset": 0,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    "error": null
+  },
+  {
+    "schema": "harness-evidence/1",
+    "decoder": {
+      "revision": "fixture",
+      "version": "16"
+    },
+    "request": 1,
+    "object": "header",
+    "file": 1,
+    "path": "/synthetic/projects/P/b",
+    "harness": "claude-code",
+    "harness_version": null,
+    "status": "unreadable",
+    "header": {
+      "session": null,
+      "cwd": null,
+      "start_ms": null
+    },
+    "provenance": {},
+    "error": {
+      "type": "PermissionError",
+      "message": "fixture refusal"
+    }
+  },
+  {
+    "schema": "harness-evidence/1",
+    "decoder": {
+      "revision": "fixture",
+      "version": "16"
+    },
+    "request": 1,
+    "object": "request_end",
+    "files": 2
+  }
+]

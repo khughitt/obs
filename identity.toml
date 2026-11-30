@@ -1,0 +1,24 @@
+# What this project is. `tools/ops-docs write` renders it into the identity region of
+# README.md and AGENTS.md; `tools/ops-docs check` refuses a commit while they differ.
+# Reference: ops docs/project-guides.md
+name = "obs"
+aliases = []
+# Copied unchanged from ops identity-mirror.toml: a new purpose changes the global
+# Projects block and goes through ops and lore first.
+purpose = "Cross-project execution evidence, observability, and historical analysis"
+abstract = """
+Indexes agent transcripts, task records and test timing on one host, separately
+reconciles relay observer events with task evidence into live findings, and builds
+reports, metric drift, outcome measures and a dashboard. It is for the person running
+agents across projects who needs to see what they did, what it cost and what they left
+unfinished, without modifying a harness store.
+"""
+authority = ["docs/evidence.md"]
+subsystems = []
+
+[code]
+standard = 1
+
+[documents]
+standard = 1
+references = ["docs/rubrics/followup-links-v2.md"]

@@ -1,0 +1,299 @@
+{
+  "base": "90b3b1030ddb96588b911ce5ad79c7503e9a885d",
+  "metrics_sha256": "95ce623caed274d3a7f9e1792597c30fb57a533d88de59649adba7510b311dda",
+  "inputs": {
+    "sessions.entrypoint": {
+      "codex": [
+        "session_meta/input:entrypoint"
+      ]
+    },
+    "sessions.human_turns": {
+      "codex": [
+        "applied:text_block/input:text"
+      ],
+      "claude-code": [
+        "user/input:content"
+      ]
+    },
+    "sessions.assistant_msgs": {
+      "codex": [
+        "response_item:message/input:content"
+      ],
+      "claude-code": [
+        "assistant/input:content"
+      ]
+    },
+    "sessions.tool_calls": {
+      "codex": [
+        "applied:tool_call/input:name"
+      ],
+      "claude-code": [
+        "applied:tool_use/input:name"
+      ]
+    },
+    "sessions.compactions": {
+      "codex": [
+        "compacted/input:history"
+      ]
+    },
+    "sessions.interruptions": {},
+    "sessions.active_seconds": {},
+    "sessions.questions": {
+      "codex": [
+        "applied:text_block/input:text",
+        "applied:tool_call/input:name"
+      ],
+      "claude-code": [
+        "applied:tool_use/input:name"
+      ]
+    },
+    "sessions.questions_with_rec": {
+      "claude-code": [
+        "applied:question/input:labels"
+      ]
+    },
+    "sessions.rec_accepted": {
+      "claude-code": [
+        "applied:answers/input:answers"
+      ]
+    },
+    "sessions.rec_free_text": {
+      "claude-code": [
+        "applied:answers/input:answers"
+      ]
+    },
+    "sessions.tasks_cmds": {
+      "codex": [
+        "applied:tool_call/input:value"
+      ],
+      "claude-code": [
+        "applied:bash/input:command"
+      ]
+    },
+    "sessions.commits": {
+      "codex": [
+        "applied:tool_call/input:value"
+      ],
+      "claude-code": [
+        "applied:bash/input:command"
+      ]
+    },
+    "sessions.test_runs": {
+      "codex": [
+        "applied:tool_call/input:value"
+      ],
+      "claude-code": [
+        "applied:bash/input:command"
+      ]
+    },
+    "sessions.waits": {},
+    "turns.context_tokens": {
+      "codex": [
+        "applied:usage/input:input_tokens"
+      ],
+      "claude-code": [
+        "applied:usage/input:input_tokens",
+        "applied:usage/input:cache_creation_input_tokens",
+        "applied:usage/input:cache_read_input_tokens"
+      ]
+    },
+    "turns.cached_tokens": {
+      "codex": [
+        "applied:usage/input:cached_input_tokens"
+      ],
+      "claude-code": [
+        "applied:usage/input:cache_read_input_tokens"
+      ]
+    },
+    "turns.cache_write_tokens": {
+      "codex": [
+        "applied:usage/input:cache_write_input_tokens"
+      ],
+      "claude-code": [
+        "applied:usage/input:cache_creation_input_tokens"
+      ]
+    },
+    "turns.uncached_tokens": {
+      "codex": [
+        "applied:usage/input:input_tokens",
+        "applied:usage/input:cached_input_tokens"
+      ],
+      "claude-code": [
+        "applied:usage/input:input_tokens",
+        "applied:usage/input:cache_creation_input_tokens"
+      ]
+    },
+    "turns.output_tokens": {
+      "codex": [
+        "applied:usage/input:output_tokens"
+      ],
+      "claude-code": [
+        "applied:usage/input:output_tokens"
+      ]
+    },
+    "turns.thinking_tokens": {
+      "codex": [
+        "applied:usage/input:reasoning_output_tokens"
+      ],
+      "claude-code": [
+        "applied:usage/input:thinking_tokens"
+      ]
+    },
+    "turns.after_compaction": {
+      "codex": [
+        "compacted/input:history"
+      ]
+    },
+    "turns.output_text_bytes": {
+      "codex": [
+        "applied:text_block/input:text",
+        "applied:tool_call/input:value"
+      ],
+      "claude-code": [
+        "applied:text_block/input:text",
+        "applied:tool_use/input:input"
+      ]
+    },
+    "turns.prompt_bytes": {
+      "codex": [
+        "applied:text_block/input:text"
+      ],
+      "claude-code": [
+        "user/input:content"
+      ]
+    },
+    "turns.effort": {
+      "codex": [
+        "turn_context/input:effort"
+      ],
+      "claude-code": [
+        "assistant/input:effort"
+      ]
+    },
+    "tool_calls.tool": {
+      "codex": [
+        "applied:tool_call/input:name"
+      ],
+      "claude-code": [
+        "applied:tool_use/input:name"
+      ]
+    },
+    "tool_calls.input_bytes": {
+      "codex": [
+        "applied:tool_call/input:value"
+      ],
+      "claude-code": [
+        "applied:tool_use/input:input"
+      ]
+    },
+    "tool_calls.result_bytes": {
+      "codex": [
+        "applied:tool_output/input:output"
+      ],
+      "claude-code": [
+        "applied:tool_result/input:content"
+      ]
+    },
+    "tool_calls.is_error": {
+      "codex": [
+        "applied:tool_output/input:output",
+        "applied:command_item/input:exit_code"
+      ]
+    },
+    "tool_calls.interrupted": {
+      "codex": [
+        "applied:tool_output/input:output"
+      ]
+    },
+    "tool_calls.duration_ms": {
+      "codex": [
+        "applied:tool_output/input:call_id"
+      ],
+      "claude-code": [
+        "applied:tool_result/input:tool_use_id"
+      ]
+    },
+    "tool_calls.truncation": {
+      "codex": [
+        "applied:tool_output/input:output"
+      ],
+      "claude-code": [
+        "applied:tool_result/input:content"
+      ]
+    },
+    "tool_calls.original_tokens": {
+      "codex": [
+        "applied:tool_output/input:output"
+      ]
+    },
+    "tool_calls.original_bytes": {
+      "claude-code": [
+        "applied:truncation/input:persisted_size"
+      ]
+    },
+    "skill_calls.skill": {
+      "codex": [
+        "applied:tool_call/input:value"
+      ],
+      "claude-code": [
+        "applied:skill/input:skill"
+      ]
+    },
+    "injections.kind": {
+      "codex": [
+        "applied:text_block/input:text",
+        "applied:base_instructions/input:text",
+        "compacted/input:history"
+      ],
+      "claude-code": [
+        "applied:attachment/input:body",
+        "user/input:content"
+      ]
+    },
+    "turn_ends.hooks": {
+      "claude-code": [
+        "applied:turn_end/input:hooks"
+      ]
+    },
+    "turn_ends.blocked": {
+      "claude-code": [
+        "applied:turn_end/input:errors"
+      ]
+    },
+    "turn_ends.reason_bytes": {
+      "claude-code": [
+        "applied:turn_end/input:errors"
+      ]
+    },
+    "hook_runs.duration_ms": {
+      "claude-code": [
+        "applied:hook_run/input:duration"
+      ]
+    },
+    "hook_runs.blocked": {
+      "claude-code": [
+        "applied:stop_block/input:command"
+      ]
+    },
+    "tool_calls.failure_mode": {
+      "codex": [
+        "applied:tool_output/input:output",
+        "applied:command_item/input:output",
+        "applied:mcp_end/input:result"
+      ],
+      "claude-code": [
+        "applied:tool_result/input:content"
+      ]
+    },
+    "tool_calls.failure_kind": {
+      "codex": [
+        "applied:tool_output/input:output",
+        "applied:command_item/input:output",
+        "applied:mcp_end/input:result"
+      ],
+      "claude-code": [
+        "applied:tool_result/input:content"
+      ]
+    }
+  }
+}

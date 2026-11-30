@@ -1,0 +1,3864 @@
+{
+  "claude-code": {
+    "fields": {
+      "agent": {
+        "coverage_keys": [],
+        "provenance": [
+          "agentId"
+        ]
+      },
+      "at": {
+        "coverage_keys": [],
+        "provenance": [
+          "timestamp"
+        ]
+      },
+      "at_ms": {
+        "coverage_keys": [],
+        "provenance": [
+          "timestamp"
+        ]
+      },
+      "block_type": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content[].type"
+        ]
+      },
+      "call.command": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content[].input.command"
+        ]
+      },
+      "call.id": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content[].id",
+          "message.content[].tool_use_id"
+        ]
+      },
+      "call.is_error": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content[].is_error"
+        ]
+      },
+      "call.tool": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content[].name"
+        ]
+      },
+      "calls[].background": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content[].input.run_in_background"
+        ]
+      },
+      "calls[].block": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content"
+        ]
+      },
+      "calls[].command": {
+        "coverage_keys": [
+          "applied:bash/input:command"
+        ],
+        "provenance": [
+          "message.content[].input.command"
+        ]
+      },
+      "calls[].id": {
+        "coverage_keys": [
+          "applied:tool_use/input:id"
+        ],
+        "provenance": [
+          "message.content[].id"
+        ]
+      },
+      "calls[].input_bytes": {
+        "coverage_keys": [
+          "applied:tool_use/input:input"
+        ],
+        "provenance": [
+          "message.content[].input"
+        ]
+      },
+      "calls[].kind": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content[].name"
+        ]
+      },
+      "calls[].native_name": {
+        "coverage_keys": [
+          "applied:tool_use/input:name"
+        ],
+        "provenance": [
+          "message.content[].name"
+        ]
+      },
+      "calls[].paths": {
+        "coverage_keys": [],
+        "provenance": [
+          "cwd",
+          "message.content[].input.file_path",
+          "message.content[].input.notebook_path",
+          "message.content[].input.path"
+        ]
+      },
+      "calls[].paths_complete": {
+        "coverage_keys": [],
+        "provenance": [
+          "cwd",
+          "message.content[].input.file_path",
+          "message.content[].input.notebook_path",
+          "message.content[].input.path"
+        ]
+      },
+      "calls[].prompt": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content[].input.prompt"
+        ]
+      },
+      "calls[].questions": {
+        "coverage_keys": [
+          "applied:ask/input:questions",
+          "applied:question/input:question",
+          "applied:question/input:options",
+          "applied:question/input:labels"
+        ],
+        "provenance": [
+          "message.content[].input.questions"
+        ]
+      },
+      "calls[].questions[].options[].label": {
+        "coverage_keys": [
+          "applied:question/input:labels"
+        ],
+        "provenance": [
+          "message.content[].input.questions[].options[].label"
+        ]
+      },
+      "calls[].raw_path": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content[].input.file_path",
+          "message.content[].input.notebook_path"
+        ]
+      },
+      "calls[].skill": {
+        "coverage_keys": [
+          "applied:skill/input:skill"
+        ],
+        "provenance": [
+          "message.content[].input.skill"
+        ]
+      },
+      "compaction": {
+        "coverage_keys": [],
+        "provenance": [
+          "compactMetadata.trigger",
+          "content",
+          "isCompactSummary",
+          "isMeta",
+          "parentUuid",
+          "subtype",
+          "uuid"
+        ]
+      },
+      "context": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "copy": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "copy_basis": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "copy_rule": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "dispatch.call": {
+        "coverage_keys": [],
+        "provenance": [
+          "parent_tool_use_id"
+        ]
+      },
+      "eligible": {
+        "coverage_keys": [],
+        "provenance": [
+          "sessionId",
+          "timestamp"
+        ]
+      },
+      "encrypted": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content[].type"
+        ]
+      },
+      "execution": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "flags": {
+        "coverage_keys": [],
+        "provenance": [
+          "isCompactSummary",
+          "isMeta",
+          "subtype",
+          "type"
+        ]
+      },
+      "flush_response": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.id",
+          "requestId",
+          "type"
+        ]
+      },
+      "fork_boundary": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "header.agent": {
+        "coverage_keys": [],
+        "provenance": [
+          "agentId"
+        ]
+      },
+      "header.cwd": {
+        "coverage_keys": [],
+        "provenance": [
+          "cwd",
+          "payload.cwd"
+        ]
+      },
+      "header.entrypoint": {
+        "coverage_keys": [],
+        "provenance": [
+          "entrypoint"
+        ]
+      },
+      "header.first_at": {
+        "coverage_keys": [],
+        "provenance": [
+          "timestamp"
+        ]
+      },
+      "header.forked": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "header.last_at": {
+        "coverage_keys": [],
+        "provenance": [
+          "timestamp"
+        ]
+      },
+      "header.markers": {
+        "coverage_keys": [],
+        "provenance": [
+          "subtype"
+        ]
+      },
+      "header.models[].value": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content[].input.model",
+          "message.model",
+          "requestedModel",
+          "toolUseResult.resolvedModel"
+        ]
+      },
+      "header.recorded_identity.session": {
+        "coverage_keys": [],
+        "provenance": [
+          "sessionId"
+        ]
+      },
+      "header.session": {
+        "coverage_keys": [],
+        "provenance": [
+          "agentId",
+          "sessionId",
+          "session_id"
+        ]
+      },
+      "header.start_ms": {
+        "coverage_keys": [],
+        "provenance": [
+          "timestamp"
+        ]
+      },
+      "header.subagent": {
+        "coverage_keys": [],
+        "provenance": [
+          "isSidechain"
+        ]
+      },
+      "header.subagent_basis": {
+        "coverage_keys": [],
+        "provenance": [
+          "isSidechain"
+        ]
+      },
+      "header.uuids": {
+        "coverage_keys": [],
+        "provenance": [
+          "uuid"
+        ]
+      },
+      "identity.agent": {
+        "coverage_keys": [],
+        "provenance": [
+          "agentId"
+        ]
+      },
+      "identity.cwd": {
+        "coverage_keys": [],
+        "provenance": [
+          "cwd"
+        ]
+      },
+      "identity.entrypoint": {
+        "coverage_keys": [],
+        "provenance": [
+          "entrypoint"
+        ]
+      },
+      "identity.index_session": {
+        "coverage_keys": [],
+        "provenance": [
+          "agentId",
+          "isSidechain",
+          "sessionId"
+        ]
+      },
+      "identity.parent": {
+        "coverage_keys": [],
+        "provenance": [
+          "agentId",
+          "isSidechain",
+          "sessionId"
+        ]
+      },
+      "identity.session": {
+        "coverage_keys": [],
+        "provenance": [
+          "sessionId"
+        ]
+      },
+      "identity.subagent": {
+        "coverage_keys": [],
+        "provenance": [
+          "agentId",
+          "entrypoint",
+          "isSidechain"
+        ]
+      },
+      "identity.version": {
+        "coverage_keys": [
+          "assistant/input:version"
+        ],
+        "provenance": [
+          "version"
+        ]
+      },
+      "injections": {
+        "bytes_domain": {
+          "*": {
+            "other": "json_serialization",
+            "string": "utf8_string"
+          },
+          "compact_summary": "utf8_joined_blocks",
+          "user_injection:<task-notification>": "utf8_joined_blocks"
+        },
+        "coverage_keys": [
+          "applied:attachment/input:body"
+        ],
+        "provenance": [
+          "attachment",
+          "attachment.content",
+          "attachment.files",
+          "attachment.systemPrompt",
+          "attachment.type",
+          "message.content"
+        ],
+        "text_parts": {
+          "*": "string_or_string_list",
+          "compact_summary": "text_blocks",
+          "user_injection:<task-notification>": "text_blocks"
+        }
+      },
+      "interruption": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content",
+          "subtype"
+        ]
+      },
+      "kind": {
+        "coverage_keys": [],
+        "provenance": [
+          "attachment.type",
+          "subtype",
+          "type"
+        ]
+      },
+      "links[].target": {
+        "coverage_keys": [],
+        "provenance": [
+          "parent_tool_use_id",
+          "toolUseResult.agentId"
+        ]
+      },
+      "message.assistant_output_bytes": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content[].input",
+          "message.content[].text"
+        ]
+      },
+      "message.blocks": {
+        "coverage_keys": [
+          "applied:text_block/input:text"
+        ],
+        "provenance": [
+          "message.content[].text"
+        ]
+      },
+      "message.channel": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "message.joined_bytes": {
+        "coverage_keys": [
+          "assistant/input:content",
+          "user/input:content"
+        ],
+        "coverage_scopes": [
+          {
+            "coverage_keys": [
+              "user/input:content"
+            ],
+            "when": {
+              "message.channel": "user"
+            }
+          },
+          {
+            "coverage_keys": [
+              "assistant/input:content"
+            ],
+            "when": {
+              "message.channel": "assistant"
+            }
+          }
+        ],
+        "provenance": [
+          "message.content",
+          "message.content[].text"
+        ]
+      },
+      "message.joined_nonempty": {
+        "coverage_keys": [
+          "assistant/input:content",
+          "user/input:content"
+        ],
+        "coverage_scopes": [
+          {
+            "coverage_keys": [
+              "user/input:content"
+            ],
+            "when": {
+              "message.channel": "user"
+            }
+          },
+          {
+            "coverage_keys": [
+              "assistant/input:content"
+            ],
+            "when": {
+              "message.channel": "assistant"
+            }
+          }
+        ],
+        "provenance": [
+          "message.content",
+          "message.content[].text"
+        ]
+      },
+      "message.origin": {
+        "coverage_keys": [],
+        "provenance": [
+          "isCompactSummary",
+          "isMeta",
+          "message.content",
+          "origin.kind"
+        ]
+      },
+      "message.text": {
+        "coverage_keys": [
+          "applied:text_block/input:text"
+        ],
+        "provenance": [
+          "message.content",
+          "message.content[].text"
+        ]
+      },
+      "message_id": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.id"
+        ]
+      },
+      "model.value": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.model",
+          "toolUseResult.resolvedModel"
+        ]
+      },
+      "native_kind": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "notifications": {
+        "coverage_keys": [],
+        "provenance": [
+          ""
+        ]
+      },
+      "origin.flags": {
+        "coverage_keys": [],
+        "provenance": [
+          "isCompactSummary",
+          "isMeta"
+        ]
+      },
+      "origin.markers": {
+        "coverage_keys": [],
+        "provenance": [
+          "attachment.prompt",
+          "content",
+          "message.content"
+        ]
+      },
+      "origin.native_kind": {
+        "coverage_keys": [],
+        "provenance": [
+          "attachment.origin.kind",
+          "origin.kind"
+        ]
+      },
+      "origin.unrecognized_tag.joined": {
+        "coverage_keys": [],
+        "provenance": [
+          "attachment.prompt",
+          "content",
+          "message.content"
+        ]
+      },
+      "origin.unrecognized_tag.lead": {
+        "coverage_keys": [],
+        "provenance": [
+          "attachment.prompt",
+          "content",
+          "message.content"
+        ]
+      },
+      "origin_kind": {
+        "coverage_keys": [],
+        "provenance": [
+          "attachment.origin.kind",
+          "origin.kind"
+        ]
+      },
+      "prompt_source": {
+        "coverage_keys": [],
+        "provenance": [
+          "promptSource"
+        ]
+      },
+      "queued": {
+        "coverage_keys": [],
+        "provenance": [
+          "attachment.type"
+        ]
+      },
+      "readable_text": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content[].type",
+          "type"
+        ]
+      },
+      "response.effort": {
+        "coverage_keys": [
+          "assistant/input:effort"
+        ],
+        "provenance": [
+          "effort"
+        ]
+      },
+      "response.id": {
+        "coverage_keys": [
+          "assistant/input:response"
+        ],
+        "provenance": [
+          "message.id",
+          "requestId"
+        ]
+      },
+      "response.model": {
+        "coverage_keys": [
+          "assistant/input:model"
+        ],
+        "provenance": [
+          "message.model"
+        ]
+      },
+      "response.native": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.usage"
+        ]
+      },
+      "response.phase": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "response.usage.cache_read": {
+        "coverage_keys": [
+          "applied:usage/input:cache_read_input_tokens"
+        ],
+        "provenance": [
+          "message.usage.cache_read_input_tokens"
+        ]
+      },
+      "response.usage.cache_write": {
+        "coverage_keys": [
+          "applied:usage/input:cache_creation_input_tokens"
+        ],
+        "provenance": [
+          "message.usage.cache_creation_input_tokens"
+        ]
+      },
+      "response.usage.context_total": {
+        "coverage_keys": [
+          "applied:usage/input:input_tokens",
+          "applied:usage/input:cache_creation_input_tokens",
+          "applied:usage/input:cache_read_input_tokens"
+        ],
+        "provenance": [
+          "message.usage.cache_creation_input_tokens",
+          "message.usage.cache_read_input_tokens",
+          "message.usage.input_tokens"
+        ]
+      },
+      "response.usage.input_uncached": {
+        "coverage_keys": [
+          "applied:usage/input:input_tokens"
+        ],
+        "provenance": [
+          "message.usage.input_tokens"
+        ]
+      },
+      "response.usage.output": {
+        "coverage_keys": [
+          "applied:usage/input:output_tokens"
+        ],
+        "provenance": [
+          "message.usage.output_tokens"
+        ]
+      },
+      "response.usage.thinking": {
+        "coverage_keys": [
+          "applied:usage/input:thinking_tokens"
+        ],
+        "provenance": [
+          "message.usage.output_tokens_details.thinking_tokens"
+        ]
+      },
+      "response.usage.uncached_total": {
+        "coverage_keys": [
+          "applied:usage/input:input_tokens",
+          "applied:usage/input:cache_creation_input_tokens"
+        ],
+        "provenance": [
+          "message.usage.cache_creation_input_tokens",
+          "message.usage.input_tokens"
+        ]
+      },
+      "response.usage_present.output": {
+        "coverage_keys": [
+          "applied:usage/input:output_tokens"
+        ],
+        "provenance": [
+          "message.usage.output_tokens"
+        ]
+      },
+      "response.usage_present.thinking": {
+        "coverage_keys": [
+          "applied:usage/input:thinking_tokens"
+        ],
+        "provenance": [
+          "message.usage.output_tokens_details.thinking_tokens"
+        ]
+      },
+      "results[].agent": {
+        "coverage_keys": [],
+        "provenance": [
+          "toolUseResult.agentId"
+        ]
+      },
+      "results[].answers": {
+        "coverage_keys": [
+          "applied:answers/input:answers"
+        ],
+        "provenance": [
+          "toolUseResult.answers"
+        ]
+      },
+      "results[].background_id": {
+        "coverage_keys": [],
+        "provenance": [
+          "toolUseResult.backgroundTaskId"
+        ]
+      },
+      "results[].bytes": {
+        "coverage_keys": [
+          "applied:tool_result/input:content"
+        ],
+        "provenance": [
+          "message.content[].content"
+        ]
+      },
+      "results[].call_id": {
+        "coverage_keys": [
+          "applied:tool_result/input:tool_use_id"
+        ],
+        "provenance": [
+          "message.content[].tool_use_id"
+        ]
+      },
+      "results[].child_session": {
+        "coverage_keys": [],
+        "provenance": [
+          "toolUseResult.agentId"
+        ]
+      },
+      "results[].diagnostic": {
+        "coverage_keys": [
+          "applied:tool_result/input:content"
+        ],
+        "provenance": [
+          "message.content[].content",
+          "message.content[].content[].text",
+          "message.content[].is_error"
+        ]
+      },
+      "results[].empty": {
+        "coverage_keys": [
+          "applied:tool_result/input:content"
+        ],
+        "provenance": [
+          "message.content[].content",
+          "message.content[].content[].text"
+        ]
+      },
+      "results[].error": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content[].is_error"
+        ]
+      },
+      "results[].exit_code": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "results[].harness_text": {
+        "coverage_keys": [],
+        "provenance": [
+          "toolUseResult.stderr",
+          "toolUseResult.stdout"
+        ]
+      },
+      "results[].interrupted": {
+        "coverage_keys": [],
+        "provenance": [
+          "toolUseResult.interrupted"
+        ]
+      },
+      "results[].native_duration_ms": {
+        "coverage_keys": [
+          "applied:tool_result_meta/input:duration"
+        ],
+        "provenance": [
+          "toolUseResult.durationMs"
+        ]
+      },
+      "results[].truncation": {
+        "coverage_keys": [
+          "applied:truncation/input:persisted_size"
+        ],
+        "provenance": [
+          "message.content[].content",
+          "toolUseResult.persistedOutputSize"
+        ]
+      },
+      "session": {
+        "coverage_keys": [],
+        "provenance": [
+          "agentId",
+          "sessionId",
+          "session_id"
+        ]
+      },
+      "stop_class": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.stop_reason"
+        ]
+      },
+      "stop_reason": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.stop_reason"
+        ]
+      },
+      "synthetic": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.model"
+        ]
+      },
+      "text": {
+        "coverage_keys": [],
+        "provenance": [
+          "attachment.prompt",
+          "content",
+          "message.content",
+          "message.content[].content",
+          "message.content[].input",
+          "message.content[].text",
+          "message.content[].thinking"
+        ]
+      },
+      "turn_end": {
+        "coverage_keys": [
+          "applied:turn_end/input:id",
+          "applied:turn_end/input:turn",
+          "applied:turn_end/input:hooks",
+          "applied:turn_end/input:errors",
+          "applied:hook_run/input:command",
+          "applied:hook_run/input:duration",
+          "applied:stop_block/input:turn",
+          "applied:stop_block/input:command",
+          "applied:stop_block/input:reason"
+        ],
+        "provenance": [
+          "hookErrors",
+          "hookInfos",
+          "toolUseID",
+          "uuid"
+        ]
+      },
+      "turn_end.blocked": {
+        "coverage_keys": [
+          "applied:turn_end/input:errors"
+        ],
+        "provenance": [
+          "hookErrors"
+        ]
+      },
+      "turn_end.errors_bytes": {
+        "coverage_keys": [
+          "applied:turn_end/input:errors"
+        ],
+        "provenance": [
+          "hookErrors"
+        ]
+      },
+      "turn_end.hooks": {
+        "coverage_keys": [
+          "applied:turn_end/input:hooks"
+        ],
+        "provenance": [
+          "hookInfos"
+        ]
+      },
+      "turn_end.hooks[].blocked": {
+        "coverage_keys": [
+          "applied:stop_block/input:command"
+        ],
+        "provenance": [
+          "attachment.blockingError.command",
+          "attachment.hookEvent",
+          "attachment.toolUseID",
+          "attachment.type",
+          "hookInfos[].command",
+          "toolUseID"
+        ]
+      },
+      "turn_end.hooks[].duration_ms": {
+        "coverage_keys": [
+          "applied:hook_run/input:duration"
+        ],
+        "provenance": [
+          "hookInfos[].durationMs"
+        ]
+      },
+      "turn_end.id": {
+        "coverage_keys": [
+          "applied:turn_end/input:id"
+        ],
+        "provenance": [
+          "uuid"
+        ]
+      },
+      "turn_end.turn": {
+        "coverage_keys": [
+          "applied:turn_end/input:turn"
+        ],
+        "provenance": [
+          "toolUseID"
+        ]
+      },
+      "waits_for_user": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content[].name"
+        ]
+      }
+    },
+    "watched": {
+      "assistant": {
+        "feeds": {
+          "message.content": [
+            "applied:text_block/input:text",
+            "applied:tool_use/input:name"
+          ],
+          "message.usage.cache_creation_input_tokens": [
+            "applied:usage/input:cache_creation_input_tokens"
+          ],
+          "message.usage.cache_read_input_tokens": [
+            "applied:usage/input:cache_read_input_tokens"
+          ],
+          "message.usage.input_tokens": [
+            "applied:usage/input:input_tokens"
+          ],
+          "message.usage.output_tokens": [
+            "applied:usage/input:output_tokens"
+          ]
+        },
+        "inputs": {
+          "content": [
+            "message.content"
+          ],
+          "effort": [
+            "effort"
+          ],
+          "model": [
+            "message.model"
+          ],
+          "response": [
+            "requestId",
+            "message.id"
+          ],
+          "version": [
+            "version"
+          ]
+        },
+        "sources": [
+          "requestId",
+          "message.id",
+          "message.model",
+          "message.content",
+          "effort",
+          "version",
+          "message.usage.input_tokens",
+          "message.usage.cache_creation_input_tokens",
+          "message.usage.cache_read_input_tokens",
+          "message.usage.output_tokens"
+        ]
+      },
+      "attachment": {
+        "inputs": {
+          "attachment": [
+            "attachment"
+          ]
+        },
+        "sources": [
+          "attachment",
+          "attachment.type"
+        ]
+      },
+      "system": {
+        "inputs": {
+          "subtype": [
+            "subtype"
+          ]
+        },
+        "sources": [
+          "subtype"
+        ]
+      },
+      "user": {
+        "feeds": {
+          "message.content": [
+            "applied:tool_result/input:content",
+            "applied:text_block/input:text"
+          ]
+        },
+        "inputs": {
+          "content": [
+            "message.content"
+          ]
+        },
+        "sources": [
+          "message.content"
+        ]
+      }
+    },
+    "applied": {
+      "answers": [
+        "answers"
+      ],
+      "ask": [
+        "questions"
+      ],
+      "attachment": [
+        "body"
+      ],
+      "bash": [
+        "command"
+      ],
+      "hook_run": [
+        "command",
+        "duration"
+      ],
+      "question": [
+        "question",
+        "options",
+        "labels"
+      ],
+      "skill": [
+        "skill"
+      ],
+      "stop_block": [
+        "turn",
+        "command",
+        "reason"
+      ],
+      "text_block": [
+        "text"
+      ],
+      "tool_result": [
+        "tool_use_id",
+        "content"
+      ],
+      "tool_result_meta": [
+        "duration"
+      ],
+      "tool_use": [
+        "id",
+        "name",
+        "input"
+      ],
+      "truncation": [
+        "persisted_size"
+      ],
+      "turn_end": [
+        "id",
+        "turn",
+        "hooks",
+        "errors"
+      ],
+      "usage": [
+        "input_tokens",
+        "cache_creation_input_tokens",
+        "cache_read_input_tokens",
+        "output_tokens",
+        "thinking_tokens"
+      ]
+    },
+    "tool_kinds": {
+      "Agent": "dispatch",
+      "AskUserQuestion": "question",
+      "Bash": "shell",
+      "Edit": "file_edit",
+      "Glob": "file_read",
+      "Grep": "file_read",
+      "MultiEdit": "file_edit",
+      "NotebookEdit": "file_edit",
+      "Read": "file_read",
+      "Skill": "skill",
+      "Task": "dispatch",
+      "Write": "file_edit"
+    },
+    "features": {
+      "native_skill_events": true,
+      "question_option_labels": true
+    },
+    "absent": {}
+  },
+  "codex": {
+    "fields": {
+      "abort_reason": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.reason"
+        ]
+      },
+      "answer_phase": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.phase"
+        ]
+      },
+      "at": {
+        "coverage_keys": [],
+        "provenance": [
+          "timestamp"
+        ]
+      },
+      "at_ms": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.timestamp",
+          "timestamp"
+        ]
+      },
+      "block_type": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.content[].type",
+          "payload.type"
+        ]
+      },
+      "call.command": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.arguments"
+        ]
+      },
+      "call.id": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.call_id",
+          "payload.id"
+        ]
+      },
+      "call.is_error": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.output"
+        ]
+      },
+      "call.tool": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.name",
+          "payload.type"
+        ]
+      },
+      "calls[].block": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.type"
+        ]
+      },
+      "calls[].command": {
+        "coverage_keys": [
+          "applied:tool_call/input:value"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.input"
+        ]
+      },
+      "calls[].commands": {
+        "coverage_keys": [
+          "applied:tool_call/input:value",
+          "applied:shell_arguments/input:workdir"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.cwd",
+          "payload.input"
+        ]
+      },
+      "calls[].id": {
+        "coverage_keys": [
+          "applied:tool_call/input:call_id"
+        ],
+        "provenance": [
+          "payload.call_id"
+        ]
+      },
+      "calls[].input_bytes": {
+        "coverage_keys": [
+          "applied:tool_call/input:value"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.input"
+        ]
+      },
+      "calls[].input_text": {
+        "coverage_keys": [
+          "applied:tool_call/input:value"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.input"
+        ]
+      },
+      "calls[].kind": {
+        "coverage_keys": [
+          "applied:tool_call/input:name"
+        ],
+        "provenance": [
+          "payload.name"
+        ]
+      },
+      "calls[].native_name": {
+        "coverage_keys": [
+          "applied:tool_call/input:name"
+        ],
+        "provenance": [
+          "payload.name"
+        ]
+      },
+      "calls[].operations": {
+        "coverage_keys": [
+          "applied:tool_call/input:name",
+          "applied:tool_call/input:value"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.input",
+          "payload.name"
+        ]
+      },
+      "calls[].patch_paths": {
+        "coverage_keys": [
+          "applied:tool_call/input:value"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.input"
+        ]
+      },
+      "calls[].paths": {
+        "coverage_keys": [
+          "applied:tool_call/input:value"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.cwd",
+          "payload.input"
+        ]
+      },
+      "calls[].paths_complete": {
+        "coverage_keys": [
+          "applied:tool_call/input:value"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.cwd",
+          "payload.input"
+        ]
+      },
+      "calls[].prompt": {
+        "coverage_keys": [
+          "applied:tool_call/input:value"
+        ],
+        "provenance": [
+          "payload.arguments.message",
+          "payload.input.message"
+        ]
+      },
+      "calls[].skills": {
+        "coverage_keys": [
+          "applied:tool_call/input:value"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.input",
+          "payload.name"
+        ]
+      },
+      "compaction": {
+        "coverage_keys": [
+          "compacted/input:history"
+        ],
+        "provenance": [
+          "payload.replacement_history"
+        ]
+      },
+      "compaction.id": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.compaction_response_id"
+        ]
+      },
+      "compaction.reason": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "compaction.trigger": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "compaction.usage_record": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.latest_token_usage_record.response_id",
+          "payload.latest_token_usage_record.turn_id",
+          "payload.latest_token_usage_record.usage.input_tokens",
+          "payload.resume_metadata.previous_turn_settings.model"
+        ]
+      },
+      "context.context_window": {
+        "coverage_keys": [
+          "event_msg:token_count/input:context_window"
+        ],
+        "provenance": [
+          "payload.info.model_context_window"
+        ]
+      },
+      "context.cwd": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.cwd"
+        ]
+      },
+      "context.effort": {
+        "coverage_keys": [
+          "turn_context/input:effort"
+        ],
+        "provenance": [
+          "payload.collaboration_mode.settings.reasoning_effort",
+          "payload.effort"
+        ]
+      },
+      "context.model": {
+        "coverage_keys": [
+          "turn_context/input:model"
+        ],
+        "provenance": [
+          "payload.model"
+        ]
+      },
+      "copy": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.type",
+          "type"
+        ]
+      },
+      "copy_basis": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.type",
+          "type"
+        ]
+      },
+      "copy_rule": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.type",
+          "type"
+        ]
+      },
+      "eligible": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.id"
+        ]
+      },
+      "encrypted": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.content[].type"
+        ]
+      },
+      "execution": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "execution.call_updates": {
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.call_id",
+          "payload.completed_at_ms",
+          "payload.duration",
+          "payload.exit_code",
+          "payload.input",
+          "payload.item",
+          "payload.name",
+          "payload.output",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.success",
+          "payload.timestamp",
+          "timestamp"
+        ]
+      },
+      "execution.call_updates[].diagnostic": {
+        "coverage_keys": [
+          "applied:mcp_end/input:result"
+        ],
+        "provenance": [
+          "payload.result.Err",
+          "payload.result.Ok.content[].text"
+        ]
+      },
+      "execution.call_updates[].error": {
+        "coverage_keys": [
+          "applied:command_item/input:exit_code"
+        ],
+        "provenance": [
+          "payload.exit_code",
+          "payload.item.exit_code",
+          "payload.output",
+          "payload.result",
+          "payload.success"
+        ]
+      },
+      "execution.commands": {
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.call_id",
+          "payload.completed_at_ms",
+          "payload.duration",
+          "payload.exit_code",
+          "payload.input",
+          "payload.item",
+          "payload.name",
+          "payload.output",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.success",
+          "payload.timestamp",
+          "timestamp"
+        ]
+      },
+      "execution.commands[].command": {
+        "coverage_keys": [
+          "applied:command_item/input:command"
+        ],
+        "provenance": [
+          "payload.item.command"
+        ]
+      },
+      "execution.commands[].diagnostic": {
+        "coverage_keys": [
+          "applied:command_item/input:output",
+          "applied:tool_output/input:output"
+        ],
+        "provenance": [
+          "payload.item.aggregated_output",
+          "payload.output"
+        ]
+      },
+      "execution.diagnostics": {
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.call_id",
+          "payload.completed_at_ms",
+          "payload.duration",
+          "payload.exit_code",
+          "payload.input",
+          "payload.item",
+          "payload.name",
+          "payload.output",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.success",
+          "payload.timestamp",
+          "timestamp"
+        ]
+      },
+      "execution.operations": {
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.call_id",
+          "payload.completed_at_ms",
+          "payload.duration",
+          "payload.exit_code",
+          "payload.input",
+          "payload.item",
+          "payload.name",
+          "payload.output",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.success",
+          "payload.timestamp",
+          "timestamp"
+        ]
+      },
+      "execution.runs": {
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.call_id",
+          "payload.completed_at_ms",
+          "payload.duration",
+          "payload.exit_code",
+          "payload.input",
+          "payload.item",
+          "payload.name",
+          "payload.output",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.success",
+          "payload.timestamp",
+          "timestamp"
+        ]
+      },
+      "execution.writes": {
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.call_id",
+          "payload.completed_at_ms",
+          "payload.duration",
+          "payload.exit_code",
+          "payload.input",
+          "payload.item",
+          "payload.name",
+          "payload.output",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.success",
+          "payload.timestamp",
+          "timestamp"
+        ]
+      },
+      "filename_identity.index_thread": {
+        "basis": "convention",
+        "coverage_keys": [],
+        "provenance": [],
+        "rule": "index_rollout_name"
+      },
+      "flags": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.item.questions",
+          "payload.role",
+          "payload.type",
+          "type"
+        ]
+      },
+      "flush_response": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "fork_boundary": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "header.agent_path": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.source.subagent.thread_spawn.agent_path"
+        ]
+      },
+      "header.child": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.parent_thread_id",
+          "payload.source.subagent.thread_spawn.parent_thread_id",
+          "payload.thread_source"
+        ]
+      },
+      "header.child_basis": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.parent_thread_id",
+          "payload.source.subagent.thread_spawn.parent_thread_id",
+          "payload.thread_source"
+        ]
+      },
+      "header.cli_version": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.cli_version"
+        ]
+      },
+      "header.cwd": {
+        "coverage_keys": [],
+        "provenance": [
+          "cwd",
+          "payload.cwd"
+        ]
+      },
+      "header.depth": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.source.subagent.thread_spawn.depth"
+        ]
+      },
+      "header.entrypoint": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.originator"
+        ]
+      },
+      "header.first_at": {
+        "coverage_keys": [],
+        "provenance": [
+          "timestamp"
+        ]
+      },
+      "header.forked": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "header.inherited_id": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.id"
+        ]
+      },
+      "header.last_at": {
+        "coverage_keys": [],
+        "provenance": [
+          "timestamp"
+        ]
+      },
+      "header.models[].value": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.arguments",
+          "payload.base_instructions.provenance.model",
+          "payload.model"
+        ]
+      },
+      "header.own_turn_ids": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.turn_id"
+        ]
+      },
+      "header.parent": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.parent_thread_id",
+          "payload.source.subagent.thread_spawn.parent_thread_id"
+        ]
+      },
+      "header.recorded_identity.session": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.id"
+        ]
+      },
+      "header.session": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.id"
+        ]
+      },
+      "header.start_ms": {
+        "coverage_keys": [],
+        "provenance": [
+          "timestamp"
+        ]
+      },
+      "header.turn_ids": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.turn_id"
+        ]
+      },
+      "identity.agent": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.id",
+          "payload.thread_source"
+        ]
+      },
+      "identity.cwd": {
+        "coverage_keys": [
+          "session_meta/payload.cwd"
+        ],
+        "provenance": [
+          "payload.cwd"
+        ]
+      },
+      "identity.entrypoint": {
+        "coverage_keys": [
+          "session_meta/input:entrypoint"
+        ],
+        "provenance": [
+          "payload.originator"
+        ]
+      },
+      "identity.index_session": {
+        "coverage_keys": [
+          "session_meta/input:session"
+        ],
+        "provenance": [
+          "payload.id"
+        ]
+      },
+      "identity.own": {
+        "coverage_keys": [
+          "session_meta/input:session"
+        ],
+        "provenance": [
+          "payload.id"
+        ]
+      },
+      "identity.parent": {
+        "coverage_keys": [
+          "applied:spawn/input:parent_thread_id"
+        ],
+        "provenance": [
+          "payload.parent_thread_id",
+          "payload.source.subagent.thread_spawn.parent_thread_id"
+        ]
+      },
+      "identity.session": {
+        "coverage_keys": [
+          "session_meta/input:session"
+        ],
+        "provenance": [
+          "payload.id"
+        ]
+      },
+      "identity.subagent": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.parent_thread_id",
+          "payload.source.subagent.thread_spawn.parent_thread_id",
+          "payload.thread_source"
+        ]
+      },
+      "identity.version": {
+        "coverage_keys": [
+          "session_meta/input:version"
+        ],
+        "provenance": [
+          "payload.cli_version"
+        ]
+      },
+      "injections": {
+        "bytes_domain": {
+          "base_instructions": "utf8_string",
+          "compact_summary": "json_serialization",
+          "user_injection:# AGENTS.md": "utf8_joined_blocks",
+          "user_injection:<INSTRUCTIONS>": "utf8_joined_blocks",
+          "user_injection:<collaboration_mode": "utf8_joined_blocks",
+          "user_injection:<environment_context>": "utf8_joined_blocks",
+          "user_injection:<permissions": "utf8_joined_blocks",
+          "user_injection:<skills_instruct": "utf8_joined_blocks",
+          "user_injection:<turn_aborted>": "utf8_joined_blocks",
+          "user_injection:<user_shell": "utf8_joined_blocks"
+        },
+        "coverage_keys": [
+          "applied:base_instructions/input:text",
+          "applied:text_block/input:text",
+          "compacted/input:history"
+        ],
+        "provenance": [
+          "payload.base_instructions.text",
+          "payload.content",
+          "payload.replacement_history"
+        ],
+        "text_parts": {
+          "base_instructions": "string",
+          "compact_summary": "none",
+          "user_injection:# AGENTS.md": "input_text_blocks",
+          "user_injection:<INSTRUCTIONS>": "input_text_blocks",
+          "user_injection:<collaboration_mode": "input_text_blocks",
+          "user_injection:<environment_context>": "input_text_blocks",
+          "user_injection:<permissions": "input_text_blocks",
+          "user_injection:<skills_instruct": "input_text_blocks",
+          "user_injection:<turn_aborted>": "input_text_blocks",
+          "user_injection:<user_shell": "input_text_blocks"
+        }
+      },
+      "interruption": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.type"
+        ]
+      },
+      "kind": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.item.type",
+          "payload.type",
+          "type"
+        ]
+      },
+      "links[].call.id": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.item.id"
+        ]
+      },
+      "links[].target": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.item.agent_thread_id",
+          "payload.parent_thread_id",
+          "payload.source.subagent.thread_spawn.parent_thread_id"
+        ]
+      },
+      "message.assistant_output_bytes": {
+        "coverage_keys": [
+          "applied:text_block/input:text"
+        ],
+        "provenance": [
+          "payload.content[].text"
+        ]
+      },
+      "message.blocks": {
+        "coverage_keys": [
+          "applied:text_block/input:text"
+        ],
+        "provenance": [
+          "payload.content[].text"
+        ]
+      },
+      "message.channel": {
+        "coverage_keys": [
+          "response_item:message/payload.role"
+        ],
+        "provenance": [
+          "payload.role"
+        ]
+      },
+      "message.joined_bytes": {
+        "coverage_keys": [
+          "response_item:message/input:content"
+        ],
+        "provenance": [
+          "payload.content[].text"
+        ]
+      },
+      "message.joined_nonempty": {
+        "coverage_keys": [
+          "response_item:message/input:content"
+        ],
+        "provenance": [
+          "payload.content[].text"
+        ]
+      },
+      "message.origin": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.content"
+        ]
+      },
+      "message.text": {
+        "coverage_keys": [
+          "applied:text_block/input:text"
+        ],
+        "provenance": [
+          "payload.content[].text"
+        ]
+      },
+      "message_id": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.id",
+          "payload.item.id"
+        ]
+      },
+      "metadata.command_diagnostics.commands_ambiguous": {
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.call_id",
+          "payload.completed_at_ms",
+          "payload.duration",
+          "payload.exit_code",
+          "payload.input",
+          "payload.item",
+          "payload.name",
+          "payload.output",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.success",
+          "payload.timestamp",
+          "timestamp"
+        ]
+      },
+      "metadata.command_diagnostics.commands_unattributed": {
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.call_id",
+          "payload.completed_at_ms",
+          "payload.duration",
+          "payload.exit_code",
+          "payload.input",
+          "payload.item",
+          "payload.name",
+          "payload.output",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.success",
+          "payload.timestamp",
+          "timestamp"
+        ]
+      },
+      "metadata.command_diagnostics.late_event_unmatched": {
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.call_id",
+          "payload.completed_at_ms",
+          "payload.duration",
+          "payload.exit_code",
+          "payload.input",
+          "payload.item",
+          "payload.name",
+          "payload.output",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.success",
+          "payload.timestamp",
+          "timestamp"
+        ]
+      },
+      "metadata.identity.ancestors": {
+        "coverage_keys": [
+          "session_meta/input:session"
+        ],
+        "provenance": [
+          "payload.forked_from_id",
+          "payload.parent_thread_id",
+          "payload.source.subagent.thread_spawn.parent_thread_id"
+        ]
+      },
+      "metadata.identity.conflicts": {
+        "coverage_keys": [
+          "session_meta/input:session"
+        ],
+        "provenance": [
+          "payload.forked_from_id",
+          "payload.id",
+          "payload.parent_thread_id",
+          "payload.source.subagent.thread_spawn.parent_thread_id"
+        ]
+      },
+      "metadata.identity.thread_id": {
+        "coverage_keys": [
+          "session_meta/input:session"
+        ],
+        "provenance": [
+          "payload.id"
+        ]
+      },
+      "metadata.run_diagnostics.session_reused": {
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.call_id",
+          "payload.completed_at_ms",
+          "payload.duration",
+          "payload.exit_code",
+          "payload.input",
+          "payload.item",
+          "payload.name",
+          "payload.output",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.success",
+          "payload.timestamp",
+          "timestamp"
+        ]
+      },
+      "metadata.run_diagnostics.unattributed_scripts": {
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.call_id",
+          "payload.completed_at_ms",
+          "payload.duration",
+          "payload.exit_code",
+          "payload.input",
+          "payload.item",
+          "payload.name",
+          "payload.output",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.success",
+          "payload.timestamp",
+          "timestamp"
+        ]
+      },
+      "metadata.run_diagnostics.unmatched_poll": {
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.call_id",
+          "payload.completed_at_ms",
+          "payload.duration",
+          "payload.exit_code",
+          "payload.input",
+          "payload.item",
+          "payload.name",
+          "payload.output",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.success",
+          "payload.timestamp",
+          "timestamp"
+        ]
+      },
+      "metadata.run_diagnostics.unmatched_wait": {
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "provenance": [
+          "payload.arguments",
+          "payload.call_id",
+          "payload.completed_at_ms",
+          "payload.duration",
+          "payload.exit_code",
+          "payload.input",
+          "payload.item",
+          "payload.name",
+          "payload.output",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.success",
+          "payload.timestamp",
+          "timestamp"
+        ]
+      },
+      "metadata.usage_source": {
+        "coverage_keys": [
+          "token_usage_record/input:response",
+          "event_msg:token_count/payload.info.total_token_usage"
+        ],
+        "provenance": [
+          "payload.info.total_token_usage",
+          "payload.type",
+          "type"
+        ]
+      },
+      "model.value": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.base_instructions.provenance.model",
+          "payload.model"
+        ]
+      },
+      "native_kind": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.type",
+          "type"
+        ]
+      },
+      "notifications": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "occupancy.context_window": {
+        "coverage_keys": [
+          "event_msg:token_count/input:context_window"
+        ],
+        "provenance": [
+          "payload.info.model_context_window"
+        ]
+      },
+      "occupancy.input_tokens": {
+        "coverage_keys": [
+          "event_msg:token_count/payload.info.last_token_usage.input_tokens"
+        ],
+        "provenance": [
+          "payload.info.last_token_usage.input_tokens"
+        ]
+      },
+      "origin.markers": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.content"
+        ]
+      },
+      "origin.unrecognized_tag.joined": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.content"
+        ]
+      },
+      "origin.unrecognized_tag.lead": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.content"
+        ]
+      },
+      "original": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.item.id"
+        ]
+      },
+      "phase": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.item.phase",
+          "payload.phase"
+        ]
+      },
+      "rate_limits": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.rate_limits",
+          "payload.rate_limits.credits",
+          "payload.rate_limits.credits.balance",
+          "payload.rate_limits.primary",
+          "payload.rate_limits.primary.used_percent",
+          "payload.rate_limits.primary.window_minutes",
+          "payload.rate_limits.secondary",
+          "payload.rate_limits.secondary.used_percent",
+          "payload.rate_limits.secondary.window_minutes",
+          "payload.timestamp",
+          "payload.type",
+          "timestamp",
+          "type"
+        ]
+      },
+      "readable_text": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.role",
+          "payload.type"
+        ]
+      },
+      "response.effort": {
+        "coverage_keys": [
+          "turn_context/input:effort"
+        ],
+        "provenance": [
+          "payload.collaboration_mode.settings.reasoning_effort",
+          "payload.effort"
+        ]
+      },
+      "response.id": {
+        "coverage_keys": [
+          "token_usage_record/input:response",
+          "event_msg:token_count/payload.info.total_token_usage"
+        ],
+        "provenance": [
+          "payload.info.total_token_usage",
+          "payload.response_id"
+        ]
+      },
+      "response.model": {
+        "coverage_keys": [
+          "turn_context/input:model"
+        ],
+        "provenance": [
+          "payload.model"
+        ]
+      },
+      "response.native": {
+        "coverage_keys": [
+          "applied:usage/input:input_tokens",
+          "applied:usage/input:cached_input_tokens",
+          "applied:usage/input:cache_write_input_tokens",
+          "applied:usage/input:output_tokens",
+          "applied:usage/input:reasoning_output_tokens"
+        ],
+        "provenance": [
+          "payload.info.last_token_usage",
+          "payload.usage"
+        ]
+      },
+      "response.phase": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.type",
+          "type"
+        ]
+      },
+      "response.usage.cache_read": {
+        "coverage_keys": [
+          "applied:usage/input:cached_input_tokens"
+        ],
+        "provenance": [
+          "payload.info.last_token_usage.cached_input_tokens",
+          "payload.usage.cached_input_tokens"
+        ]
+      },
+      "response.usage.cache_write": {
+        "coverage_keys": [
+          "applied:usage/input:cache_write_input_tokens"
+        ],
+        "provenance": [
+          "payload.info.last_token_usage.cache_write_input_tokens",
+          "payload.usage.cache_write_input_tokens"
+        ]
+      },
+      "response.usage.context_total": {
+        "coverage_keys": [
+          "applied:usage/input:input_tokens"
+        ],
+        "provenance": [
+          "payload.info.last_token_usage.input_tokens",
+          "payload.usage.input_tokens"
+        ]
+      },
+      "response.usage.input_uncached": {
+        "coverage_keys": [
+          "applied:usage/input:input_tokens",
+          "applied:usage/input:cached_input_tokens"
+        ],
+        "provenance": [
+          "payload.info.last_token_usage.cached_input_tokens",
+          "payload.info.last_token_usage.input_tokens",
+          "payload.usage.cached_input_tokens",
+          "payload.usage.input_tokens"
+        ]
+      },
+      "response.usage.output": {
+        "coverage_keys": [
+          "applied:usage/input:output_tokens"
+        ],
+        "provenance": [
+          "payload.info.last_token_usage.output_tokens",
+          "payload.usage.output_tokens"
+        ]
+      },
+      "response.usage.thinking": {
+        "coverage_keys": [
+          "applied:usage/input:reasoning_output_tokens"
+        ],
+        "provenance": [
+          "payload.info.last_token_usage.reasoning_output_tokens",
+          "payload.usage.reasoning_output_tokens"
+        ]
+      },
+      "response.usage.uncached_total": {
+        "coverage_keys": [
+          "applied:usage/input:input_tokens",
+          "applied:usage/input:cached_input_tokens"
+        ],
+        "provenance": [
+          "payload.info.last_token_usage.cached_input_tokens",
+          "payload.info.last_token_usage.input_tokens",
+          "payload.usage.cached_input_tokens",
+          "payload.usage.input_tokens"
+        ]
+      },
+      "response.usage_present.cache_read": {
+        "coverage_keys": [
+          "applied:usage/input:cached_input_tokens"
+        ],
+        "provenance": [
+          "payload.info.last_token_usage.cached_input_tokens",
+          "payload.usage.cached_input_tokens"
+        ]
+      },
+      "response.usage_present.cache_write": {
+        "coverage_keys": [
+          "applied:usage/input:cache_write_input_tokens"
+        ],
+        "provenance": [
+          "payload.info.last_token_usage.cache_write_input_tokens",
+          "payload.usage.cache_write_input_tokens"
+        ]
+      },
+      "response.usage_present.context_total": {
+        "coverage_keys": [
+          "applied:usage/input:input_tokens"
+        ],
+        "provenance": [
+          "payload.info.last_token_usage.input_tokens",
+          "payload.usage.input_tokens"
+        ]
+      },
+      "response.usage_present.input_uncached": {
+        "coverage_keys": [
+          "applied:usage/input:input_tokens",
+          "applied:usage/input:cached_input_tokens"
+        ],
+        "provenance": [
+          "payload.info.last_token_usage.cached_input_tokens",
+          "payload.info.last_token_usage.input_tokens",
+          "payload.usage.cached_input_tokens",
+          "payload.usage.input_tokens"
+        ]
+      },
+      "response.usage_present.output": {
+        "coverage_keys": [
+          "applied:usage/input:output_tokens"
+        ],
+        "provenance": [
+          "payload.info.last_token_usage.output_tokens",
+          "payload.usage.output_tokens"
+        ]
+      },
+      "response.usage_present.thinking": {
+        "coverage_keys": [
+          "applied:usage/input:reasoning_output_tokens"
+        ],
+        "provenance": [
+          "payload.info.last_token_usage.reasoning_output_tokens",
+          "payload.usage.reasoning_output_tokens"
+        ]
+      },
+      "response.usage_present.uncached_total": {
+        "coverage_keys": [
+          "applied:usage/input:input_tokens",
+          "applied:usage/input:cached_input_tokens"
+        ],
+        "provenance": [
+          "payload.info.last_token_usage.cached_input_tokens",
+          "payload.info.last_token_usage.input_tokens",
+          "payload.usage.cached_input_tokens",
+          "payload.usage.input_tokens"
+        ]
+      },
+      "results[].agent": {
+        "coverage_keys": [
+          "applied:tool_output/input:call_id",
+          "applied:tool_output/input:output"
+        ],
+        "provenance": [
+          "payload.call_id",
+          "payload.output"
+        ]
+      },
+      "results[].answers": {
+        "coverage_keys": [
+          "applied:tool_output/input:call_id",
+          "applied:tool_output/input:output"
+        ],
+        "provenance": [
+          "payload.call_id",
+          "payload.output"
+        ]
+      },
+      "results[].background_id": {
+        "coverage_keys": [
+          "applied:tool_output/input:call_id",
+          "applied:tool_output/input:output"
+        ],
+        "provenance": [
+          "payload.call_id",
+          "payload.output"
+        ]
+      },
+      "results[].bytes": {
+        "coverage_keys": [
+          "applied:tool_output/input:output"
+        ],
+        "provenance": [
+          "payload.call_id",
+          "payload.output"
+        ]
+      },
+      "results[].call_id": {
+        "coverage_keys": [
+          "applied:tool_output/input:call_id"
+        ],
+        "provenance": [
+          "payload.call_id",
+          "payload.output"
+        ]
+      },
+      "results[].child_session": {
+        "coverage_keys": [
+          "applied:tool_output/input:call_id",
+          "applied:tool_output/input:output"
+        ],
+        "provenance": [
+          "payload.call_id",
+          "payload.output"
+        ]
+      },
+      "results[].diagnostic": {
+        "coverage_keys": [
+          "applied:tool_output/input:output"
+        ],
+        "provenance": [
+          "payload.call_id",
+          "payload.output"
+        ]
+      },
+      "results[].empty": {
+        "coverage_keys": [
+          "applied:tool_output/input:output"
+        ],
+        "provenance": [
+          "payload.call_id",
+          "payload.output"
+        ]
+      },
+      "results[].error": {
+        "coverage_keys": [
+          "applied:tool_output/input:output"
+        ],
+        "provenance": [
+          "payload.call_id",
+          "payload.output"
+        ]
+      },
+      "results[].exit_code": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "results[].harness_text": {
+        "coverage_keys": [
+          "applied:tool_output/input:output"
+        ],
+        "provenance": [
+          "payload.call_id",
+          "payload.output"
+        ]
+      },
+      "results[].interrupted": {
+        "coverage_keys": [
+          "applied:tool_output/input:output"
+        ],
+        "provenance": [
+          "payload.call_id",
+          "payload.output"
+        ]
+      },
+      "results[].native_duration_ms": {
+        "coverage_keys": [
+          "applied:tool_output/input:call_id",
+          "applied:tool_output/input:output"
+        ],
+        "provenance": [
+          "payload.call_id",
+          "payload.output"
+        ]
+      },
+      "results[].truncation": {
+        "coverage_keys": [
+          "applied:tool_output/input:output"
+        ],
+        "provenance": [
+          "payload.call_id",
+          "payload.output"
+        ]
+      },
+      "session": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.id"
+        ]
+      },
+      "text": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.arguments",
+          "payload.content",
+          "payload.input",
+          "payload.item.content",
+          "payload.output",
+          "payload.summary"
+        ]
+      },
+      "turn.id": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.turn_id"
+        ]
+      },
+      "turn.start": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.type",
+          "type"
+        ]
+      },
+      "turn_end": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "turn_end_message": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.last_agent_message"
+        ]
+      },
+      "turn_id": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.turn_id"
+        ]
+      },
+      "waits_for_user": {
+        "coverage_keys": [],
+        "provenance": [
+          "payload.name"
+        ]
+      }
+    },
+    "watched": {
+      "compacted": {
+        "inputs": {
+          "history": [
+            "payload.replacement_history"
+          ]
+        },
+        "sources": [
+          "payload.replacement_history"
+        ]
+      },
+      "event_msg:token_count": {
+        "feeds": {
+          "payload.info.last_token_usage.cache_write_input_tokens": [
+            "applied:usage/input:cache_write_input_tokens"
+          ],
+          "payload.info.last_token_usage.cached_input_tokens": [
+            "applied:usage/input:cached_input_tokens"
+          ],
+          "payload.info.last_token_usage.input_tokens": [
+            "applied:usage/input:input_tokens"
+          ],
+          "payload.info.last_token_usage.output_tokens": [
+            "applied:usage/input:output_tokens"
+          ],
+          "payload.info.last_token_usage.reasoning_output_tokens": [
+            "applied:usage/input:reasoning_output_tokens"
+          ]
+        },
+        "inputs": {
+          "context_window": [
+            "payload.info.model_context_window"
+          ]
+        },
+        "sources": [
+          "payload.info.total_token_usage",
+          "payload.info.model_context_window",
+          "payload.info.last_token_usage.input_tokens",
+          "payload.info.last_token_usage.cached_input_tokens",
+          "payload.info.last_token_usage.cache_write_input_tokens",
+          "payload.info.last_token_usage.output_tokens",
+          "payload.info.last_token_usage.reasoning_output_tokens"
+        ]
+      },
+      "response_item:custom_tool_call": {
+        "feeds": {
+          "payload.call_id": [
+            "applied:tool_call/input:call_id"
+          ],
+          "payload.input": [
+            "applied:tool_call/input:value"
+          ],
+          "payload.name": [
+            "applied:tool_call/input:name"
+          ]
+        },
+        "inputs": {},
+        "sources": [
+          "payload.call_id",
+          "payload.name",
+          "payload.input"
+        ]
+      },
+      "response_item:custom_tool_call_output": {
+        "feeds": {
+          "payload.output": [
+            "applied:tool_output/input:output"
+          ]
+        },
+        "inputs": {},
+        "sources": [
+          "payload.call_id",
+          "payload.output"
+        ]
+      },
+      "response_item:function_call": {
+        "feeds": {
+          "payload.arguments": [
+            "applied:tool_call/input:value"
+          ],
+          "payload.call_id": [
+            "applied:tool_call/input:call_id"
+          ],
+          "payload.name": [
+            "applied:tool_call/input:name"
+          ]
+        },
+        "inputs": {},
+        "sources": [
+          "payload.call_id",
+          "payload.name",
+          "payload.arguments"
+        ]
+      },
+      "response_item:function_call_output": {
+        "feeds": {
+          "payload.output": [
+            "applied:tool_output/input:output"
+          ]
+        },
+        "inputs": {},
+        "sources": [
+          "payload.call_id",
+          "payload.output"
+        ]
+      },
+      "response_item:message": {
+        "feeds": {
+          "payload.content": [
+            "applied:text_block/input:text"
+          ]
+        },
+        "inputs": {
+          "content": [
+            "payload.content"
+          ]
+        },
+        "sources": [
+          "payload.role",
+          "payload.content"
+        ]
+      },
+      "session_meta": {
+        "inputs": {
+          "entrypoint": [
+            "payload.originator"
+          ],
+          "session": [
+            "payload.id"
+          ],
+          "version": [
+            "payload.cli_version"
+          ]
+        },
+        "sources": [
+          "payload.id",
+          "payload.cwd",
+          "payload.originator",
+          "payload.cli_version",
+          "payload.thread_source"
+        ]
+      },
+      "token_usage_record": {
+        "feeds": {
+          "payload.usage.cache_write_input_tokens": [
+            "applied:usage/input:cache_write_input_tokens"
+          ],
+          "payload.usage.cached_input_tokens": [
+            "applied:usage/input:cached_input_tokens"
+          ],
+          "payload.usage.input_tokens": [
+            "applied:usage/input:input_tokens"
+          ],
+          "payload.usage.output_tokens": [
+            "applied:usage/input:output_tokens"
+          ],
+          "payload.usage.reasoning_output_tokens": [
+            "applied:usage/input:reasoning_output_tokens"
+          ]
+        },
+        "inputs": {
+          "response": [
+            "payload.response_id"
+          ]
+        },
+        "sources": [
+          "payload.response_id",
+          "payload.usage.input_tokens",
+          "payload.usage.cached_input_tokens",
+          "payload.usage.cache_write_input_tokens",
+          "payload.usage.output_tokens",
+          "payload.usage.reasoning_output_tokens"
+        ]
+      },
+      "turn_context": {
+        "inputs": {
+          "effort": [
+            "payload.effort",
+            "payload.collaboration_mode.settings.reasoning_effort"
+          ],
+          "model": [
+            "payload.model"
+          ]
+        },
+        "sources": [
+          "payload.model",
+          "payload.effort",
+          "payload.collaboration_mode.settings.reasoning_effort"
+        ]
+      }
+    },
+    "applied": {
+      "base_instructions": [
+        "text"
+      ],
+      "command_item": [
+        "id",
+        "exit_code",
+        "process_id",
+        "started_at_ms",
+        "completed_at_ms",
+        "command",
+        "output"
+      ],
+      "exec_end": [
+        "call_id",
+        "exit_code",
+        "duration"
+      ],
+      "mcp_end": [
+        "call_id",
+        "result"
+      ],
+      "patch_end": [
+        "call_id",
+        "success"
+      ],
+      "shell_arguments": [
+        "workdir"
+      ],
+      "spawn": [
+        "parent_thread_id"
+      ],
+      "text_block": [
+        "text"
+      ],
+      "tool_call": [
+        "call_id",
+        "name",
+        "value"
+      ],
+      "tool_item": [
+        "status"
+      ],
+      "tool_output": [
+        "call_id",
+        "output"
+      ],
+      "usage": [
+        "input_tokens",
+        "cached_input_tokens",
+        "cache_write_input_tokens",
+        "output_tokens",
+        "reasoning_output_tokens"
+      ]
+    },
+    "tool_kinds": {
+      "apply_patch": "patch",
+      "exec": "script",
+      "exec_command": "shell",
+      "followup_task": "dispatch",
+      "request_user_input": "question",
+      "send_message": "dispatch",
+      "shell": "shell",
+      "shell_command": "shell",
+      "spawn_agent": "dispatch",
+      "wait": "poll",
+      "wait_agent": "other",
+      "write_stdin": "poll"
+    },
+    "features": {
+      "native_skill_events": false,
+      "question_option_labels": false,
+      "stateful_execution": true
+    },
+    "absent": {},
+    "execution_origin_tools": [
+      "exec",
+      "exec_command",
+      "shell_command"
+    ]
+  },
+  "agy": {
+    "fields": {
+      "at_ms": {
+        "coverage_keys": [],
+        "provenance": [
+          "created_at"
+        ]
+      },
+      "calls[].background": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "calls[].block": {
+        "coverage_keys": [],
+        "provenance": [
+          "tool_calls"
+        ]
+      },
+      "calls[].command": {
+        "coverage_keys": [
+          "applied:run_command/input:command"
+        ],
+        "provenance": [
+          "tool_calls[].args.CommandLine"
+        ]
+      },
+      "calls[].id": {
+        "coverage_keys": [],
+        "provenance": [
+          "step_index"
+        ]
+      },
+      "calls[].input_bytes": {
+        "coverage_keys": [
+          "applied:tool_call/input:args"
+        ],
+        "provenance": [
+          "tool_calls[].args"
+        ]
+      },
+      "calls[].kind": {
+        "coverage_keys": [],
+        "provenance": [
+          "tool_calls[].name"
+        ]
+      },
+      "calls[].native_name": {
+        "coverage_keys": [
+          "applied:tool_call/input:name"
+        ],
+        "provenance": [
+          "tool_calls[].name"
+        ]
+      },
+      "calls[].paths": {
+        "coverage_keys": [],
+        "provenance": [
+          "conversation_summaries.workspace_uris",
+          "tool_calls[].args.Path"
+        ]
+      },
+      "calls[].paths_complete": {
+        "coverage_keys": [],
+        "provenance": [
+          "conversation_summaries.workspace_uris",
+          "tool_calls[].args.Path"
+        ]
+      },
+      "calls[].prompt": {
+        "coverage_keys": [],
+        "provenance": [
+          "tool_calls[].args.Prompt"
+        ]
+      },
+      "calls[].questions": {
+        "coverage_keys": [],
+        "provenance": [
+          "tool_calls[].args.questions"
+        ]
+      },
+      "calls[].raw_path": {
+        "coverage_keys": [],
+        "provenance": [
+          "tool_calls[].args.Path"
+        ]
+      },
+      "calls[].skill": {
+        "coverage_keys": [],
+        "provenance": [
+          "content"
+        ]
+      },
+      "compaction": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "context": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "eligible": {
+        "coverage_keys": [],
+        "provenance": [
+          "created_at",
+          "step_index"
+        ]
+      },
+      "execution": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "flush_response": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "fork_boundary": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "identity.agent": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "identity.cwd": {
+        "coverage_keys": [],
+        "provenance": [
+          "conversation_summaries.workspace_uris"
+        ]
+      },
+      "identity.entrypoint": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "identity.index_session": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "identity.parent": {
+        "coverage_keys": [],
+        "provenance": [
+          "conversation_summaries.parent_conversation_id"
+        ]
+      },
+      "identity.session": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "identity.subagent": {
+        "coverage_keys": [],
+        "provenance": [
+          "conversation_summaries.parent_conversation_id"
+        ]
+      },
+      "identity.version": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "injections": {
+        "bytes_domain": {
+          "*": "utf8_string"
+        },
+        "coverage_keys": [],
+        "provenance": [
+          "content",
+          "source"
+        ],
+        "text_parts": {
+          "*": "string"
+        }
+      },
+      "interruption": {
+        "coverage_keys": [],
+        "provenance": [
+          "error"
+        ]
+      },
+      "message.assistant_output_bytes": {
+        "coverage_keys": [],
+        "provenance": [
+          "content",
+          "tool_calls[].args"
+        ]
+      },
+      "message.blocks": {
+        "coverage_keys": [],
+        "provenance": [
+          "content",
+          "error"
+        ]
+      },
+      "message.channel": {
+        "coverage_keys": [],
+        "provenance": [
+          "source",
+          "type"
+        ]
+      },
+      "message.joined_bytes": {
+        "coverage_keys": [],
+        "provenance": [
+          "content",
+          "error"
+        ]
+      },
+      "message.joined_nonempty": {
+        "coverage_keys": [],
+        "provenance": [
+          "content",
+          "error"
+        ]
+      },
+      "message.origin": {
+        "coverage_keys": [],
+        "provenance": [
+          "content",
+          "source"
+        ]
+      },
+      "message.text": {
+        "coverage_keys": [
+          "USER_INPUT/input:content",
+          "PLANNER_RESPONSE/input:content"
+        ],
+        "provenance": [
+          "content",
+          "error"
+        ]
+      },
+      "native_kind": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "notifications": {
+        "coverage_keys": [
+          "applied:background/input:call"
+        ],
+        "provenance": [
+          "content"
+        ]
+      },
+      "response.effort": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "response.id": {
+        "coverage_keys": [],
+        "provenance": [
+          "step_index"
+        ]
+      },
+      "response.model": {
+        "coverage_keys": [
+          "PLANNER_RESPONSE/input:model"
+        ],
+        "provenance": [
+          "model"
+        ]
+      },
+      "response.native": {
+        "coverage_keys": [
+          "applied:usage/input:input_tokens",
+          "applied:usage/input:cache_read_tokens",
+          "applied:usage/input:output_tokens"
+        ],
+        "provenance": [
+          "cache_read_tokens",
+          "input_tokens",
+          "output_tokens",
+          "thinking"
+        ]
+      },
+      "response.phase": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "response.usage.cache_read": {
+        "coverage_keys": [
+          "applied:usage/input:cache_read_tokens"
+        ],
+        "provenance": [
+          "cache_read_tokens"
+        ]
+      },
+      "response.usage.cache_write": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "response.usage.context_total": {
+        "coverage_keys": [
+          "applied:usage/input:input_tokens",
+          "applied:usage/input:cache_read_tokens"
+        ],
+        "provenance": [
+          "cache_read_tokens",
+          "input_tokens"
+        ]
+      },
+      "response.usage.input_uncached": {
+        "coverage_keys": [
+          "applied:usage/input:input_tokens"
+        ],
+        "provenance": [
+          "input_tokens"
+        ]
+      },
+      "response.usage.output": {
+        "coverage_keys": [
+          "applied:usage/input:output_tokens"
+        ],
+        "provenance": [
+          "output_tokens"
+        ]
+      },
+      "response.usage.thinking": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "response.usage.uncached_total": {
+        "coverage_keys": [
+          "applied:usage/input:input_tokens"
+        ],
+        "provenance": [
+          "input_tokens"
+        ]
+      },
+      "response.usage_present.output": {
+        "coverage_keys": [],
+        "provenance": [
+          "output_tokens"
+        ]
+      },
+      "response.usage_present.thinking": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "results[].agent": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "results[].answers": {
+        "coverage_keys": [
+          "applied:answers/input:answers"
+        ],
+        "provenance": [
+          "content"
+        ]
+      },
+      "results[].background_id": {
+        "coverage_keys": [],
+        "provenance": [
+          "content"
+        ]
+      },
+      "results[].bytes": {
+        "coverage_keys": [
+          "applied:result/input:content"
+        ],
+        "provenance": [
+          "content"
+        ]
+      },
+      "results[].call_id": {
+        "coverage_keys": [
+          "applied:result/input:call",
+          "applied:result/input:calls_known"
+        ],
+        "provenance": [
+          "step_index"
+        ]
+      },
+      "results[].child_session": {
+        "coverage_keys": [
+          "applied:child/input:conversation"
+        ],
+        "provenance": [
+          "content"
+        ]
+      },
+      "results[].diagnostic": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "results[].empty": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "results[].error": {
+        "coverage_keys": [],
+        "provenance": [
+          "status"
+        ]
+      },
+      "results[].exit_code": {
+        "coverage_keys": [
+          "applied:exit_line/input:exit_code"
+        ],
+        "provenance": [
+          "content"
+        ]
+      },
+      "results[].harness_text": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "results[].interrupted": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "results[].native_duration_ms": {
+        "coverage_keys": [
+          "applied:result_times/input:created",
+          "applied:result_times/input:completed"
+        ],
+        "provenance": [
+          "content"
+        ]
+      },
+      "results[].truncation": {
+        "coverage_keys": [],
+        "provenance": [
+          "content"
+        ]
+      },
+      "turn_end": {
+        "coverage_keys": [],
+        "provenance": []
+      }
+    },
+    "watched": {
+      "CHECKPOINT": {
+        "inputs": {
+          "content": [
+            "content"
+          ],
+          "usage": [
+            "input_tokens",
+            "cache_read_tokens",
+            "output_tokens"
+          ]
+        },
+        "sources": [
+          "content",
+          "input_tokens",
+          "cache_read_tokens",
+          "output_tokens"
+        ]
+      },
+      "ERROR_MESSAGE": {
+        "inputs": {
+          "error": [
+            "error"
+          ]
+        },
+        "sources": [
+          "error"
+        ]
+      },
+      "GENERIC": {
+        "inputs": {
+          "content": [
+            "content"
+          ],
+          "status": [
+            "status"
+          ]
+        },
+        "sources": [
+          "status",
+          "content"
+        ]
+      },
+      "PLANNER_RESPONSE": {
+        "inputs": {
+          "calls": [
+            "tool_calls"
+          ],
+          "content": [
+            "content"
+          ],
+          "model": [
+            "model"
+          ],
+          "usage": [
+            "input_tokens",
+            "cache_read_tokens",
+            "output_tokens"
+          ]
+        },
+        "sources": [
+          "content",
+          "tool_calls",
+          "model",
+          "thinking",
+          "input_tokens",
+          "cache_read_tokens",
+          "output_tokens"
+        ]
+      },
+      "SYSTEM_MESSAGE": {
+        "inputs": {
+          "content": [
+            "content"
+          ]
+        },
+        "sources": [
+          "content"
+        ]
+      },
+      "USER_INPUT": {
+        "inputs": {
+          "content": [
+            "content"
+          ]
+        },
+        "sources": [
+          "content"
+        ]
+      }
+    },
+    "applied": {
+      "answers": [
+        "answers"
+      ],
+      "background": [
+        "call"
+      ],
+      "child": [
+        "conversation"
+      ],
+      "exit_line": [
+        "exit_code"
+      ],
+      "result": [
+        "call",
+        "content",
+        "calls_known"
+      ],
+      "result_times": [
+        "created",
+        "completed"
+      ],
+      "run_command": [
+        "command"
+      ],
+      "tool_call": [
+        "name",
+        "args"
+      ],
+      "usage": [
+        "input_tokens",
+        "cache_read_tokens",
+        "output_tokens"
+      ],
+      "user_request": [
+        "request"
+      ]
+    },
+    "tool_kinds": {
+      "SKILL": "skill",
+      "ask_question": "question",
+      "edit_file": "file_edit",
+      "invoke_subagent": "dispatch",
+      "read_file": "file_read",
+      "run_command": "shell",
+      "write_file": "file_edit"
+    },
+    "features": {
+      "native_skill_events": false,
+      "question_option_labels": false
+    },
+    "absent": {
+      "calls[].background": "known_after_call",
+      "context": "not_recorded",
+      "execution": "not_recorded",
+      "fork_boundary": "no_fork_records",
+      "identity.agent": "not_recorded",
+      "identity.version": "not_recorded",
+      "response.effort": "not_recorded",
+      "response.usage.cache_write": "not_recorded",
+      "response.usage.thinking": "not_recorded",
+      "results[].agent": "not_recorded",
+      "results[].diagnostic": "not_decoded",
+      "results[].empty": "not_decoded",
+      "results[].harness_text": "not_decoded",
+      "results[].interrupted": "not_recorded",
+      "turn_end": "no_turn_end_records"
+    },
+    "origin_kinds": {
+      "USER_EXPLICIT": {
+        "basis": "native",
+        "class": "user_typed"
+      }
+    }
+  },
+  "pi": {
+    "fields": {
+      "at_ms": {
+        "coverage_keys": [],
+        "provenance": [
+          "timestamp"
+        ]
+      },
+      "compaction": {
+        "coverage_keys": [],
+        "provenance": [
+          "id",
+          "type"
+        ]
+      },
+      "eligible": {
+        "coverage_keys": [],
+        "provenance": [
+          "id",
+          "timestamp",
+          "version"
+        ]
+      },
+      "flush_response": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "fork_boundary": {
+        "coverage_keys": [],
+        "provenance": [
+          "id",
+          "parentSession"
+        ]
+      },
+      "identity.agent": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "identity.cwd": {
+        "coverage_keys": [],
+        "provenance": [
+          "cwd"
+        ]
+      },
+      "identity.entrypoint": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "identity.index_session": {
+        "coverage_keys": [],
+        "provenance": [
+          "id"
+        ]
+      },
+      "identity.parent": {
+        "coverage_keys": [],
+        "provenance": [
+          "parentSession"
+        ]
+      },
+      "identity.session": {
+        "coverage_keys": [],
+        "provenance": [
+          "id"
+        ]
+      },
+      "identity.subagent": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "identity.version": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "interruption": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.stopReason"
+        ]
+      },
+      "message.assistant_output_bytes": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content"
+        ]
+      },
+      "message.blocks": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content",
+          "summary"
+        ]
+      },
+      "message.channel": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.role",
+          "type"
+        ]
+      },
+      "message.joined_bytes": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content",
+          "summary"
+        ]
+      },
+      "message.joined_nonempty": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content",
+          "summary"
+        ]
+      },
+      "message.origin": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.role",
+          "type"
+        ]
+      },
+      "message.text": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.content",
+          "summary"
+        ]
+      },
+      "native_kind": {
+        "coverage_keys": [],
+        "provenance": [
+          "type"
+        ]
+      },
+      "response.effort": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.providerThinkingLevel"
+        ]
+      },
+      "response.id": {
+        "coverage_keys": [
+          "applied:fork_origin/input:verified"
+        ],
+        "provenance": [
+          "id",
+          "parentSession"
+        ]
+      },
+      "response.model": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.model",
+          "message.responseModel",
+          "model",
+          "modelId"
+        ]
+      },
+      "response.native": {
+        "coverage_keys": [],
+        "provenance": [
+          "kind",
+          "message.api",
+          "message.model",
+          "message.provider",
+          "message.stopReason",
+          "message.thinkingLevel",
+          "message.usage.cacheRead",
+          "message.usage.cacheWrite",
+          "message.usage.input",
+          "message.usage.output",
+          "message.usage.reasoning",
+          "message.usage.totalTokens",
+          "modelId",
+          "provider",
+          "thinkingLevel",
+          "usage.cacheRead",
+          "usage.cacheWrite",
+          "usage.input",
+          "usage.output",
+          "usage.reasoning",
+          "usage.totalTokens"
+        ]
+      },
+      "response.usage.cache_read": {
+        "coverage_keys": [
+          "applied:usage/input:cacheRead"
+        ],
+        "provenance": [
+          "message.usage.cacheRead",
+          "usage.cacheRead"
+        ]
+      },
+      "response.usage.cache_write": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "response.usage.context_total": {
+        "coverage_keys": [
+          "applied:usage/input:context_total"
+        ],
+        "provenance": [
+          "message.usage.cacheRead",
+          "message.usage.cacheWrite",
+          "message.usage.input",
+          "usage.cacheRead",
+          "usage.cacheWrite",
+          "usage.input"
+        ]
+      },
+      "response.usage.input_uncached": {
+        "coverage_keys": [
+          "applied:usage/input:input"
+        ],
+        "provenance": [
+          "message.usage.input",
+          "usage.input"
+        ]
+      },
+      "response.usage.output": {
+        "coverage_keys": [
+          "applied:usage/input:output"
+        ],
+        "provenance": [
+          "message.usage.output",
+          "usage.output"
+        ]
+      },
+      "response.usage.thinking": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "response.usage.uncached_total": {
+        "coverage_keys": [
+          "applied:usage/input:uncached_total"
+        ],
+        "provenance": [
+          "message.usage.input",
+          "usage.input"
+        ]
+      },
+      "response.usage_present.output": {
+        "coverage_keys": [],
+        "provenance": [
+          "message.usage.output",
+          "usage.output"
+        ]
+      },
+      "response.usage_present.thinking": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "turn_end": {
+        "coverage_keys": [],
+        "provenance": []
+      },
+      "calls[].prompt": {
+        "coverage_keys": [],
+        "provenance": []
+      }
+    },
+    "watched": {
+      "branch_summary": {
+        "inputs": {},
+        "sources": [
+          "usage"
+        ]
+      },
+      "compaction": {
+        "inputs": {},
+        "sources": [
+          "usage"
+        ]
+      },
+      "message": {
+        "inputs": {},
+        "sources": [
+          "message.role",
+          "message.model",
+          "message.responseModel",
+          "message.content",
+          "message.thinkingLevel",
+          "message.providerThinkingLevel",
+          "message.usage",
+          "message.stopReason"
+        ]
+      },
+      "model_change": {
+        "inputs": {
+          "model": [
+            "modelId"
+          ]
+        },
+        "sources": [
+          "modelId"
+        ]
+      },
+      "session": {
+        "inputs": {},
+        "sources": [
+          "version",
+          "cwd",
+          "parentSession"
+        ]
+      },
+      "thinking_level_change": {
+        "inputs": {
+          "effort": [
+            "thinkingLevel"
+          ]
+        },
+        "sources": [
+          "thinkingLevel"
+        ]
+      },
+      "usage": {
+        "inputs": {},
+        "sources": [
+          "usage"
+        ]
+      }
+    },
+    "applied": {
+      "fork_origin": [
+        "verified"
+      ],
+      "usage": [
+        "input",
+        "cacheRead",
+        "cacheWrite",
+        "output",
+        "reasoning",
+        "totalTokens",
+        "context_total",
+        "uncached_total"
+      ]
+    },
+    "tool_kinds": {},
+    "features": {
+      "native_skill_events": false,
+      "question_option_labels": false
+    },
+    "absent": {
+      "identity.agent": "not_recorded",
+      "identity.entrypoint": "not_recorded",
+      "identity.subagent": "not_recorded",
+      "identity.version": "not_recorded",
+      "response.usage.cache_write": "not_recorded",
+      "response.usage.thinking": "not_recorded",
+      "turn_end": "no_turn_end_records"
+    }
+  }
+}

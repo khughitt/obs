@@ -1,0 +1,19 @@
+{
+  "producer": "c1d082790adac80f318f63bdae90dda6494d1237",
+  "oracle": "obs0a09481c06d1c91a785f9bc59b9dd9193b269dd3",
+  "native_samples": "tools/fixtures/session-logs/index",
+  "old_controls_sha256": "3cd30a294dfb84a2d53d6261ff6294a8f0b4a166327b7caa7f37f0bf7f436b97",
+  "generator": "task-3-export-fixtures.py in parent correction workspace",
+  "policy_controls_sha256": "f713f75f7b048378b6d87201cb7640d2c1b10bab9baf5fed2a9dea61dd1feafc",
+  "usage_storage_controls_sha256": "3063d03f4635cb1d5f5d967228eebfd3622ac34f8950c291a334ed441fbb1b33",
+  "cases": 149,
+  "archive_sha256": "f48db1247dd1936ca917275ab04f2265820bf3910011cb36c082399fefa1b146",
+  "full_proof_events_checked": 541,
+  "previous_full_producer": "be0a1473bf8fb131b766392ede2a79dc8546538f",
+  "full_proof_reference": {
+    "file": "provenance.json",
+    "sha256": "9be534fab8cc1053f28e99543ca009bcc60607bcd35326b4933635fec13addb1",
+    "generator": "task-3-full-proof-reference.py in parent correction workspace",
+    "method": "accepted native extractor before index stream factoring; exact prior full proof audit also passed"
+  }
+}

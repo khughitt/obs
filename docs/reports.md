@@ -1,0 +1,383 @@
+# Reports and outcome evidence
+
+Type: guide, data model; document types 1. This covers report selection, attribution,
+clocks, review/concern notes and judgment records. Report payloads and note grammars
+are currently unversioned; write/claim attribution uses authorship-v4/claims-v4,
+and judgments use followup-rubric-v2. Related: [evidence](evidence.md),
+[operations](operations.md) and [task profiles](postmortems.md).
+
+## Choose a report
+
+```sh
+obs report context --json
+obs report cost --task demo-000001 --json
+obs report tests --project demo --since 7d --json
+obs report usage-trend --days 14 --project demo --json
+obs report usage-trend --days 14 --compact
+obs report trace --task demo-000001 --json
+obs outcomes report --since 30d --json
+```
+
+Run `obs index` to refresh evidence first. Most report commands open the local
+index with its normal create/upgrade behavior; `profile`, `usage-trend` and `hooks` require a
+current read-only index for indexed evidence; so does `trace`. Hooks can still show available hq
+history when that index is unavailable. Outcomes reports read an existing index
+without migration. Temporary views and report parameters do not persist as a
+second editable data store. No report silently opens missing source transcripts.
+
+| View | What it answers / limits |
+| --- | --- |
+| context | Session medians of observed turn-one tokens and estimated pieces, including unattributed remainder and sweep/observed loading coverage. |
+| growth | Per-session context growth and largest estimated contributor; contributor share is a bytes-to-tokens estimate, not a cause. |
+| cache, calibration | Unique-response caching and output-byte ratios; estimates say model/all/default ratio source, with four bytes/token as the default. |
+| skills | Native Claude Skill calls and inferred Codex skill-file reads, with model-source coverage. A read does not prove application. |
+| cost | Owned and shared response tokens by task/tree/stage, plus ownership diagnostics. |
+| quiet | Expected idle-host recipes, observed or bounded execution intervals and claimed run notes, without splitting shared runs. |
+| hooks | Main-thread hook outcomes/durations and block rounds, plus separately qualified hq turn-pause history. |
+| tests | Logged tt invocation time, execution decisions, nonzero exits and inferred executor/task joins. |
+| recurrences | Claimed recurring tasks at least one day overdue, plus done tasks given recurrence after completion without a due timestamp. |
+| doc_findings | Claimed documentation findings and unfiled counts aging beyond the configured local threshold, with absent owners still visible. |
+| long_doing | Indexed age/recency and claimed park/wake evidence; no-start and done-on-branch are anomalies, not diagnoses of intent. |
+| usage-trend | Task-associated session cohorts, raw mean/median, half-window median and top-tree concentration alongside mean changes, size/complexity-adjusted usage and metric-specific coverage; usage growth alone is not a quality regression. |
+| profile | One canonical task subtree's activity and audit gaps; see the profile guide. |
+| trace | One task's report occurrences walked to their reporting session, temporal filing-call candidates, request position, owners, stage visit and visit cost, and `tasks` exposure; every edge is observed, claimed, inferred, ambiguous or unavailable. Filing calls are never matched or causal, shared visit cost is an unsplit owned-to-owned-plus-shared range, and no prompt, command, note text or host path is printed. Reader pointers are `session-logs` arguments for claude-code and codex only. |
+
+`--project`, `--harness` and `--since` have view-specific populations. Ordinary
+session reports exclude subagents and superseded copies and select session end
+for `--since`. Cost selects tasks before narrowing owned responses by harness;
+tests selects logged run start/project/harness before exact inferred `--task`.
+Quiet selects the park time and the resumed window's harness. `--until` belongs
+to hooks. Recurrences, doc_findings and long_doing accept project only; profile
+and trace require task and reject other scope filters. `--help` and usage errors keep
+unsupported combinations explicit. Dates or `Nd`/`Nw` are accepted where offered.
+
+Internal `outputs`, `sessions_summary` and `interruptions` views are Python reader
+interfaces, not additional `obs report` choices. Output truncation keeps dropped,
+persisted and unknown readings distinct; it is not a complete failure taxonomy.
+
+## Task-session usage trends
+
+`usage-trend` requires exactly one of `--days N` or `--since WHEN`.
+`--days` includes today so far and the preceding N - 1 local dates, using the
+configured obs time zone (then TZ, then the host zone). `--since` retains the
+shared parser and its UTC-midnight bound: `14d` is the date fourteen days before
+the parser's current date, not an exact fourteen-local-date window. The payload
+states resolved bounds and zone. Its `window` also carries `project` (null for
+all projects), `harness` (null for both supported harnesses), and
+`unresolved_project` (true selects unresolved projects instead of all projects).
+These selection keys are present in JSON and the full text Window header even
+when the selection has no sessions. `--bucket day|week` defaults to day; weeks start
+Monday. Every bucket clipped by either window edge is partial, including a
+leading local-evening sliver from a UTC `--since` bound. Other views reject
+`--days` and `--bucket`; this view rejects task and until filters.
+
+`--compact` selects a bounded terminal overview: one section per harness, showing
+starting context, requests, active minutes, output tokens, cache-read tokens and
+illustrative weighted tokens. It uses the same filtered report calculation as
+the full view. Report output defaults to pretty; compact requires that resolved
+mode and rejects JSON from either `--json` or `OBS_FORMAT=json`. An explicit
+`--pretty` overrides the environment. Other report views reject `--compact`.
+Omit `--compact` for the full half-window change table, daily/weekly tables, composition, skills, versions
+and individual diagnostics. Color styling is independent of this layout (below).
+
+The overview's raw mean covers the selected window. Raw, median (`Med chg`) and
+adjusted changes compare its earlier and later halves of complete calendar
+buckets: mean changes weight by observed and adjusted session counts, while
+median changes compare pooled session values within each half; an odd extra bucket
+belongs to the later half. `Top chg` (`top_change_share`) reports the heaviest
+observed tree's leave-one-out share `(delta_all - delta_ex) / delta_all` of the
+raw mean difference across the two halves (n/a when its half has fewer than two
+observed sessions or the mean difference is zero; capped at `>+999%`/`<-999%` in
+compact text). When a single tree shifts a displayed metric's mean change, the
+comparison header names the metric with the largest percentage-point top-tree
+shift (or largest `|top_change_share|` when percentage change is undefined, such
+as a zero earlier mean) as `top <metric>: <id> (<task>)`, shortening UUID session
+IDs to eight hex characters and naming the task with the earliest `start`/`resume`
+event on that session first. Partial buckets stay in the raw mean and coverage but are
+excluded from changes and top-tree selection. Adjustment keeps the same selected-window baselines;
+a window-wide adjusted mean is not displayed because normalization makes it
+largely uninformative. Fewer than two complete buckets gives an explicit
+no-comparison reason and n/a changes: `--days 14 --bucket week` commonly does so.
+An empty half or nonpositive earlier metric mean or median also cannot yield a percentage.
+These changes describe session-start cohorts, not causal effects or daily
+account consumption.
+
+Each mean change's `[n]` is the smaller half's eligible count for that metric, separately
+for raw (`Raw chg`, shared by `Med chg`) and adjusted (`Adj chg`) values. `obs/adj` are whole-window metric counts, with the
+harness's session count as their denominator. `Unr %` (unrated share) is the share of summed
+observed values from unrated sessions, not a percentage of sessions: 20/18 eligible
+counts and a 12% value share can coexist. Starting-context shares are not shares
+of consumed tokens. Missing values remain n/a; observed zero remains zero, and
+a zero total has no defined unrated share. Diagnostics count distinct session
+identities per reason within each harness, show at most three reasons and state
+how many others were omitted. Synthetic weighting notices and the redundant
+unrated-session reason use the existing metric notes/counts instead.
+Orphan/cycle child diagnostics retain their unknown-root-project qualification;
+their counts do not establish membership in a selected project.
+
+Wide output uses a table from 80 columns; narrow output uses two lines per metric.
+Shared legends print once, with `k`/`M` for thousands/millions, `tok` for tokens and
+`ieq` for illustrative input-equivalent tokens. Codex's weighting basis remains
+unestablished, so its weighted row is n/a. Active minutes cover the main session
+only. Ordinary one/two-harness reports fit the documented 24/40 wide-line and
+36/60 narrow-line bounds; long selection/zone labels wrap without losing identity,
+and a word longer than the width (an unbroken project identifier) is hard-wrapped
+rather than overflowing.
+
+The full view opens with a title line (bounds, zone, bucket), the cohort line and a
+`Window:` line naming the selected project, harness (`all` when unselected) and
+`unresolved_project`. Changes, Usage, Composition, Skill summary, Skills, Versions and
+Diagnostics follow as aligned tables; an empty section prints `none`, and nested
+values keep their JSON form inside a cell except `Changes.top_tasks`, which
+pretty output formats as up to three bare comma-separated task IDs plus `(+N)`
+(`-` when empty) while JSON retains the full `top_tasks` list. Changes (`changes` in JSON) records
+per-metric half spans, cohort/observed/adjusted half counts, earlier/later means
+and medians, raw/median/adjusted-mean/adjusted-median percentage changes, and the
+heaviest positive comparison tree (`top_session`, `top_tasks`, `top_half`, `top_value`,
+`mean_change_ex_top_pct`, `top_change_share`). Diagnostics lead with harness, reason
+and session, with other fields as sparse columns (`-` when a row lacks one).
+
+`--color auto|always|never` styles both usage-trend layouts and is rejected by
+other views before the index opens. Precedence follows dashboard summary and
+tasks: explicit flag, then nonempty `NO_COLOR`, then `OBS_COLOR`, then never;
+`auto` colors only a terminal stdout. JSON output and errors never carry ANSI.
+Styles reuse tasks' roles: bold titles and harness headings, dim column headers,
+`-`/`n/a` and legends, yellow diagnostic reasons. Harness labels reuse the
+dashboard's copied hq hues (truecolor when COLORTERM is truecolor/24bit, else
+256-color); models stay neutral until shared palette adoption. A
+selected project takes its identity color from `tasks projects --json`; a project
+without one stays unstyled, and a failed lookup fails the colored report. Color is
+painted after padding and wrapping, so stripping it yields the uncolored text.
+
+The cohort is main sessions starting in the window with a qualified task
+start/resume naming that main session. It includes implementation, design,
+review and scoping; no implementation-only classification is asserted.
+Recorded child links roll recursively to the main session; missing parents and
+cycles stay diagnostic. Responses and skill calls use the dashboard's
+filter-independent earliest-starting live holder. Missing transcripts do not
+remove indexed history; superseded holders are excluded. Each tree's usage is
+assigned to its main session's start day, including later activity through the
+report clock. These are session-start cohorts, not daily account consumption.
+
+Token values are indexed observations. Task ratings are current snapshot claims;
+cohort/tree ownership and adjustment are inferred. A session takes the maximum
+size and maximum complexity among its associated tasks, possibly from different
+tasks. Any missing task or rating leaves it unrated. Adjustment uses the selected
+window/project/harness population: use a size/complexity cell at eight rated
+sessions, otherwise its full size group at eight, otherwise all rated sessions.
+Each value is divided by the observed metric mean in that population, including
+sessions that use a finer baseline themselves. Zero denominators are unavailable,
+never replaced with one. Missing metric values are excluded from metric means,
+not converted to zero. Session, rated, observed and adjusted counts remain visible.
+
+Each metric also reports its unrated observed value and share of the observed
+total. Starting-context and context-per-request shares refer to sums of observed
+per-session values, rather than shares of token consumption. Unknown omitted
+usage is not included in these shares; missing-metric counts stay alongside them.
+Active minutes are the main session's indexed active_seconds, without adding
+possibly overlapping child time or claiming tree wall time.
+
+Field eligibility uses the indexed applied usage-input presence per holder and
+UTC day: each dependent input must have present = seen > 0. Application counts
+may exceed response rows. Present zero remains zero, including Codex cache
+writes. Partial or missing evidence nulls dependent token aggregates because it
+cannot identify the missing response. Request eligibility is independent of
+optional token fields: a tree member without a usable usage source/response
+identity makes the request count unknown, while known owned-row counts remain
+diagnostic. Absence of usage rows never proves zero actual provider calls.
+
+Composition uses the same calibrated bytes-to-tokens arithmetic and first-by-seq
+response as the context report, including its model/all/default calibration,
+unattributed remainder and sweep flags. Selected windows and projects recalibrate
+captured distinct-response samples without another index read. Instruction scope
+comes from indexed sweep metadata joined to observed sources; intended loading
+is not proof of observed loading. Missing pieces and unclassified scope remain
+explicit. Distinct recorded/inferred skill names per session tree are the primary
+skill measure; repeated/ranged read calls remain secondary. A cohort-level skill
+summary per harness and bucket carries the distinct-skill mean over the whole
+cohort, the sessions with a recorded skill and the recorded calls, apart from the
+per-skill rows: a cohort with no recorded skill has mean 0 and an empty bucket has
+none. A missing recorded occurrence does not prove a skill was never loaded. All
+observed main harness versions and unknown-version counts are retained per bucket.
+
+Antigravity is an indexed harness and a report/usage-trend dimension. Its cache-write
+and thinking fields are declared absent: values remain unmeasured, with
+`token_input_not_recorded` diagnostics, while recorded input, output, cache-read
+and composed context stay eligible. The same holds outside usage-trend: `cache`
+shows `-` for `cache_write_after_first` and `bust_turns`, `cost` and `profile` show
+`-` for a cache-write (and, in `profile`, thinking) total that includes such a turn,
+and `calibration` samples only harnesses that record thinking, which also keeps
+those turns out of the ratios `context` and `growth` estimate with. Unknown roles do not qualify as cohort roots;
+cost reports retain their turns separately as `role_unknown_turns`. Skill loads
+are inferred; recommendation scoring is unavailable without option labels.
+
+The illustrative Claude weighted proxy uses input + 1.25 * cache write +
+0.1 * cache read + 5 * output, where input excludes cache writes. It is distinct
+from the cost report's uncached input + output billing proxy (which includes
+writes in uncached input). Neither is a currency invoice or provider plan meter.
+Codex and Antigravity weighting stay unavailable until a basis is established; this says
+nothing about its observed cache-write field support. Comparisons are historical
+associations and do not establish that instruction or context growth caused a
+regression in quality.
+
+## Response ownership and clocks
+
+Cost resolves globally unique responses against task lifecycle windows before
+filtering. A stamped start/resume opens a half-open held window; later supporting
+notes can establish weaker continuation through the last supported event. Direct
+ownership beats inherited child ownership, and normal windows beat continuations.
+For one parent chain the latest-opened window wins. With unrelated windows,
+recorded Claude dispatch task IDs can disambiguate a child's response. Unavailable,
+unopened or several named tasks leave it shared; controller work remains ambiguous
+where the evidence cannot select one task. Codex dispatch prompts are unavailable.
+
+Cost rows use own/tree scopes and stage `*` for totals; claimed gates identify
+stage intervals. Visits count repeated stages and back-edges count returns to an
+earlier stage. A planned parent can have implicit implementing while a child is
+held. Whole-task and own/tree rows overlap: do not sum them into a portfolio total.
+
+The billing proxy is uncached input + output tokens. Cache writes are already in
+uncached input. Shared turns/tokens are unsplit upper-bound evidence beside owned
+cost, not extra uniquely owned work. A goal's tree can own work shared only among
+its descendants. Diagnostics partition owned, shared, unattributed and unjoined
+responses and retain unknown joins. No token proxy here is a currency invoice.
+
+Active time sums the adapters' short event gaps; elapsed task windows include
+waiting. Quiet-hour masks apply only where documented. A tool execution may have
+exact timestamps or lower/upper bounds. A wait's wall duration, a root session's
+active time and a tree's descendant token/error totals answer different questions.
+
+## Tests and hook evidence
+
+Indexing reads the absolute TT_LOG, otherwise XDG_DATA_HOME/ops/runs.jsonl, otherwise
+the HOME-local default. It mirrors the selected log; replacement/truncation removes
+old rows. Fallback .tt logs are not harvested. Policy skips are execution decisions,
+not successful test samples. A known zero-test success differs from an unknown count.
+Invocation hours sum durations, including failures, and can overlap across nested
+targets; retain target labels rather than summing them as unique elapsed time.
+Nonzero invocation exits are not counts of individual failed tests.
+
+Runs recorded by the claude, codex and agy agents carry a harness, and a session key
+when the session joins; other agent labels count as unknown agent runs.
+
+An exported session key establishes a search root. The containing canonical
+execution envelope in its indexed tree supplies response/model and existing task
+ownership; multiple matches are ambiguous, missing matches stay unknown. A child
+can inherit a root key; this is not proof the controller executed the test.
+
+Hook durations can be absent even when a run did not block. A blocking round runs
+to the next main-thread turn end unless a human turn leaves it open. Missing Codex
+hook records remain unavailable. Turn-pause history separately records observed
+snapshots/terminal counters and inferred activity; counters or generic stop blocks
+alone do not prove why a task parked. OBS_HQ_PAUSE_FILE can supply an explicit
+absolute hq history handoff. Source coverage and index age qualify every result.
+
+## Outcome sources and measures
+
+| Evidence | Derivation and limit |
+| --- | --- |
+| E0 | Observed/unresolved writes and claim-based production proxies, per harness/model/effort; unknown configuration stays unknown. |
+| E1 | Recorded review notes when available for a series, otherwise inferred relayed review/acceptance evidence; one source per series. |
+| E2 | Recorded concerns or judged follow-up links, separating defect/change/extension and absent links. |
+| E3 | Reopens within 30 days of a task's first eligible done; later lifecycle events do not reset that anchor. |
+
+| Measure | Unit |
+| --- | --- |
+| M1 | Revisions before acceptance of a complete review series; unaccepted series are censored. |
+| M2 | First-round findings by severity rank, with unknown labels separate. |
+| M3 | Findings by review round and rank. |
+| M4 | Tasks with post-close defects and their linked defect counts, without task-to-commit exposure adjustment. |
+| M5 | Post-close changes and extensions, kept separate. |
+| M6 | Reopened tasks and reopen counts in the observation window. |
+| M7 | Claimed important/minor addressed/deferred dispositions at flow closure, with missing/unparsed verdict coverage. |
+
+Claim attribution is an inferred execution proxy, cross-checked against write
+attribution. Authorship-v4 screens placed/active sessions and unresolved writes;
+absence of an observed write does not prove absence of a writer. The task's own
+spec/plan and historical document exclusions remain outside implementation scope.
+Several producers or incomplete evidence can leave a factor unassigned. Report
+retained/total units, mixed/several/unknown classifications and cross-check agreement
+beside comparisons, rather than treating all unattributed work as one model.
+
+Comparison cells carry exact sum and n; fewer than five units carry no rate.
+A compared value retaining less than half its units is suppressed, as are relevant
+unassigned strata. Current M1–M3/E1 and M4/E2 measures and comparisons remain
+unvalidated under validation-2026-09-29. M4 and m4_defective require a hand-checked
+current-rubric defect-link precision Wilson 95% lower bound of at least 0.7.
+Recorded concerns do not bypass this gate; defect recall remains unmeasured.
+Historical validation evidence is private; removing it changes neither identifier
+nor suppression map. These observational comparisons establish no causal effect.
+
+`outcomes report --since DATE --until DATE --cohort --units` selects a frozen
+cohort when both bounds are supplied; until includes the entire UTC day. It reports
+per-unit evidence and incomplete observation windows rather than treating them as
+finished. A stale derivation fails and requests `obs index`.
+
+## Review and concern note records
+
+A review note has exactly this parseable form (fictional reviewer shown):
+
+```text
+review: impl round 1 — verdict: accept; findings: P1 0, P2 2; reviewer: codex/example-model
+concerns: demo-000001 defect — the earlier completed work missed its required case
+```
+
+Review fields are artifact (spec/plan/impl), positive round, verdict (revise/accept),
+findings (`none` or unique alphanumeric labels with nonnegative counts) and nonblank
+single-token reviewer identity. Concern fields are canonical earlier task ID, kind
+(defect/change/extension) and a nonempty explanation. Malformed grammars stay
+unrecognized rather than silently contributing a valid round or link. These notes
+record claims; they do not independently establish review quality.
+
+An optional companion adds the affected stages, effective process and rubric
+version to that review event's JSON detail under `regime`:
+
+```text
+review regime: impl round 1 — stages: demo=experimental,ops=pre-release; process: planned; rubric: early-1
+```
+
+Match by source task, artifact and round. Prefixes are distinct and sorted.
+Identical companions give one attribution. Missing, invalid, ambiguous or
+conflicting data leaves the review regime unknown and preserves the review
+count. Join the existing effort assignment on the original task identity and
+compare arms within the recorded regimes. Keep unknown attribution separate.
+Rubric versions change when grading rules change.
+
+For a maturity rollout comparison, use the same early-stage prefixes in both
+30-day UTC windows around activation. Select closed tasks from the task events
+and use attributable activity from the existing work report for active time per
+task. Count only reviews classified as independent. Report unmatched activity,
+unclassified reviews and retained flow-trial units alongside each window. This
+is a diagnostic comparison, with no rollout admission threshold.
+
+## Follow-up judgments and failures
+
+Export with `obs outcomes candidates --out candidates.jsonl`; apply the current
+[rubric](rubrics/followup-links-v2.md), then import with
+`obs outcomes judge --input judgments.jsonl`. Candidates contain both tasks' titles
+and bodies and the follow-up's first three notes. They contain private task text.
+
+A JSONL judgment has exactly followup, concerned, kind, rubric and judge. Both IDs
+are canonical, distinct task IDs; kind is defect/change/extension/none; rubric on
+new input is followup-rubric-v2; judge is a nonempty string. All five fields are
+strings. Extra/missing fields, self-links and invalid kinds/IDs/rubrics fail before
+any append. Latest judgment for a pair under the current rubric wins; none prevents
+re-export but creates no link. Older stored rubric rows remain history.
+
+Judgments append privately to followup-judgments.jsonl under state; the next index
+run derives links. An edited or torn ledger fails candidates/judge/index until
+repaired, preserving its path/line diagnostic. Candidate export is explicit and
+refuses symlinks. `outcomes_failed` and `report_failed` name command failures;
+a missing current index or stale derivation is a prerequisite problem, not zero work.
+
+Pinned harness declarations supply shell tool kinds for test-run attribution, native
+usage-input dependencies and declared-absent token counters for usage completeness,
+and dispatch-prompt availability for shared-response causes. Commands load this view
+once and pass it through their pure report/view helpers; `context`, `growth`,
+`cache`, `calibration`, `cost`, `tests`, `profile` and `usage-trend` require
+declarations to run. As described
+for Antigravity above, `cache`, `cost` and `profile` expose declared-absent counters
+as null rather than `0`, and `calibration` excludes harnesses whose thinking counter
+is unrecorded; normalized coverage keys, recorded-counter arithmetic and
+shared-response policy remain unchanged, and Codex keeps explicit native
+declarations until its separate decoder migration.

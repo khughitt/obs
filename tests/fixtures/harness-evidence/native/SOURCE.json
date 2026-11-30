@@ -1,0 +1,11 @@
+{
+  "producer": "7510f09c26868755ecc54633883293a6e9afa5f3",
+  "source": "tools/fixtures/session-logs/index/errors-nonobject.jsonl",
+  "catalogue": "tools/fixtures/session-logs/CATALOGUE.toml",
+  "harness": "claude-code",
+  "harness_version": "unknown",
+  "provenance": "synthetic",
+  "sample": "invalid-value.jsonl",
+  "sha256": "10159baf262b43a92d95db59dae1f72c645127301661e0a3ce4e38b295a97c58",
+  "scope": "Byte-identical producer sample; native invalid-value conformance only, not observed emission or harness-version support."
+}

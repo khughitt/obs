@@ -1,0 +1,281 @@
+# Dashboard use and evidence limits
+
+Type: guide; document types 1. This describes the schema-1 snapshot, static page,
+CLI health and attention views, and how to investigate their coverage. Related:
+[operations](operations.md), [reports](reports.md) and [findings](findings.md).
+
+## Build once, read in several ways
+
+```sh
+obs dashboard build --days 30 --out PAGE_DIR --json
+obs dashboard summary --window 24h --out PAGE_DIR
+obs dashboard tasks --out PAGE_DIR
+obs dashboard attention --all
+obs dashboard changes --window 7d --out PAGE_DIR
+obs dashboard --pretty summary --graph-height 2 --color auto
+```
+
+Build reads the current index without migration. It writes snapshot.js and static
+HTML, JavaScript and CSS under the given directory, or under dashboard in obs state.
+Open index.html from disk; it needs no server or network. The static page supports
+filtering and drill-down and freezes its attention source at build time. CLI
+tasks and changes read the snapshot. CLI summary combines its saved health and
+task rollups with current live and drift counts from the state directory.
+When those publications are complete, the counts are available without a snapshot
+and can change without a rebuild.
+CLI attention also reads the current publications independently of the snapshot.
+None of those read commands queries the live index. JSON and pretty output are
+both available.
+
+Summary's `--graph-height 1|2|3` controls Unicode graph rows; its effective
+default is two. Supplying this option explicitly with JSON output is invalid
+usage (exit 2, one stderr JSON error with kind `invalid_usage` and no stdout).
+An implicit graph-height default is harmless under JSON. Color is decoration
+only and never adds ANSI to JSON.
+
+Summary color defaults to **never**, including outlier colors that older
+versions applied automatically on terminals. Opt in with `OBS_COLOR=auto`
+or the summary-only `--color auto|always|never`. Precedence is explicit flag,
+then nonempty `NO_COLOR` disables color, then `OBS_COLOR`, then never; empty
+`NO_COLOR` has no effect. Known harness labels reuse hq's Claude orange,
+Codex blue and agy green, with truecolor when COLORTERM is truecolor/24bit
+and 256-color otherwise. Models and aggregate graph hues remain neutral
+pending shared palette adoption. Graphs use neutral normal/bold/dim styles.
+
+Only summary and `report usage-trend` read `OBS_COLOR`; other commands ignore it. A supplied invalid
+or empty value is rejected even when outranked by a flag or NO_COLOR. Like
+invalid global `OBS_FORMAT`, it uses the existing argparse plain-text usage
+error on stderr, exit 2 and empty stdout, including under JSON. This scoped
+configuration exception and existing parser errors are distinct from the
+new structured graph-height/JSON conflict; no general JSON usage-error
+migration is implied. Both new argparse/catalog defaults stay unset to
+detect explicit flags; their effective defaults are applied after preflight.
+Terminal dimensions come from stdout's actual terminal; without them width
+is 100 and height is unknown, rather than an assumed 80×24 viewport.
+
+The snapshot has build time, local zone/window, most recent complete index time,
+coverage/measure availability, section status and per-table columns/rows. Observed,
+claimed and inferred badges describe provenance. Unknown and pending measures are
+separate from zero; filters the evidence cannot honor are called out. A snapshot
+older than three hours is stale; the index age is measured at build time. Live and
+drift findings have their own freshness and completeness rules.
+
+`build` defaults to 30 local calendar days ending today for the page's fact tables.
+Each response and call is assigned once to its earliest-starting live holder.
+Health uses five compact tables for up to 62 calendar days without widening those
+fact tables. The zone is the configured obs timezone, otherwise TZ, otherwise the
+system zone. Missing index, invalid timezone and snapshots over 16 MiB fail before
+replacing the prior snapshot. A failed section is marked in the new snapshot and
+returns exit 1 while the successful sections remain readable. An older snapshot
+without health tables asks for a rebuild rather than inventing values.
+
+## Task-associated usage trends
+
+The Usage trends tables describe main sessions with a task start/resume, including
+implementation, design, review and scoping. Descendants roll into each root once.
+Buckets use the root's local start date, while usage covers its indexed lifetime
+through the build time. Existing usage panels instead group response event dates;
+those totals need not agree across different cohorts or bounds. Both reuse the
+same earliest-starting holder resolution and first-response-by-sequence context.
+
+Python precomputes each supported today/7/30-day span (clipped to build days),
+all-project and each qualifying-project selection, retaining separate harness
+series. The unknown-project selection is separate from all projects. A project
+without qualifying roots has no cohort; the model filter is unsupported here.
+Composition additionally precomputes each harness-filtered calibration population:
+selection_harness distinguishes its all-harness calculation from a selected harness.
+This preserves the context report's model/all/default calibration rules, including
+model-name collisions and all-model fallback. Other series already have separate
+harness baselines. The browser selects these summaries without renormalizing or pooling project means.
+See [usage-trend reporting](reports.md#task-session-usage-trends) for metrics, maximum task ratings,
+size/complexity adjustment, field-presence completeness and coverage rules.
+
+The additive snapshot tables are usage_trends, usage_trend_composition,
+usage_trend_skills, usage_trend_skill_summary, usage_trend_versions and
+usage_trend_diagnostics. Serialization
+uses optional lossless per-column dictionaries where repeated values save bytes;
+Python's snapshot reader and the page's row reader decode them. In-memory fact
+rows retain their existing contracts. The 16 MiB cap still applies without
+truncating any selection, and old snapshots need rebuilding for the new panel.
+A session's failed calls show each call's stored mode and kind; a dash for both
+means unlabelled, and for kind alone that the mode does not settle it
+(see [evidence](evidence.md)), and `failure_labels` is unavailable for Antigravity.
+
+The panel defaults to first-response context. Its metric selector changes the raw
+mean plot (labelled in the metric's units) and a separate dimensionless adjusted
+index plot. Point gaps represent missing values, and zero remains an observation.
+The numeric table includes raw mean/median, adjusted index, cohort/rated/observed/
+adjusted/missing counts, metric-specific unrated shares and fallback counts.
+Every clipped bucket is labelled partial. Native expandable tables retain
+calibrated composition, the cohort's distinct recorded skills per session (shown
+for cohorts with no recorded skill too), per-skill occurrences with secondary
+reads/invocations, harness
+versions including unknown, and coverage diagnostics. Context growth alone does
+not establish a quality regression. The model filter leaves this panel unchanged
+and displays its unsupported-filter note.
+
+## Health population and normal range
+
+Summary groups interactive root sessions from Claude Code, Codex and Antigravity
+by harness and root model. Unknown roles are excluded from roots and inferred
+descendant membership; known top-level Antigravity sessions are interactive by convention. Descendants
+contribute their turns, uncached-plus-output tokens, tool calls/errors and
+compactions; active time and interruption incidence belong to the root. A pooled
+error rate divides known errors by the calls with that reading. Median turns,
+tokens and active seconds differ from the mean interruption flag. Compaction incidence
+is the share of session trees containing at least one event of a given class: idle
+observed, idle inferred, pressure inferred, or unknown. A tree can appear in more
+than one class. Copies with a shared event ID count once. Their explicit reason
+takes precedence over inference. Conflicting inferences resolve to unknown.
+Older snapshots with only a compaction total report those compactions as unknown.
+Root active seconds are not the elapsed wall-clock or the descendant work total.
+
+The 24h, 7d and 30d windows are fixed-length intervals ending at snapshot build;
+24h is the default. The structured summary includes every harness/model cohort
+with at least one root in that window, without a folded `other` field; historical-
+only groups remain available for normals but have no current row. A displayed
+cell with fewer than ten roots is dim. Its normal uses up to 30 full local days
+before the window's start day; a day needs at least three samples, and at least
+seven eligible days establish the median and inclusive p10–p90 band. A value
+outside the band is marked, and more than one band-width away is marked stronger.
+Non-color output uses arrows. Missing inputs, including words per reply and
+unrecorded Codex hook measures, remain unavailable. The snapshot's measure list
+says which harnesses record hook runs (`hook_runs`) and cache-write tokens
+(`cache_write_tokens`); the usage tables carry null where a harness does not record
+them. Failure classification, loops,
+page test runs and CI sections are pending; collected tt report rows are a distinct
+surface from the pending dashboard test panel.
+
+Pretty summary uses four full-width panels in one vertical column: sessions,
+hooks, 30-day trend with recent changes, and elsewhere/freshness. Rounded borders
+separate adjacent panels without blank lines. Each has one space of padding per
+side, leaving terminal width minus four cells for content. Overlong titles and
+labelled dividers wrap inside a plain border. Borders, dividers and keys are dim
+when color is enabled; titles stay unstyled. Each panel names its own missing
+snapshot tables with the build command. A missing session table has no key.
+
+Readings keep anomaly colors and directional arrows. Eligible differences appear
+in parentheses beside their readings, such as `47 (+5.5)`, using the unrounded
+normal and the metric's units (percentage points for rates/incidence). Five to
+nine roots show dimmed differences; one to four roots have no comparison.
+An unavailable reading stays `–`; an unavailable comparison has no parentheses.
+`low n`, `no normal` and `partial` qualify sample size and historical support.
+Nonzero changes smaller than display precision use signed less-than values.
+Turns differences round half-even to at most one decimal, without trailing `.0`;
+`+<0.1` and `−<0.1` distinguish small changes from exact `0`. Active time below
+one minute shows whole seconds (`9s`, `+6s`, `+<1s`). The pretty `words` column
+appears only when a displayed, unfolded cohort has a reading; JSON retains it.
+
+Hook tables apply the same rules to their shared turn-end sample cohort, not
+session counts. A zero-sample hook row has no `low n`: its notes say `not recorded`
+(and count `–`) when the harness records no hook runs, `no samples` (count `0`)
+when none fall in the window, or `coverage unknown` (count `0`) when the snapshot
+predates that measure entry.
+
+Each table independently uses one line per cohort when all its natural-width
+columns fit: harness, model (sessions only), `n`, metrics and notes. Otherwise it
+uses a shared metric heading indented four cells, then each cohort's identity
+line and indented metric line. Identities read `harness · model · n sessions`
+or `harness · n samples`, followed by notes when present, and wrap at word
+boundaries. Numeric readings never clip: irreducible lines overflow without a
+right border. Columns have two-space gaps and left-aligned metric headings.
+Values align on their right edges; each metric reserves its widest arrow slot
+(zero, one or two cells), followed by aligned, left-justified parentheses.
+All geometry is computed before color; SGR changes no visible spacing.
+
+Below the session table, a labelled divider introduces the per-class compaction
+incidence table, with the same cohorts and layout rules. The key follows below a
+second divider, with any `other:` fold line above it. Key lines wrap to the content width:
+
+```text
+medians: turns/tokens/active; pooled rate: tool err; incidence: interr/compaction
+Δ in ( ): difference from normal, the median of the preceding 30 full local days (n ≥5)
+↑ ↓: outside the p10–p90 normal band; ↑↑ ↓↓: more than one band-width outside (n ≥10)
+low n: <10; partial/no normal: history support; –: unavailable; sign is not good/bad
+```
+
+Summary also shows main-thread hook block share/duration, 30 local days of trend
+and recent change markers. Graphs span zero to each series' labeled maximum,
+with distinct `·` recorded-zero and `×` none-recorded marks. For tokens/errors,
+no event rows do not distinguish inactivity from unavailable coverage. Change
+markers use v/m/l for a single version/model/instruction event, ? for an unknown
+kind and a blank for none. A date with several entries shows its most significant
+kind, ranked v > m > l > ?, uppercased (`V`, `M`, `L`; several unknown entries
+stay `?`). The key reads `changes: v version; m model; l instructions; ? unknown;
+V M L: several that day, most significant`. Dated changes are
+separated by a labelled divider below the graphs and their divided-off key;
+proximity does not imply causation. Recent-change text still clips to the
+content width, and the details command follows it. The recent-change divider
+appears only with changes or their not-built line.
+
+Pretty folding is a read-time choice for cohorts with one to four roots. It
+folds all small cohorts totaling at least ten sessions when that saves space;
+otherwise it folds the smallest suffix of at least two small cohorts needed to
+fit a known terminal height, reserving one line for the prompt. A single cohort
+is never replaced with an other line. Without a known height, only population
+folding applies. Actual physical lines, including panel borders, dividers, both cohort lines,
+wrapped identities and keys, the other line, hooks, graph height and footer count
+toward that budget; large-cohort/fixed-section overflow
+can remain. JSON is always unfolded. Build/index freshness is last, inside the elsewhere panel's bottom border when
+it fits; otherwise it follows the plain border, wrapped to the terminal width.
+Freshness warnings take priority on the first line: the complete sessions title
+fits in the top border first, then only `obs · STALE · index age unknown` (as
+applicable) with the descriptive title inside. If even that warning title cannot
+fit, a compact warning line precedes the plain border. At 24 columns it can show
+`STALE; index age unknown`; below that, warnings wrap at the semicolon, STALE
+first. At least one warning remains on the first line, and at 24 columns or more
+all applicable warnings do.
+
+`tasks` covers missed recurrences, aged documentation
+findings and long-doing tasks. `attention --all` prints each drift finding; otherwise
+pretty output groups drift by harness, series and cause. `changes` lists markers
+and integrated tooling feat/fix commits (7d default, 30d optional).
+
+In the obs configuration file described in [operations](operations.md),
+`[dashboard]` marker_projects defaults to dots, lore and hq; commit_projects defaults
+to band, flows, hq, lore, ops and tasks. Unavailable projects yield diagnostics;
+linked projects use their configured code checkout for tooling commits. A marker
+near a change is context, not proof of its cause.
+
+## Bounded calibration and benchmark
+
+```sh
+python3 scripts/health_calibration.py --state-dir INDEX_COPY --out NEW_DIR --days 1
+python3 scripts/snapshot_bench.py COMMIT --index-copy INDEX_COPY --runs 1 --cold 0
+```
+
+Health calibration reads a fixed index copy and writes health facts and sample/color
+counts at local 18:00 for each chosen day. `--now-ms` fixes the observation clock;
+`--end-day` selects the final local date. The output must be new and outside the input
+state. The script detects input changes and leaves the report incomplete on failure.
+Settled historical trees have known indexed ends at/before the cutoff; later or
+unknown ends are counted separately, without a claim of permanent closure.
+Its `rows` counts all nonempty current harness/model cohorts, and `sessions`
+sums their roots. The report's method states this population; older saved reports
+may count only cohorts with at least five roots and are not rewritten.
+
+Snapshot benchmark compares one or more commits against the same copy and clock.
+`--copy-to` uses SQLite backup, not a copy of the live database file, and keeps
+published view inputs for reuse. `--index-copy` reuses that state. A schema mismatch
+refuses the run. Each commit runs in a fresh process on one allowed CPU; warm and
+optional file-cold runs precede profiling and query-plan collection. `--analyze`
+adds a separate run on another copy and can be expensive. Start with the bounded
+example, inspect its verdict, then widen only when needed.
+
+The benchmark uses Linux CPU affinity. It times the snapshot computation,
+excluding the static page write.
+Acceptance requires identical table hashes, no failed section and every explained
+statement at or below the 900-cursor headroom ceiling. A failed verdict exits 1
+and retains its JSON evidence. `test.html` beside the page exercises aggregation;
+code changes use the repository's protected focused test route. Neither benchmark
+nor calibration changes a live timer, launches a service or establishes efficacy.
+
+The build command loads pinned harness declarations once. Each snapshot derives
+question-label availability and observed/inferred skill evidence from that mapping;
+OBS keeps its existing measure publication choices and unavailable reasons. Missing
+capability data fails visibly rather than being treated as an unsupported feature.
+
+For snapshots whose interface requires declarations, the benchmark worker loads the
+selected tree's pinned metadata once before its snapshot timer. Historical snapshot
+interfaces keep their existing call. Snapshot seconds exclude this preparation;
+process wall seconds include it, so neither is a total-command performance claim.

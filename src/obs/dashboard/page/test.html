@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>obs dashboard checks</title>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+  // A minimal stand-in for node:test and node:assert/strict, enough for aggregate.test.js.
+  window.ObsTest = {
+    results: [],
+    test(name, fn) {
+      try { fn(); window.ObsTest.results.push("pass  " + name); }
+      catch (error) { window.ObsTest.results.push("FAIL  " + name + ": " + error.message); }
+    },
+  };
+  window.ObsAssert = {
+    ok(value, message) { if (!value) throw new Error(message || "expected a truthy value"); },
+    equal(a, b, message) { if (a !== b) throw new Error(message || `${a} !== ${b}`); },
+    deepEqual(a, b, message) {
+      if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(message || "values differ");
+    },
+  };
+</script>
+<script src="snapshot.js"></script>
+<script src="aggregate.js"></script>
+<script src="aggregate.test.js"></script>
+<script>
+  document.getElementById("out").textContent = window.OBS_SNAPSHOT
+    ? window.ObsTest.results.join("\n")
+    : "No snapshot.js here: run obs dashboard build.";
+</script>
+</body>
+</html>

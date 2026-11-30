@@ -1,0 +1,136 @@
+{
+  "origin": "synthetic structural vectors; no producer or byte-verification claim",
+  "sender": {
+    "created": "2026-11-03T20:43:19Z",
+    "id": "demo-000001",
+    "notes": [
+      {
+        "at": "2026-11-03T20:43:19Z",
+        "by": "add",
+        "text": "created"
+      },
+      {
+        "at": "2026-11-03T20:43:19Z",
+        "by": "main",
+        "text": "started"
+      },
+      {
+        "at": "2026-11-03T20:43:19Z",
+        "by": "main",
+        "text": "attached: retained-op-00000000000000000000000000000001.request.json (436 bytes)"
+      },
+      {
+        "at": "2026-11-03T20:43:21Z",
+        "by": "main",
+        "text": "retention operation: {\"version\":1,\"key\":{\"coordinator\":\"demo-000001\",\"operation_id\":\"00000000000000000000000000000001\"},\"phase\":\"intent\",\"request\":{\"type\":\"attachment\",\"task\":\"demo-000001\",\"name\":\"retained-op-00000000000000000000000000000001.request.json\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000001\"},\"input_bases\":[{\"task\":\"demo-000001\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000002\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"}}],\"host\":\"fixture\",\"at\":\"2026-11-03T20:43:21Z\",\"observer\":\"retained-fixture\",\"outputs\":{},\"diagnostics\":[]}"
+      },
+      {
+        "at": "2026-11-03T20:43:23Z",
+        "by": "main",
+        "text": "retained: {\"version\":1,\"host\":\"fixture\",\"kind\":\"evidence\",\"path\":\"/fixture/payload\",\"state\":\"kept\",\"verification\":\"verified\",\"purpose\":\"Review\",\"next_owner\":\"task:demo-000001\",\"cleanup_trigger\":\"Review completes\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000003\"}"
+      },
+      {
+        "at": "2026-11-03T20:43:23Z",
+        "by": "main",
+        "text": "retention operation: {\"version\":1,\"key\":{\"coordinator\":\"demo-000001\",\"operation_id\":\"00000000000000000000000000000001\"},\"phase\":\"items_published\",\"request\":{\"type\":\"attachment\",\"task\":\"demo-000001\",\"name\":\"retained-op-00000000000000000000000000000001.request.json\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000001\"},\"input_bases\":[{\"task\":\"demo-000001\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000002\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"}}],\"host\":\"fixture\",\"at\":\"2026-11-03T20:43:23Z\",\"observer\":\"retained-fixture\",\"outputs\":{\"items\":[5],\"artifacts\":[],\"resolutions\":[]},\"diagnostics\":[]}"
+      },
+      {
+        "at": "2026-11-03T20:43:25Z",
+        "by": "main",
+        "text": "retention checkpoint: {\"version\":1,\"operation\":{\"coordinator\":\"demo-000001\",\"operation_id\":\"00000000000000000000000000000001\"},\"observed_at\":\"2026-11-03T20:43:25Z\",\"host\":\"fixture\",\"observer\":\"retained-fixture\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000004\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"},\"scope\":{\"mode\":\"all_known_kept_on_host\",\"host\":\"fixture\",\"other_hosts\":\"outside_observation\"},\"counts\":{\"kept_verified\":1,\"kept_unknown\":0,\"released\":0},\"changed\":1,\"actions\":[],\"complete\":true}"
+      },
+      {
+        "at": "2026-11-03T20:43:25Z",
+        "by": "main",
+        "text": "retention operation: {\"version\":1,\"key\":{\"coordinator\":\"demo-000001\",\"operation_id\":\"00000000000000000000000000000001\"},\"phase\":\"completed\",\"request\":{\"type\":\"attachment\",\"task\":\"demo-000001\",\"name\":\"retained-op-00000000000000000000000000000001.request.json\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000001\"},\"input_bases\":[{\"task\":\"demo-000001\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000002\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"}}],\"host\":\"fixture\",\"at\":\"2026-11-03T20:43:25Z\",\"observer\":\"retained-fixture\",\"outputs\":{\"outcome\":\"verified\",\"publications\":[{\"task\":\"demo-000001\",\"phase\":\"intent\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000005\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"}},{\"task\":\"demo-000001\",\"phase\":\"items_published\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000004\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"}}],\"checkpoint\":7},\"diagnostics\":[]}"
+      },
+      {
+        "at": "2026-11-03T20:43:20Z",
+        "by": "main",
+        "text": "attached: retained-op-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.request.json (675 bytes)"
+      },
+      {
+        "at": "2026-11-03T20:43:27Z",
+        "by": "main",
+        "text": "retention operation: {\"version\":1,\"key\":{\"coordinator\":\"demo-000001\",\"operation_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"phase\":\"intent\",\"request\":{\"type\":\"attachment\",\"task\":\"demo-000001\",\"name\":\"retained-op-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.request.json\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000006\"},\"input_bases\":[{\"task\":\"demo-000001\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000007\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"}},{\"task\":\"demo-000002\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000007\",\"task_path\":\"tasks/demo-000002.md\",\"retained_ref\":\"refs/heads/main\"}}],\"host\":\"fixture\",\"at\":\"2026-11-03T20:43:27Z\",\"observer\":\"retained-fixture\",\"outputs\":{},\"diagnostics\":[]}"
+      },
+      {
+        "at": "2026-11-03T20:43:21Z",
+        "by": "main",
+        "text": "attached: retained-op-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-reconcile-cccccccccccccccccccccccccccccccc.request.json (669 bytes)"
+      },
+      {
+        "at": "2026-11-03T20:43:29Z",
+        "by": "main",
+        "text": "retention operation: {\"version\":1,\"key\":{\"coordinator\":\"demo-000001\",\"operation_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"phase\":\"reconcile_intent\",\"request\":{\"type\":\"attachment\",\"task\":\"demo-000001\",\"name\":\"retained-op-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.request.json\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000006\"},\"input_bases\":[{\"task\":\"demo-000001\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000007\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"}},{\"task\":\"demo-000002\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000007\",\"task_path\":\"tasks/demo-000002.md\",\"retained_ref\":\"refs/heads/main\"}}],\"host\":\"fixture\",\"at\":\"2026-11-03T20:43:29Z\",\"observer\":\"retained-fixture\",\"outputs\":{\"directive\":{\"type\":\"attachment\",\"task\":\"demo-000001\",\"name\":\"retained-op-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-reconcile-cccccccccccccccccccccccccccccccc.request.json\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000008\"},\"reconciliation_id\":\"cccccccccccccccccccccccccccccccc\"},\"diagnostics\":[]}"
+      },
+      {
+        "at": "2026-11-03T20:43:31Z",
+        "by": "main",
+        "text": "retained: {\"version\":1,\"host\":\"fixture\",\"kind\":\"evidence\",\"path\":\"/fixture/payload\",\"state\":\"kept\",\"verification\":\"unknown\",\"purpose\":\"Review\",\"next_owner\":\"task:demo-000001\",\"cleanup_trigger\":\"Review completes\",\"sha256\":null,\"verification_action\":\"Restore and inspect exact retained bytes: io: No such file or directory (os error 2)\"}"
+      },
+      {
+        "at": "2026-11-03T20:43:31Z",
+        "by": "main",
+        "text": "retention operation: {\"version\":1,\"key\":{\"coordinator\":\"demo-000001\",\"operation_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"phase\":\"reconcile_ready\",\"request\":{\"type\":\"attachment\",\"task\":\"demo-000001\",\"name\":\"retained-op-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.request.json\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000006\"},\"input_bases\":[{\"task\":\"demo-000001\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000007\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"}},{\"task\":\"demo-000002\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000007\",\"task_path\":\"tasks/demo-000002.md\",\"retained_ref\":\"refs/heads/main\"}}],\"host\":\"fixture\",\"at\":\"2026-11-03T20:43:31Z\",\"observer\":\"retained-fixture\",\"outputs\":{\"directive\":{\"type\":\"attachment\",\"task\":\"demo-000001\",\"name\":\"retained-op-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-reconcile-cccccccccccccccccccccccccccccccc.request.json\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000008\"},\"reconciliation_id\":\"cccccccccccccccccccccccccccccccc\",\"items\":[13],\"unresolved\":[\"demo-000001: Restore and inspect exact retained bytes: io: No such file or directory (os error 2)\"]},\"diagnostics\":[]}"
+      },
+      {
+        "at": "2026-11-03T20:43:33Z",
+        "by": "main",
+        "text": "retention operation: {\"version\":1,\"key\":{\"coordinator\":\"demo-000001\",\"operation_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"phase\":\"reconciled\",\"request\":{\"type\":\"attachment\",\"task\":\"demo-000001\",\"name\":\"retained-op-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.request.json\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000006\"},\"input_bases\":[{\"task\":\"demo-000001\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000007\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"}},{\"task\":\"demo-000002\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000007\",\"task_path\":\"tasks/demo-000002.md\",\"retained_ref\":\"refs/heads/main\"}}],\"host\":\"fixture\",\"at\":\"2026-11-03T20:43:33Z\",\"observer\":\"retained-fixture\",\"outputs\":{\"directive\":{\"type\":\"attachment\",\"task\":\"demo-000001\",\"name\":\"retained-op-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-reconcile-cccccccccccccccccccccccccccccccc.request.json\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000008\"},\"reconciliation_id\":\"cccccccccccccccccccccccccccccccc\",\"ready_bases\":[{\"task\":\"demo-000002\",\"phase\":\"reconcile_ready\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000009\",\"task_path\":\"tasks/demo-000002.md\",\"retained_ref\":\"refs/heads/main\"}},{\"task\":\"demo-000001\",\"phase\":\"reconcile_ready\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"000000000000000000000000000000000000000a\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"}}],\"unresolved\":[\"demo-000002: Restore and inspect exact retained bytes: io: No such file or directory (os error 2)\",\"demo-000001: Restore and inspect exact retained bytes: io: No such file or directory (os error 2)\"]},\"diagnostics\":[]}"
+      }
+    ],
+    "status": "doing",
+    "title": "Retained fixture",
+    "updated": "2026-11-03T20:43:34Z"
+  },
+  "receiver": {
+    "created": "2026-11-03T20:43:19Z",
+    "id": "demo-000002",
+    "notes": [
+      {
+        "at": "2026-11-03T20:43:19Z",
+        "by": "add",
+        "text": "created"
+      },
+      {
+        "at": "2026-11-03T20:43:19Z",
+        "by": "main",
+        "text": "started"
+      },
+      {
+        "at": "2026-11-03T20:43:21Z",
+        "by": "main",
+        "text": "retention operation: {\"version\":1,\"key\":{\"coordinator\":\"demo-000001\",\"operation_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"phase\":\"intent\",\"request\":{\"type\":\"attachment\",\"task\":\"demo-000001\",\"name\":\"retained-op-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.request.json\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"000000000000000000000000000000000000000b\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"},\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000006\"},\"input_bases\":[{\"task\":\"demo-000001\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000007\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"}},{\"task\":\"demo-000002\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000007\",\"task_path\":\"tasks/demo-000002.md\",\"retained_ref\":\"refs/heads/main\"}}],\"host\":\"fixture\",\"at\":\"2026-11-03T20:43:21Z\",\"observer\":\"retained-fixture\",\"outputs\":{},\"diagnostics\":[]}"
+      },
+      {
+        "at": "2026-11-03T20:43:23Z",
+        "by": "main",
+        "text": "retained: {\"version\":1,\"host\":\"fixture\",\"kind\":\"evidence\",\"path\":\"/fixture/payload\",\"state\":\"kept\",\"verification\":\"verified\",\"purpose\":\"Continue review\",\"next_owner\":\"task:demo-000002\",\"cleanup_trigger\":\"Review and disposition complete\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000003\"}"
+      },
+      {
+        "at": "2026-11-03T20:43:23Z",
+        "by": "main",
+        "text": "retention operation: {\"version\":1,\"key\":{\"coordinator\":\"demo-000001\",\"operation_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"phase\":\"receiver_published\",\"request\":{\"type\":\"attachment\",\"task\":\"demo-000001\",\"name\":\"retained-op-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.request.json\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"000000000000000000000000000000000000000b\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"},\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000006\"},\"input_bases\":[{\"task\":\"demo-000001\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000007\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"}},{\"task\":\"demo-000002\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000007\",\"task_path\":\"tasks/demo-000002.md\",\"retained_ref\":\"refs/heads/main\"}}],\"host\":\"fixture\",\"at\":\"2026-11-03T20:43:23Z\",\"observer\":\"retained-fixture\",\"outputs\":{\"items\":[4],\"artifacts\":[],\"mapping\":[{\"sender\":{\"host\":\"fixture\",\"kind\":\"evidence\",\"path\":\"/fixture/payload\"},\"receiver\":{\"host\":\"fixture\",\"kind\":\"evidence\",\"path\":\"/fixture/payload\"}}]},\"diagnostics\":[]}"
+      },
+      {
+        "at": "2026-11-03T20:43:25Z",
+        "by": "main",
+        "text": "retention operation: {\"version\":1,\"key\":{\"coordinator\":\"demo-000001\",\"operation_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"phase\":\"reconcile_intent\",\"request\":{\"type\":\"attachment\",\"task\":\"demo-000001\",\"name\":\"retained-op-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.request.json\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"000000000000000000000000000000000000000b\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"},\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000006\"},\"input_bases\":[{\"task\":\"demo-000001\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000007\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"}},{\"task\":\"demo-000002\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000007\",\"task_path\":\"tasks/demo-000002.md\",\"retained_ref\":\"refs/heads/main\"}}],\"host\":\"fixture\",\"at\":\"2026-11-03T20:43:25Z\",\"observer\":\"retained-fixture\",\"outputs\":{\"directive\":{\"type\":\"attachment\",\"task\":\"demo-000001\",\"name\":\"retained-op-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-reconcile-cccccccccccccccccccccccccccccccc.request.json\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"000000000000000000000000000000000000000c\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"},\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000008\"},\"reconciliation_id\":\"cccccccccccccccccccccccccccccccc\"},\"diagnostics\":[]}"
+      },
+      {
+        "at": "2026-11-03T20:43:27Z",
+        "by": "main",
+        "text": "retained: {\"version\":1,\"host\":\"fixture\",\"kind\":\"evidence\",\"path\":\"/fixture/payload\",\"state\":\"kept\",\"verification\":\"unknown\",\"purpose\":\"Continue review\",\"next_owner\":\"task:demo-000002\",\"cleanup_trigger\":\"Review and disposition complete\",\"sha256\":null,\"verification_action\":\"Restore and inspect exact retained bytes: io: No such file or directory (os error 2)\"}"
+      },
+      {
+        "at": "2026-11-03T20:43:27Z",
+        "by": "main",
+        "text": "retention operation: {\"version\":1,\"key\":{\"coordinator\":\"demo-000001\",\"operation_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"phase\":\"reconcile_ready\",\"request\":{\"type\":\"attachment\",\"task\":\"demo-000001\",\"name\":\"retained-op-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.request.json\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"000000000000000000000000000000000000000b\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"},\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000006\"},\"input_bases\":[{\"task\":\"demo-000001\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000007\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"}},{\"task\":\"demo-000002\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"0000000000000000000000000000000000000007\",\"task_path\":\"tasks/demo-000002.md\",\"retained_ref\":\"refs/heads/main\"}}],\"host\":\"fixture\",\"at\":\"2026-11-03T20:43:27Z\",\"observer\":\"retained-fixture\",\"outputs\":{\"directive\":{\"type\":\"attachment\",\"task\":\"demo-000001\",\"name\":\"retained-op-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-reconcile-cccccccccccccccccccccccccccccccc.request.json\",\"basis\":{\"project\":\"demo\",\"layout\":\"in-tree\",\"records_subdir\":\".\",\"commit\":\"000000000000000000000000000000000000000c\",\"task_path\":\"tasks/demo-000001.md\",\"retained_ref\":\"refs/heads/main\"},\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000008\"},\"reconciliation_id\":\"cccccccccccccccccccccccccccccccc\",\"items\":[7],\"unresolved\":[\"demo-000002: Restore and inspect exact retained bytes: io: No such file or directory (os error 2)\"]},\"diagnostics\":[]}"
+      }
+    ],
+    "status": "doing",
+    "title": "Receiver",
+    "updated": "2026-11-03T20:43:28Z"
+  }
+}

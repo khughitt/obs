@@ -1,0 +1,9 @@
+{
+  "origin": "synthetic",
+  "formats": [
+    "retention-1 record",
+    "retention-1 operation",
+    "retention-1 checkpoint"
+  ],
+  "purpose": "Structural and dated custody assertions only. Fictional identities and hashes do not identify actual evidence. Live acceptance generates real disposable producer histories."
+}

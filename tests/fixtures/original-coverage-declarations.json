@@ -1,0 +1,401 @@
+{
+  "claude-code": {
+    "watched": {
+      "assistant": {
+        "feeds": {
+          "message.content": [
+            "applied:text_block/input:text",
+            "applied:tool_use/input:name"
+          ],
+          "message.usage.cache_creation_input_tokens": [
+            "applied:usage/input:cache_creation_input_tokens"
+          ],
+          "message.usage.cache_read_input_tokens": [
+            "applied:usage/input:cache_read_input_tokens"
+          ],
+          "message.usage.input_tokens": [
+            "applied:usage/input:input_tokens"
+          ],
+          "message.usage.output_tokens": [
+            "applied:usage/input:output_tokens"
+          ]
+        },
+        "inputs": {
+          "content": [
+            "message.content"
+          ],
+          "effort": [
+            "effort"
+          ],
+          "model": [
+            "message.model"
+          ],
+          "response": [
+            "requestId",
+            "message.id"
+          ],
+          "version": [
+            "version"
+          ]
+        },
+        "sources": [
+          "requestId",
+          "message.id",
+          "message.model",
+          "message.content",
+          "effort",
+          "version",
+          "message.usage.input_tokens",
+          "message.usage.cache_creation_input_tokens",
+          "message.usage.cache_read_input_tokens",
+          "message.usage.output_tokens"
+        ]
+      },
+      "attachment": {
+        "inputs": {
+          "attachment": [
+            "attachment"
+          ]
+        },
+        "sources": [
+          "attachment",
+          "attachment.type"
+        ]
+      },
+      "system": {
+        "inputs": {
+          "subtype": [
+            "subtype"
+          ]
+        },
+        "sources": [
+          "subtype"
+        ]
+      },
+      "user": {
+        "feeds": {
+          "message.content": [
+            "applied:tool_result/input:content",
+            "applied:text_block/input:text"
+          ]
+        },
+        "inputs": {
+          "content": [
+            "message.content"
+          ]
+        },
+        "sources": [
+          "message.content"
+        ]
+      }
+    },
+    "applied": {
+      "answers": [
+        "answers"
+      ],
+      "ask": [
+        "questions"
+      ],
+      "attachment": [
+        "body"
+      ],
+      "bash": [
+        "command"
+      ],
+      "hook_run": [
+        "command",
+        "duration"
+      ],
+      "question": [
+        "question",
+        "options",
+        "labels"
+      ],
+      "skill": [
+        "skill"
+      ],
+      "stop_block": [
+        "turn",
+        "command",
+        "reason"
+      ],
+      "text_block": [
+        "text"
+      ],
+      "tool_result": [
+        "tool_use_id",
+        "content"
+      ],
+      "tool_result_meta": [
+        "duration"
+      ],
+      "tool_use": [
+        "id",
+        "name",
+        "input"
+      ],
+      "truncation": [
+        "persisted_size"
+      ],
+      "turn_end": [
+        "id",
+        "turn",
+        "hooks",
+        "errors"
+      ],
+      "usage": [
+        "input_tokens",
+        "cache_creation_input_tokens",
+        "cache_read_input_tokens",
+        "output_tokens",
+        "thinking_tokens"
+      ]
+    }
+  },
+  "codex": {
+    "watched": {
+      "session_meta": {
+        "sources": [
+          "payload.id",
+          "payload.cwd",
+          "payload.originator",
+          "payload.cli_version",
+          "payload.thread_source"
+        ],
+        "inputs": {
+          "session": [
+            "payload.id"
+          ],
+          "version": [
+            "payload.cli_version"
+          ],
+          "entrypoint": [
+            "payload.originator"
+          ]
+        }
+      },
+      "turn_context": {
+        "sources": [
+          "payload.model",
+          "payload.effort",
+          "payload.collaboration_mode.settings.reasoning_effort"
+        ],
+        "inputs": {
+          "model": [
+            "payload.model"
+          ],
+          "effort": [
+            "payload.effort",
+            "payload.collaboration_mode.settings.reasoning_effort"
+          ]
+        }
+      },
+      "token_usage_record": {
+        "sources": [
+          "payload.response_id",
+          "payload.usage.input_tokens",
+          "payload.usage.cached_input_tokens",
+          "payload.usage.cache_write_input_tokens",
+          "payload.usage.output_tokens",
+          "payload.usage.reasoning_output_tokens"
+        ],
+        "inputs": {
+          "response": [
+            "payload.response_id"
+          ]
+        },
+        "feeds": {
+          "payload.usage.input_tokens": [
+            "applied:usage/input:input_tokens"
+          ],
+          "payload.usage.cached_input_tokens": [
+            "applied:usage/input:cached_input_tokens"
+          ],
+          "payload.usage.cache_write_input_tokens": [
+            "applied:usage/input:cache_write_input_tokens"
+          ],
+          "payload.usage.output_tokens": [
+            "applied:usage/input:output_tokens"
+          ],
+          "payload.usage.reasoning_output_tokens": [
+            "applied:usage/input:reasoning_output_tokens"
+          ]
+        }
+      },
+      "event_msg:token_count": {
+        "sources": [
+          "payload.info.total_token_usage",
+          "payload.info.model_context_window",
+          "payload.info.last_token_usage.input_tokens",
+          "payload.info.last_token_usage.cached_input_tokens",
+          "payload.info.last_token_usage.cache_write_input_tokens",
+          "payload.info.last_token_usage.output_tokens",
+          "payload.info.last_token_usage.reasoning_output_tokens"
+        ],
+        "inputs": {
+          "context_window": [
+            "payload.info.model_context_window"
+          ]
+        },
+        "feeds": {
+          "payload.info.last_token_usage.input_tokens": [
+            "applied:usage/input:input_tokens"
+          ],
+          "payload.info.last_token_usage.cached_input_tokens": [
+            "applied:usage/input:cached_input_tokens"
+          ],
+          "payload.info.last_token_usage.cache_write_input_tokens": [
+            "applied:usage/input:cache_write_input_tokens"
+          ],
+          "payload.info.last_token_usage.output_tokens": [
+            "applied:usage/input:output_tokens"
+          ],
+          "payload.info.last_token_usage.reasoning_output_tokens": [
+            "applied:usage/input:reasoning_output_tokens"
+          ]
+        }
+      },
+      "response_item:message": {
+        "sources": [
+          "payload.role",
+          "payload.content"
+        ],
+        "inputs": {
+          "content": [
+            "payload.content"
+          ]
+        },
+        "feeds": {
+          "payload.content": [
+            "applied:text_block/input:text"
+          ]
+        }
+      },
+      "response_item:function_call": {
+        "sources": [
+          "payload.call_id",
+          "payload.name",
+          "payload.arguments"
+        ],
+        "inputs": {},
+        "feeds": {
+          "payload.call_id": [
+            "applied:tool_call/input:call_id"
+          ],
+          "payload.name": [
+            "applied:tool_call/input:name"
+          ],
+          "payload.arguments": [
+            "applied:tool_call/input:value"
+          ]
+        }
+      },
+      "response_item:custom_tool_call": {
+        "sources": [
+          "payload.call_id",
+          "payload.name",
+          "payload.input"
+        ],
+        "inputs": {},
+        "feeds": {
+          "payload.call_id": [
+            "applied:tool_call/input:call_id"
+          ],
+          "payload.name": [
+            "applied:tool_call/input:name"
+          ],
+          "payload.input": [
+            "applied:tool_call/input:value"
+          ]
+        }
+      },
+      "response_item:function_call_output": {
+        "sources": [
+          "payload.call_id",
+          "payload.output"
+        ],
+        "inputs": {},
+        "feeds": {
+          "payload.output": [
+            "applied:tool_output/input:output"
+          ]
+        }
+      },
+      "response_item:custom_tool_call_output": {
+        "sources": [
+          "payload.call_id",
+          "payload.output"
+        ],
+        "inputs": {},
+        "feeds": {
+          "payload.output": [
+            "applied:tool_output/input:output"
+          ]
+        }
+      },
+      "compacted": {
+        "sources": [
+          "payload.replacement_history"
+        ],
+        "inputs": {
+          "history": [
+            "payload.replacement_history"
+          ]
+        }
+      }
+    },
+    "applied": {
+      "usage": [
+        "input_tokens",
+        "cached_input_tokens",
+        "cache_write_input_tokens",
+        "output_tokens",
+        "reasoning_output_tokens"
+      ],
+      "text_block": [
+        "text"
+      ],
+      "tool_call": [
+        "call_id",
+        "name",
+        "value"
+      ],
+      "tool_output": [
+        "call_id",
+        "output"
+      ],
+      "spawn": [
+        "parent_thread_id"
+      ],
+      "base_instructions": [
+        "text"
+      ],
+      "exec_end": [
+        "call_id",
+        "exit_code",
+        "duration"
+      ],
+      "patch_end": [
+        "call_id",
+        "success"
+      ],
+      "mcp_end": [
+        "call_id",
+        "result"
+      ],
+      "command_item": [
+        "id",
+        "exit_code",
+        "process_id",
+        "started_at_ms",
+        "completed_at_ms"
+      ],
+      "tool_item": [
+        "status"
+      ],
+      "shell_arguments": [
+        "workdir"
+      ]
+    }
+  }
+}

@@ -1,0 +1,63 @@
+name: Test suite
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      TT_FORCE: '1'
+      GIT_CONFIG_NOSYSTEM: '1'
+      OBS_TEST_VERBOSE: '1'
+    steps:
+      - name: Isolate Git configuration
+        run: echo "GIT_CONFIG_GLOBAL=$RUNNER_TEMP/tt-gitconfig" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14.8'
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '26.5.0'
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: '1.59.0'
+      - name: Checkout tasks test dependency
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: khughitt/tasks
+          ref: fa58ab31acd757f59798537b6957e540fdccb9fb
+          path: .ci-tools/tasks
+          persist-credentials: false
+      - name: Build pinned tasks CLI
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          cargo +1.99.1 build --locked --release --manifest-path .ci-tools/tasks/Cargo.toml
+          echo "$GITHUB_WORKSPACE/.ci-tools/tasks/target/release" >> "$GITHUB_PATH"
+      - name: Read harness evidence pin
+        id: decoder
+        run: python3 -c 'import tomllib; print("commit=" + tomllib.load(open("harness-evidence.toml", "rb"))["commit"])' >> "$GITHUB_OUTPUT"
+      - name: Checkout pinned harness evidence producer
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: khughitt/harness-quarters
+          ref: ${{ steps.decoder.outputs.commit }}
+          fetch-depth: 0 # The frozen cutover test also needs a historical decoder.
+          path: .ci-tools/hq
+          persist-credentials: false
+      - name: Resolve decoder from pinned Git objects
+        run: |
+          echo "OBS_HQ_GIT=$GITHUB_WORKSPACE/.ci-tools/hq" >> "$GITHUB_ENV"
+          OBS_HQ_GIT="$GITHUB_WORKSPACE/.ci-tools/hq" just setup
+      - name: Full suite with skip details
+        run: just test

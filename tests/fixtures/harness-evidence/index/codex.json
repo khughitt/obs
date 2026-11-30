@@ -1,0 +1,2268 @@
+[
+  {
+    "schema": "harness-evidence/1",
+    "decoder": {
+      "revision": "a240634c6f982b68e980871f1d43a9e6aa80d15e",
+      "version": "19"
+    },
+    "request": 1,
+    "file": 0,
+    "harness": "codex",
+    "harness_version": null,
+    "object": "file_start",
+    "key": "file",
+    "path": "/synthetic/projects/P/source.jsonl",
+    "place": {
+      "harness": "codex",
+      "home": "file",
+      "project": null,
+      "store": "explicit",
+      "relpath": "/synthetic/projects/P/source.jsonl"
+    },
+    "filename_identity": null,
+    "path_facts": null,
+    "provenance_format": "defaults/1",
+    "provenance_defaults": {
+      "native_kind": {
+        "native_paths": [
+          "type",
+          "payload.type"
+        ],
+        "coverage_keys": [],
+        "basis": "native",
+        "rule": "codex_native_kind"
+      },
+      "eligible": {
+        "native_paths": [
+          "payload.id"
+        ],
+        "coverage_keys": [],
+        "basis": "native",
+        "rule": "codex_eligible"
+      },
+      "flush_response": {
+        "native_paths": [
+          "type"
+        ],
+        "coverage_keys": [],
+        "basis": "convention",
+        "rule": "codex_flush_response"
+      },
+      "execution": {
+        "native_paths": [
+          "type"
+        ],
+        "coverage_keys": [],
+        "basis": "convention",
+        "rule": "codex_execution"
+      },
+      "notifications": {
+        "native_paths": [
+          "type"
+        ],
+        "coverage_keys": [],
+        "basis": "convention",
+        "rule": "codex_notifications"
+      },
+      "fork_boundary": {
+        "native_paths": [
+          "type"
+        ],
+        "coverage_keys": [],
+        "basis": "convention",
+        "rule": "codex_fork_boundary"
+      },
+      "turn_end": {
+        "native_paths": [
+          "type"
+        ],
+        "coverage_keys": [],
+        "basis": "convention",
+        "rule": "codex_turn_end"
+      },
+      "at_ms": {
+        "native_paths": [
+          "timestamp",
+          "payload.timestamp"
+        ],
+        "coverage_keys": [],
+        "basis": "native",
+        "rule": "codex_at_ms"
+      },
+      "identity.session": {
+        "native_paths": [
+          "payload.id"
+        ],
+        "coverage_keys": [
+          "session_meta/input:session"
+        ],
+        "basis": "native",
+        "rule": "codex_identity_session"
+      },
+      "identity.index_session": {
+        "native_paths": [
+          "payload.id"
+        ],
+        "coverage_keys": [
+          "session_meta/input:session"
+        ],
+        "basis": "native",
+        "rule": "codex_identity_index_session"
+      },
+      "identity.agent": {
+        "native_paths": [
+          "payload.id",
+          "payload.thread_source"
+        ],
+        "coverage_keys": [],
+        "basis": "native",
+        "rule": "codex_identity_agent"
+      },
+      "identity.parent": {
+        "native_paths": [
+          "payload.parent_thread_id",
+          "payload.source.subagent.thread_spawn.parent_thread_id"
+        ],
+        "coverage_keys": [
+          "applied:spawn/input:parent_thread_id"
+        ],
+        "basis": "native",
+        "rule": "codex_identity_parent"
+      },
+      "identity.subagent": {
+        "native_paths": [
+          "payload.thread_source",
+          "payload.parent_thread_id",
+          "payload.source.subagent.thread_spawn.parent_thread_id"
+        ],
+        "coverage_keys": [],
+        "basis": "convention",
+        "rule": "codex_identity_subagent"
+      },
+      "identity.cwd": {
+        "native_paths": [
+          "payload.cwd"
+        ],
+        "coverage_keys": [
+          "session_meta/payload.cwd"
+        ],
+        "basis": "native",
+        "rule": "codex_identity_cwd"
+      },
+      "identity.entrypoint": {
+        "native_paths": [
+          "payload.originator"
+        ],
+        "coverage_keys": [
+          "session_meta/input:entrypoint"
+        ],
+        "basis": "native",
+        "rule": "codex_identity_entrypoint"
+      },
+      "identity.version": {
+        "native_paths": [
+          "payload.cli_version"
+        ],
+        "coverage_keys": [
+          "session_meta/input:version"
+        ],
+        "basis": "native",
+        "rule": "codex_identity_version"
+      },
+      "context.model": {
+        "native_paths": [
+          "payload.model"
+        ],
+        "coverage_keys": [
+          "turn_context/input:model"
+        ],
+        "basis": "native",
+        "rule": "codex_context_model"
+      },
+      "context.effort": {
+        "native_paths": [
+          "payload.effort",
+          "payload.collaboration_mode.settings.reasoning_effort"
+        ],
+        "coverage_keys": [
+          "turn_context/input:effort"
+        ],
+        "basis": "native",
+        "rule": "codex_context_effort"
+      },
+      "context.cwd": {
+        "native_paths": [
+          "payload.cwd"
+        ],
+        "coverage_keys": [],
+        "basis": "native",
+        "rule": "codex_context_cwd"
+      },
+      "context.context_window": {
+        "native_paths": [
+          "payload.info.model_context_window"
+        ],
+        "coverage_keys": [
+          "event_msg:token_count/input:context_window"
+        ],
+        "basis": "native",
+        "rule": "codex_context_context_window",
+        "source": "context_window_snapshot"
+      },
+      "response.phase": {
+        "native_paths": [
+          "type",
+          "payload.type"
+        ],
+        "coverage_keys": [],
+        "basis": "convention",
+        "rule": "codex_response_phase"
+      },
+      "response.id": {
+        "native_paths": [
+          "payload.response_id",
+          "payload.info.total_token_usage"
+        ],
+        "coverage_keys": [
+          "token_usage_record/input:response",
+          "event_msg:token_count/payload.info.total_token_usage"
+        ],
+        "basis": "convention",
+        "rule": "codex_response_id"
+      },
+      "response.model": {
+        "native_paths": [
+          "payload.model"
+        ],
+        "coverage_keys": [
+          "turn_context/input:model"
+        ],
+        "basis": "native",
+        "rule": "codex_response_model"
+      },
+      "response.effort": {
+        "native_paths": [
+          "payload.effort",
+          "payload.collaboration_mode.settings.reasoning_effort"
+        ],
+        "coverage_keys": [
+          "turn_context/input:effort"
+        ],
+        "basis": "native",
+        "rule": "codex_response_effort"
+      },
+      "response.native": {
+        "native_paths": [
+          "payload.usage",
+          "payload.info.last_token_usage"
+        ],
+        "coverage_keys": [
+          "applied:usage/input:input_tokens",
+          "applied:usage/input:cached_input_tokens",
+          "applied:usage/input:cache_write_input_tokens",
+          "applied:usage/input:output_tokens",
+          "applied:usage/input:reasoning_output_tokens"
+        ],
+        "basis": "native",
+        "rule": "codex_response_native"
+      },
+      "message.channel": {
+        "native_paths": [
+          "payload.role"
+        ],
+        "coverage_keys": [
+          "response_item:message/payload.role"
+        ],
+        "basis": "native",
+        "rule": "codex_message_channel"
+      },
+      "message.origin": {
+        "native_paths": [
+          "payload.content"
+        ],
+        "coverage_keys": [],
+        "basis": "convention",
+        "rule": "codex_message_origin"
+      },
+      "message.text": {
+        "native_paths": [
+          "payload.content[].text"
+        ],
+        "coverage_keys": [
+          "applied:text_block/input:text"
+        ],
+        "basis": "native",
+        "rule": "codex_message_text"
+      },
+      "message.blocks": {
+        "native_paths": [
+          "payload.content[].text"
+        ],
+        "coverage_keys": [
+          "applied:text_block/input:text"
+        ],
+        "basis": "native",
+        "rule": "codex_message_blocks"
+      },
+      "message.joined_bytes": {
+        "native_paths": [
+          "payload.content[].text"
+        ],
+        "coverage_keys": [
+          "response_item:message/input:content"
+        ],
+        "basis": "native",
+        "rule": "codex_message_joined_bytes"
+      },
+      "message.joined_nonempty": {
+        "native_paths": [
+          "payload.content[].text"
+        ],
+        "coverage_keys": [
+          "response_item:message/input:content"
+        ],
+        "basis": "native",
+        "rule": "codex_message_joined_nonempty"
+      },
+      "message.assistant_output_bytes": {
+        "native_paths": [
+          "payload.content[].text"
+        ],
+        "coverage_keys": [
+          "applied:text_block/input:text"
+        ],
+        "basis": "native",
+        "rule": "codex_message_assistant_output_bytes"
+      },
+      "calls[].block": {
+        "native_paths": [
+          "payload.type"
+        ],
+        "coverage_keys": [],
+        "basis": "native",
+        "rule": "codex_calls_block"
+      },
+      "calls[].id": {
+        "native_paths": [
+          "payload.call_id"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:call_id"
+        ],
+        "basis": "native",
+        "rule": "codex_calls_id"
+      },
+      "calls[].native_name": {
+        "native_paths": [
+          "payload.name"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:name"
+        ],
+        "basis": "native",
+        "rule": "codex_calls_native_name"
+      },
+      "calls[].kind": {
+        "native_paths": [
+          "payload.name"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:name"
+        ],
+        "basis": "convention",
+        "rule": "codex_calls_kind"
+      },
+      "calls[].input_bytes": {
+        "native_paths": [
+          "payload.arguments",
+          "payload.input"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:value"
+        ],
+        "basis": "native",
+        "rule": "codex_calls_input_bytes"
+      },
+      "calls[].input_text": {
+        "native_paths": [
+          "payload.arguments",
+          "payload.input"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:value"
+        ],
+        "basis": "native",
+        "rule": "codex_calls_input_text"
+      },
+      "calls[].command": {
+        "native_paths": [
+          "payload.arguments",
+          "payload.input"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:value"
+        ],
+        "basis": "native",
+        "rule": "codex_calls_command"
+      },
+      "calls[].commands": {
+        "native_paths": [
+          "payload.arguments",
+          "payload.input",
+          "payload.cwd"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:value",
+          "applied:shell_arguments/input:workdir"
+        ],
+        "basis": "convention",
+        "rule": "codex_calls_commands"
+      },
+      "calls[].prompt": {
+        "native_paths": [
+          "payload.arguments.message",
+          "payload.input.message"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:value"
+        ],
+        "basis": "native",
+        "rule": "codex_calls_prompt"
+      },
+      "calls[].patch_paths": {
+        "native_paths": [
+          "payload.arguments",
+          "payload.input"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:value"
+        ],
+        "basis": "native",
+        "rule": "codex_calls_patch_paths"
+      },
+      "calls[].paths": {
+        "native_paths": [
+          "payload.arguments",
+          "payload.input",
+          "payload.cwd"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:value"
+        ],
+        "basis": "convention",
+        "rule": "codex_calls_paths"
+      },
+      "calls[].paths_complete": {
+        "native_paths": [
+          "payload.arguments",
+          "payload.input",
+          "payload.cwd"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:value"
+        ],
+        "basis": "convention",
+        "rule": "codex_calls_paths_complete"
+      },
+      "injections": {
+        "native_paths": [
+          "payload.base_instructions.text",
+          "payload.content",
+          "payload.replacement_history"
+        ],
+        "coverage_keys": [
+          "applied:base_instructions/input:text",
+          "applied:text_block/input:text",
+          "compacted/input:history"
+        ],
+        "basis": "native",
+        "rule": "codex_injections"
+      },
+      "compaction": {
+        "native_paths": [
+          "payload.replacement_history"
+        ],
+        "coverage_keys": [
+          "compacted/input:history"
+        ],
+        "basis": "native",
+        "rule": "codex_compaction"
+      },
+      "interruption": {
+        "native_paths": [
+          "payload.type"
+        ],
+        "coverage_keys": [],
+        "basis": "native",
+        "rule": "codex_interruption"
+      },
+      "response.usage.cache_read": {
+        "native_paths": [
+          "payload.usage.cached_input_tokens",
+          "payload.info.last_token_usage.cached_input_tokens"
+        ],
+        "coverage_keys": [
+          "applied:usage/input:cached_input_tokens"
+        ],
+        "basis": "native",
+        "rule": "codex_response_usage_cache_read"
+      },
+      "response.usage_present.cache_read": {
+        "native_paths": [
+          "payload.usage.cached_input_tokens",
+          "payload.info.last_token_usage.cached_input_tokens"
+        ],
+        "coverage_keys": [
+          "applied:usage/input:cached_input_tokens"
+        ],
+        "basis": "native",
+        "rule": "codex_response_usage_present_cache_read"
+      },
+      "response.usage.cache_write": {
+        "native_paths": [
+          "payload.usage.cache_write_input_tokens",
+          "payload.info.last_token_usage.cache_write_input_tokens"
+        ],
+        "coverage_keys": [
+          "applied:usage/input:cache_write_input_tokens"
+        ],
+        "basis": "native",
+        "rule": "codex_response_usage_cache_write"
+      },
+      "response.usage_present.cache_write": {
+        "native_paths": [
+          "payload.usage.cache_write_input_tokens",
+          "payload.info.last_token_usage.cache_write_input_tokens"
+        ],
+        "coverage_keys": [
+          "applied:usage/input:cache_write_input_tokens"
+        ],
+        "basis": "native",
+        "rule": "codex_response_usage_present_cache_write"
+      },
+      "response.usage.output": {
+        "native_paths": [
+          "payload.usage.output_tokens",
+          "payload.info.last_token_usage.output_tokens"
+        ],
+        "coverage_keys": [
+          "applied:usage/input:output_tokens"
+        ],
+        "basis": "native",
+        "rule": "codex_response_usage_output"
+      },
+      "response.usage_present.output": {
+        "native_paths": [
+          "payload.usage.output_tokens",
+          "payload.info.last_token_usage.output_tokens"
+        ],
+        "coverage_keys": [
+          "applied:usage/input:output_tokens"
+        ],
+        "basis": "native",
+        "rule": "codex_response_usage_present_output"
+      },
+      "response.usage.thinking": {
+        "native_paths": [
+          "payload.usage.reasoning_output_tokens",
+          "payload.info.last_token_usage.reasoning_output_tokens"
+        ],
+        "coverage_keys": [
+          "applied:usage/input:reasoning_output_tokens"
+        ],
+        "basis": "native",
+        "rule": "codex_response_usage_thinking"
+      },
+      "response.usage_present.thinking": {
+        "native_paths": [
+          "payload.usage.reasoning_output_tokens",
+          "payload.info.last_token_usage.reasoning_output_tokens"
+        ],
+        "coverage_keys": [
+          "applied:usage/input:reasoning_output_tokens"
+        ],
+        "basis": "native",
+        "rule": "codex_response_usage_present_thinking"
+      },
+      "response.usage.context_total": {
+        "native_paths": [
+          "payload.usage.input_tokens",
+          "payload.info.last_token_usage.input_tokens"
+        ],
+        "coverage_keys": [
+          "applied:usage/input:input_tokens"
+        ],
+        "basis": "native",
+        "rule": "codex_response_usage_context_total"
+      },
+      "response.usage_present.context_total": {
+        "native_paths": [
+          "payload.usage.input_tokens",
+          "payload.info.last_token_usage.input_tokens"
+        ],
+        "coverage_keys": [
+          "applied:usage/input:input_tokens"
+        ],
+        "basis": "native",
+        "rule": "codex_response_usage_present_context_total"
+      },
+      "response.usage.input_uncached": {
+        "native_paths": [
+          "payload.usage.input_tokens",
+          "payload.usage.cached_input_tokens",
+          "payload.info.last_token_usage.input_tokens",
+          "payload.info.last_token_usage.cached_input_tokens"
+        ],
+        "coverage_keys": [
+          "applied:usage/input:input_tokens",
+          "applied:usage/input:cached_input_tokens"
+        ],
+        "basis": "native",
+        "rule": "codex_response_usage_input_uncached"
+      },
+      "response.usage_present.input_uncached": {
+        "native_paths": [
+          "payload.usage.input_tokens",
+          "payload.usage.cached_input_tokens",
+          "payload.info.last_token_usage.input_tokens",
+          "payload.info.last_token_usage.cached_input_tokens"
+        ],
+        "coverage_keys": [
+          "applied:usage/input:input_tokens",
+          "applied:usage/input:cached_input_tokens"
+        ],
+        "basis": "native",
+        "rule": "codex_response_usage_present_input_uncached"
+      },
+      "response.usage.uncached_total": {
+        "native_paths": [
+          "payload.usage.input_tokens",
+          "payload.usage.cached_input_tokens",
+          "payload.info.last_token_usage.input_tokens",
+          "payload.info.last_token_usage.cached_input_tokens"
+        ],
+        "coverage_keys": [
+          "applied:usage/input:input_tokens",
+          "applied:usage/input:cached_input_tokens"
+        ],
+        "basis": "native",
+        "rule": "codex_response_usage_uncached_total"
+      },
+      "response.usage_present.uncached_total": {
+        "native_paths": [
+          "payload.usage.input_tokens",
+          "payload.usage.cached_input_tokens",
+          "payload.info.last_token_usage.input_tokens",
+          "payload.info.last_token_usage.cached_input_tokens"
+        ],
+        "coverage_keys": [
+          "applied:usage/input:input_tokens",
+          "applied:usage/input:cached_input_tokens"
+        ],
+        "basis": "native",
+        "rule": "codex_response_usage_present_uncached_total"
+      },
+      "execution.runs": {
+        "native_paths": [
+          "timestamp",
+          "payload.timestamp",
+          "payload.call_id",
+          "payload.name",
+          "payload.arguments",
+          "payload.input",
+          "payload.output",
+          "payload.item",
+          "payload.exit_code",
+          "payload.duration",
+          "payload.success",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.completed_at_ms"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "basis": "heuristic",
+        "rule": "codex_execution_runs"
+      },
+      "execution.commands": {
+        "native_paths": [
+          "timestamp",
+          "payload.timestamp",
+          "payload.call_id",
+          "payload.name",
+          "payload.arguments",
+          "payload.input",
+          "payload.output",
+          "payload.item",
+          "payload.exit_code",
+          "payload.duration",
+          "payload.success",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.completed_at_ms"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "basis": "heuristic",
+        "rule": "codex_execution_commands"
+      },
+      "execution.call_updates": {
+        "native_paths": [
+          "timestamp",
+          "payload.timestamp",
+          "payload.call_id",
+          "payload.name",
+          "payload.arguments",
+          "payload.input",
+          "payload.output",
+          "payload.item",
+          "payload.exit_code",
+          "payload.duration",
+          "payload.success",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.completed_at_ms"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "basis": "heuristic",
+        "rule": "codex_execution_call_updates"
+      },
+      "execution.writes": {
+        "native_paths": [
+          "timestamp",
+          "payload.timestamp",
+          "payload.call_id",
+          "payload.name",
+          "payload.arguments",
+          "payload.input",
+          "payload.output",
+          "payload.item",
+          "payload.exit_code",
+          "payload.duration",
+          "payload.success",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.completed_at_ms"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "basis": "heuristic",
+        "rule": "codex_execution_writes"
+      },
+      "execution.operations": {
+        "native_paths": [
+          "timestamp",
+          "payload.timestamp",
+          "payload.call_id",
+          "payload.name",
+          "payload.arguments",
+          "payload.input",
+          "payload.output",
+          "payload.item",
+          "payload.exit_code",
+          "payload.duration",
+          "payload.success",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.completed_at_ms"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "basis": "heuristic",
+        "rule": "codex_execution_operations"
+      },
+      "execution.diagnostics": {
+        "native_paths": [
+          "timestamp",
+          "payload.timestamp",
+          "payload.call_id",
+          "payload.name",
+          "payload.arguments",
+          "payload.input",
+          "payload.output",
+          "payload.item",
+          "payload.exit_code",
+          "payload.duration",
+          "payload.success",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.completed_at_ms"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "basis": "native",
+        "rule": "codex_execution_diagnostics"
+      },
+      "calls[].operations": {
+        "native_paths": [
+          "payload.name",
+          "payload.arguments",
+          "payload.input"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:name",
+          "applied:tool_call/input:value"
+        ],
+        "basis": "convention",
+        "rule": "codex_calls_operations"
+      },
+      "calls[].skills": {
+        "native_paths": [
+          "payload.name",
+          "payload.arguments",
+          "payload.input"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:name",
+          "applied:tool_call/input:value"
+        ],
+        "basis": "heuristic",
+        "rule": "codex_calls_skills"
+      },
+      "results[].call_id": {
+        "native_paths": [
+          "payload.call_id",
+          "payload.output"
+        ],
+        "coverage_keys": [
+          "applied:tool_output/input:call_id",
+          "applied:tool_output/input:output"
+        ],
+        "basis": "convention",
+        "rule": "codex_results_call_id"
+      },
+      "results[].bytes": {
+        "native_paths": [
+          "payload.call_id",
+          "payload.output"
+        ],
+        "coverage_keys": [
+          "applied:tool_output/input:call_id",
+          "applied:tool_output/input:output"
+        ],
+        "basis": "convention",
+        "rule": "codex_results_bytes"
+      },
+      "results[].error": {
+        "native_paths": [
+          "payload.call_id",
+          "payload.output"
+        ],
+        "coverage_keys": [
+          "applied:tool_output/input:call_id",
+          "applied:tool_output/input:output"
+        ],
+        "basis": "convention",
+        "rule": "codex_results_error"
+      },
+      "results[].interrupted": {
+        "native_paths": [
+          "payload.call_id",
+          "payload.output"
+        ],
+        "coverage_keys": [
+          "applied:tool_output/input:call_id",
+          "applied:tool_output/input:output"
+        ],
+        "basis": "convention",
+        "rule": "codex_results_interrupted"
+      },
+      "results[].native_duration_ms": {
+        "native_paths": [
+          "payload.call_id",
+          "payload.output"
+        ],
+        "coverage_keys": [
+          "applied:tool_output/input:call_id",
+          "applied:tool_output/input:output"
+        ],
+        "basis": "convention",
+        "rule": "codex_results_native_duration_ms"
+      },
+      "results[].background_id": {
+        "native_paths": [
+          "payload.call_id",
+          "payload.output"
+        ],
+        "coverage_keys": [
+          "applied:tool_output/input:call_id",
+          "applied:tool_output/input:output"
+        ],
+        "basis": "convention",
+        "rule": "codex_results_background_id"
+      },
+      "results[].agent": {
+        "native_paths": [
+          "payload.call_id",
+          "payload.output"
+        ],
+        "coverage_keys": [
+          "applied:tool_output/input:call_id",
+          "applied:tool_output/input:output"
+        ],
+        "basis": "convention",
+        "rule": "codex_results_agent"
+      },
+      "results[].child_session": {
+        "native_paths": [
+          "payload.call_id",
+          "payload.output"
+        ],
+        "coverage_keys": [
+          "applied:tool_output/input:call_id",
+          "applied:tool_output/input:output"
+        ],
+        "basis": "convention",
+        "rule": "codex_results_child_session"
+      },
+      "results[].answers": {
+        "native_paths": [
+          "payload.call_id",
+          "payload.output"
+        ],
+        "coverage_keys": [
+          "applied:tool_output/input:call_id",
+          "applied:tool_output/input:output"
+        ],
+        "basis": "convention",
+        "rule": "codex_results_answers"
+      },
+      "results[].truncation": {
+        "native_paths": [
+          "payload.call_id",
+          "payload.output"
+        ],
+        "coverage_keys": [
+          "applied:tool_output/input:call_id",
+          "applied:tool_output/input:output"
+        ],
+        "basis": "convention",
+        "rule": "codex_results_truncation"
+      },
+      "metadata.identity.thread_id": {
+        "native_paths": [
+          "payload.id"
+        ],
+        "coverage_keys": [
+          "session_meta/input:session"
+        ],
+        "basis": "convention",
+        "rule": "codex_cumulative_identity_thread_id"
+      },
+      "metadata.identity.ancestors": {
+        "native_paths": [
+          "payload.forked_from_id",
+          "payload.parent_thread_id",
+          "payload.source.subagent.thread_spawn.parent_thread_id"
+        ],
+        "coverage_keys": [
+          "session_meta/input:session"
+        ],
+        "basis": "convention",
+        "rule": "codex_cumulative_identity_ancestors"
+      },
+      "metadata.identity.conflicts": {
+        "native_paths": [
+          "payload.id",
+          "payload.forked_from_id",
+          "payload.parent_thread_id",
+          "payload.source.subagent.thread_spawn.parent_thread_id"
+        ],
+        "coverage_keys": [
+          "session_meta/input:session"
+        ],
+        "basis": "convention",
+        "rule": "codex_cumulative_identity_conflicts"
+      },
+      "metadata.usage_source": {
+        "native_paths": [
+          "type",
+          "payload.type",
+          "payload.info.total_token_usage"
+        ],
+        "coverage_keys": [
+          "token_usage_record/input:response",
+          "event_msg:token_count/payload.info.total_token_usage"
+        ],
+        "basis": "convention",
+        "rule": "codex_cumulative_usage_source"
+      },
+      "metadata.run_diagnostics.unattributed_scripts": {
+        "native_paths": [
+          "timestamp",
+          "payload.timestamp",
+          "payload.call_id",
+          "payload.name",
+          "payload.arguments",
+          "payload.input",
+          "payload.output",
+          "payload.item",
+          "payload.exit_code",
+          "payload.duration",
+          "payload.success",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.completed_at_ms"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "basis": "convention",
+        "rule": "codex_cumulative_run_diagnostics_unattributed_scripts"
+      },
+      "metadata.run_diagnostics.unmatched_poll": {
+        "native_paths": [
+          "timestamp",
+          "payload.timestamp",
+          "payload.call_id",
+          "payload.name",
+          "payload.arguments",
+          "payload.input",
+          "payload.output",
+          "payload.item",
+          "payload.exit_code",
+          "payload.duration",
+          "payload.success",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.completed_at_ms"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "basis": "convention",
+        "rule": "codex_cumulative_run_diagnostics_unmatched_poll"
+      },
+      "metadata.run_diagnostics.session_reused": {
+        "native_paths": [
+          "timestamp",
+          "payload.timestamp",
+          "payload.call_id",
+          "payload.name",
+          "payload.arguments",
+          "payload.input",
+          "payload.output",
+          "payload.item",
+          "payload.exit_code",
+          "payload.duration",
+          "payload.success",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.completed_at_ms"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "basis": "convention",
+        "rule": "codex_cumulative_run_diagnostics_session_reused"
+      },
+      "metadata.run_diagnostics.unmatched_wait": {
+        "native_paths": [
+          "timestamp",
+          "payload.timestamp",
+          "payload.call_id",
+          "payload.name",
+          "payload.arguments",
+          "payload.input",
+          "payload.output",
+          "payload.item",
+          "payload.exit_code",
+          "payload.duration",
+          "payload.success",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.completed_at_ms"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "basis": "convention",
+        "rule": "codex_cumulative_run_diagnostics_unmatched_wait"
+      },
+      "metadata.command_diagnostics.commands_unattributed": {
+        "native_paths": [
+          "timestamp",
+          "payload.timestamp",
+          "payload.call_id",
+          "payload.name",
+          "payload.arguments",
+          "payload.input",
+          "payload.output",
+          "payload.item",
+          "payload.exit_code",
+          "payload.duration",
+          "payload.success",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.completed_at_ms"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "basis": "convention",
+        "rule": "codex_cumulative_command_diagnostics_commands_unattributed"
+      },
+      "metadata.command_diagnostics.commands_ambiguous": {
+        "native_paths": [
+          "timestamp",
+          "payload.timestamp",
+          "payload.call_id",
+          "payload.name",
+          "payload.arguments",
+          "payload.input",
+          "payload.output",
+          "payload.item",
+          "payload.exit_code",
+          "payload.duration",
+          "payload.success",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.completed_at_ms"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "basis": "convention",
+        "rule": "codex_cumulative_command_diagnostics_commands_ambiguous"
+      },
+      "metadata.command_diagnostics.late_event_unmatched": {
+        "native_paths": [
+          "timestamp",
+          "payload.timestamp",
+          "payload.call_id",
+          "payload.name",
+          "payload.arguments",
+          "payload.input",
+          "payload.output",
+          "payload.item",
+          "payload.exit_code",
+          "payload.duration",
+          "payload.success",
+          "payload.result",
+          "payload.started_at_ms",
+          "payload.completed_at_ms"
+        ],
+        "coverage_keys": [
+          "applied:tool_call/input:call_id",
+          "applied:tool_output/input:output",
+          "applied:exec_end/input:exit_code",
+          "applied:command_item/input:id",
+          "applied:patch_end/input:success",
+          "applied:mcp_end/input:result"
+        ],
+        "basis": "convention",
+        "rule": "codex_cumulative_command_diagnostics_late_event_unmatched"
+      }
+    },
+    "replaces": "all"
+  },
+  {
+    "schema": "harness-evidence/1",
+    "decoder": {
+      "revision": "a240634c6f982b68e980871f1d43a9e6aa80d15e",
+      "version": "19"
+    },
+    "request": 1,
+    "file": 0,
+    "harness": "codex",
+    "harness_version": null,
+    "object": "index_event",
+    "key": "E0",
+    "line": 1,
+    "offset": 0,
+    "end": 1,
+    "ref": "file:/synthetic/projects/P/source.jsonl#L1",
+    "sha256": "69a3efe9754370994ed03e0f7a12ed092b72f01f9e9957fdf9f652f729892afa",
+    "native_kind": "session_meta",
+    "identity": {
+      "session": "c1",
+      "index_session": "c1",
+      "agent": null,
+      "parent": null,
+      "subagent": false,
+      "cwd": "/checkout",
+      "entrypoint": "codex-tui",
+      "version": null
+    },
+    "at_ms": 1788514708000,
+    "eligible": true,
+    "response": null,
+    "flush_response": false,
+    "message": null,
+    "context": null,
+    "calls": [],
+    "results": [],
+    "injections": [
+      {
+        "piece": 0,
+        "native_kind": "base_instructions",
+        "source": "session_meta",
+        "bytes": 50
+      }
+    ],
+    "notifications": [],
+    "compaction": null,
+    "interruption": null,
+    "fork_boundary": null,
+    "turn_end": null,
+    "execution": {
+      "runs": [],
+      "commands": [],
+      "call_updates": [],
+      "writes": [],
+      "operations": [],
+      "diagnostics": {}
+    },
+    "provenance": {}
+  },
+  {
+    "schema": "harness-evidence/1",
+    "decoder": {
+      "revision": "a240634c6f982b68e980871f1d43a9e6aa80d15e",
+      "version": "19"
+    },
+    "request": 1,
+    "file": 0,
+    "harness": "codex",
+    "harness_version": null,
+    "object": "index_event",
+    "key": "E1",
+    "line": 2,
+    "offset": 1,
+    "end": 2,
+    "ref": "file:/synthetic/projects/P/source.jsonl#L2",
+    "sha256": "f84953ba4e407ed33608782b28a268aa15802e8f8ece8e773cdb288a1c8569a5",
+    "native_kind": "turn_context",
+    "identity": {
+      "session": "c1",
+      "index_session": "c1",
+      "agent": null,
+      "parent": null,
+      "subagent": false,
+      "cwd": "/checkout",
+      "entrypoint": "codex-tui",
+      "version": null
+    },
+    "at_ms": 1788514708000,
+    "eligible": true,
+    "response": null,
+    "flush_response": false,
+    "message": null,
+    "context": {
+      "model": "gpt-5.6-sol",
+      "effort": "high",
+      "cwd": "/checkout",
+      "context_window": null
+    },
+    "calls": [],
+    "results": [],
+    "injections": [],
+    "notifications": [],
+    "compaction": null,
+    "interruption": null,
+    "fork_boundary": null,
+    "turn_end": null,
+    "execution": {
+      "runs": [],
+      "commands": [],
+      "call_updates": [],
+      "writes": [],
+      "operations": [],
+      "diagnostics": {}
+    },
+    "provenance": {}
+  },
+  {
+    "schema": "harness-evidence/1",
+    "decoder": {
+      "revision": "a240634c6f982b68e980871f1d43a9e6aa80d15e",
+      "version": "19"
+    },
+    "request": 1,
+    "file": 0,
+    "harness": "codex",
+    "harness_version": null,
+    "object": "index_event",
+    "key": "E2",
+    "line": 3,
+    "offset": 2,
+    "end": 3,
+    "ref": "file:/synthetic/projects/P/source.jsonl#L3",
+    "sha256": "7b9e8091d32aefaece7c4e7e62796e38520c7ff0271e49cb69c69afd8f6d47eb",
+    "native_kind": "response_item:message",
+    "identity": {
+      "session": "c1",
+      "index_session": "c1",
+      "agent": null,
+      "parent": null,
+      "subagent": false,
+      "cwd": "/checkout",
+      "entrypoint": "codex-tui",
+      "version": null
+    },
+    "at_ms": 1788514708000,
+    "eligible": true,
+    "response": null,
+    "flush_response": false,
+    "message": {
+      "channel": "user",
+      "origin": {
+        "native_kind": null,
+        "flags": [],
+        "markers": [
+          {
+            "name": "agents_md",
+            "lead": "start",
+            "joined": "start"
+          }
+        ],
+        "unrecognized_tag": {
+          "lead": false,
+          "joined": false
+        }
+      },
+      "text": "# AGENTS.md instructions\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "joined_nonempty": true,
+      "joined_bytes": 65,
+      "assistant_output_bytes": 0,
+      "blocks": [
+        {
+          "block": 0,
+          "text": "# AGENTS.md instructions\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "bytes": 65
+        }
+      ]
+    },
+    "context": null,
+    "calls": [],
+    "results": [],
+    "injections": [
+      {
+        "piece": 0,
+        "native_kind": "user_injection:# AGENTS.md",
+        "source": "# AGENTS.md",
+        "bytes": 65
+      }
+    ],
+    "notifications": [],
+    "compaction": null,
+    "interruption": null,
+    "fork_boundary": null,
+    "turn_end": null,
+    "execution": {
+      "runs": [],
+      "commands": [],
+      "call_updates": [],
+      "writes": [],
+      "operations": [],
+      "diagnostics": {}
+    },
+    "provenance": {}
+  },
+  {
+    "schema": "harness-evidence/1",
+    "decoder": {
+      "revision": "a240634c6f982b68e980871f1d43a9e6aa80d15e",
+      "version": "19"
+    },
+    "request": 1,
+    "file": 0,
+    "harness": "codex",
+    "harness_version": null,
+    "object": "index_event",
+    "key": "E3",
+    "line": 4,
+    "offset": 3,
+    "end": 4,
+    "ref": "file:/synthetic/projects/P/source.jsonl#L4",
+    "sha256": "d2c6d2fb4984cea85562851ae2aac29b7ad8e17f4b3e891a47e0b0d1f042899c",
+    "native_kind": "response_item:message",
+    "identity": {
+      "session": "c1",
+      "index_session": "c1",
+      "agent": null,
+      "parent": null,
+      "subagent": false,
+      "cwd": "/checkout",
+      "entrypoint": "codex-tui",
+      "version": null
+    },
+    "at_ms": 1788514708000,
+    "eligible": true,
+    "response": null,
+    "flush_response": false,
+    "message": {
+      "channel": "user",
+      "origin": {
+        "native_kind": null,
+        "flags": [],
+        "markers": [],
+        "unrecognized_tag": {
+          "lead": false,
+          "joined": false
+        }
+      },
+      "text": "please do x",
+      "joined_nonempty": true,
+      "joined_bytes": 11,
+      "assistant_output_bytes": 0,
+      "blocks": [
+        {
+          "block": 0,
+          "text": "please do x",
+          "bytes": 11
+        }
+      ]
+    },
+    "context": null,
+    "calls": [],
+    "results": [],
+    "injections": [],
+    "notifications": [],
+    "compaction": null,
+    "interruption": null,
+    "fork_boundary": null,
+    "turn_end": null,
+    "execution": {
+      "runs": [],
+      "commands": [],
+      "call_updates": [],
+      "writes": [],
+      "operations": [],
+      "diagnostics": {}
+    },
+    "provenance": {}
+  },
+  {
+    "schema": "harness-evidence/1",
+    "decoder": {
+      "revision": "a240634c6f982b68e980871f1d43a9e6aa80d15e",
+      "version": "19"
+    },
+    "request": 1,
+    "file": 0,
+    "harness": "codex",
+    "harness_version": null,
+    "object": "index_event",
+    "key": "E4",
+    "line": 5,
+    "offset": 4,
+    "end": 5,
+    "ref": "file:/synthetic/projects/P/source.jsonl#L5",
+    "sha256": "0a98e9d3ac64cb1d0a6a68d50304277aca648ea59afd5f1140ce8a64dcccf334",
+    "native_kind": "response_item:custom_tool_call",
+    "identity": {
+      "session": "c1",
+      "index_session": "c1",
+      "agent": null,
+      "parent": null,
+      "subagent": false,
+      "cwd": "/checkout",
+      "entrypoint": "codex-tui",
+      "version": null
+    },
+    "at_ms": 1788514708000,
+    "eligible": true,
+    "response": null,
+    "flush_response": false,
+    "message": null,
+    "context": null,
+    "calls": [
+      {
+        "id": "call_1",
+        "native_name": "shell",
+        "kind": "shell",
+        "input_bytes": 9,
+        "input_text": "just test",
+        "command": "just test",
+        "commands": [
+          {
+            "command": "just test",
+            "cwd": "/checkout"
+          }
+        ],
+        "operations": null,
+        "skills": [],
+        "patch_paths": [],
+        "paths": [],
+        "paths_complete": true,
+        "block": 0
+      }
+    ],
+    "results": [],
+    "injections": [],
+    "notifications": [],
+    "compaction": null,
+    "interruption": null,
+    "fork_boundary": null,
+    "turn_end": null,
+    "execution": {
+      "runs": [],
+      "commands": [],
+      "call_updates": [
+        {
+          "session_id": "c1",
+          "call_id": "call_1",
+          "error": false,
+          "interrupted": false,
+          "duration_ms": null
+        }
+      ],
+      "writes": [],
+      "operations": [
+        {
+          "call_id": "call_1",
+          "seq": 0,
+          "status": "unknown"
+        }
+      ],
+      "diagnostics": {}
+    },
+    "provenance": {}
+  },
+  {
+    "schema": "harness-evidence/1",
+    "decoder": {
+      "revision": "a240634c6f982b68e980871f1d43a9e6aa80d15e",
+      "version": "19"
+    },
+    "request": 1,
+    "file": 0,
+    "harness": "codex",
+    "harness_version": null,
+    "object": "index_event",
+    "key": "E5",
+    "line": 6,
+    "offset": 5,
+    "end": 6,
+    "ref": "file:/synthetic/projects/P/source.jsonl#L6",
+    "sha256": "2ca5e6ed7e3e958465e028ae5de5a9d323684b93b498e78df0757d0b41b92396",
+    "native_kind": "response_item:custom_tool_call_output",
+    "identity": {
+      "session": "c1",
+      "index_session": "c1",
+      "agent": null,
+      "parent": null,
+      "subagent": false,
+      "cwd": "/checkout",
+      "entrypoint": "codex-tui",
+      "version": null
+    },
+    "at_ms": 1788514708000,
+    "eligible": true,
+    "response": null,
+    "flush_response": false,
+    "message": null,
+    "context": null,
+    "calls": [],
+    "results": [
+      {
+        "call_id": "call_1",
+        "bytes": 30,
+        "error": false,
+        "interrupted": false,
+        "native_duration_ms": null,
+        "background_id": null,
+        "agent": null,
+        "child_session": null,
+        "answers": null,
+        "truncation": {
+          "kind": "none",
+          "original_tokens": null,
+          "original_bytes": null
+        }
+      }
+    ],
+    "injections": [],
+    "notifications": [],
+    "compaction": null,
+    "interruption": null,
+    "fork_boundary": null,
+    "turn_end": null,
+    "execution": {
+      "runs": [],
+      "commands": [],
+      "call_updates": [
+        {
+          "session_id": "c1",
+          "call_id": "call_1",
+          "error": false,
+          "interrupted": false,
+          "duration_ms": 0
+        }
+      ],
+      "writes": [],
+      "operations": [],
+      "diagnostics": {}
+    },
+    "provenance": {}
+  },
+  {
+    "schema": "harness-evidence/1",
+    "decoder": {
+      "revision": "a240634c6f982b68e980871f1d43a9e6aa80d15e",
+      "version": "19"
+    },
+    "request": 1,
+    "file": 0,
+    "harness": "codex",
+    "harness_version": null,
+    "object": "index_event",
+    "key": "E6",
+    "line": 7,
+    "offset": 6,
+    "end": 7,
+    "ref": "file:/synthetic/projects/P/source.jsonl#L7",
+    "sha256": "2f5df6c44dd5b477d0e8a4ef4b47783100de10c8d3d606f2a54f6fa48423aaa8",
+    "native_kind": "response_item:message",
+    "identity": {
+      "session": "c1",
+      "index_session": "c1",
+      "agent": null,
+      "parent": null,
+      "subagent": false,
+      "cwd": "/checkout",
+      "entrypoint": "codex-tui",
+      "version": null
+    },
+    "at_ms": 1788514708000,
+    "eligible": true,
+    "response": null,
+    "flush_response": false,
+    "message": {
+      "channel": "assistant",
+      "origin": {
+        "native_kind": null,
+        "flags": [],
+        "markers": [],
+        "unrecognized_tag": {
+          "lead": false,
+          "joined": false
+        }
+      },
+      "text": "done?",
+      "joined_nonempty": true,
+      "joined_bytes": 5,
+      "assistant_output_bytes": 5,
+      "blocks": [
+        {
+          "block": 0,
+          "text": "done?",
+          "bytes": 5
+        }
+      ]
+    },
+    "context": null,
+    "calls": [],
+    "results": [],
+    "injections": [],
+    "notifications": [],
+    "compaction": null,
+    "interruption": null,
+    "fork_boundary": null,
+    "turn_end": null,
+    "execution": {
+      "runs": [],
+      "commands": [],
+      "call_updates": [],
+      "writes": [],
+      "operations": [],
+      "diagnostics": {}
+    },
+    "provenance": {}
+  },
+  {
+    "schema": "harness-evidence/1",
+    "decoder": {
+      "revision": "a240634c6f982b68e980871f1d43a9e6aa80d15e",
+      "version": "19"
+    },
+    "request": 1,
+    "file": 0,
+    "harness": "codex",
+    "harness_version": null,
+    "object": "index_event",
+    "key": "E7",
+    "line": 8,
+    "offset": 7,
+    "end": 8,
+    "ref": "file:/synthetic/projects/P/source.jsonl#L8",
+    "sha256": "d0ccb62ee4a6770e33f2d9f71d1ec4d8c7b1dfddefefae7a84993b2768942457",
+    "native_kind": "event_msg:token_count",
+    "identity": {
+      "session": "c1",
+      "index_session": "c1",
+      "agent": null,
+      "parent": null,
+      "subagent": false,
+      "cwd": "/checkout",
+      "entrypoint": "codex-tui",
+      "version": null
+    },
+    "at_ms": 1788514725000,
+    "eligible": true,
+    "response": {
+      "id": "tc:c1:7",
+      "phase": "terminal",
+      "model": "gpt-5.6-sol",
+      "effort": "high",
+      "native": {
+        "input_tokens": 100,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 5,
+        "reasoning_output_tokens": 1,
+        "total_tokens": 105
+      },
+      "usage": {
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 5,
+        "thinking": 1,
+        "context_total": 100,
+        "input_uncached": 100,
+        "uncached_total": 100
+      },
+      "usage_present": {
+        "cache_read": true,
+        "cache_write": true,
+        "output": true,
+        "thinking": true,
+        "context_total": true,
+        "input_uncached": true,
+        "uncached_total": true
+      }
+    },
+    "flush_response": false,
+    "message": null,
+    "context": {
+      "model": "gpt-5.6-sol",
+      "effort": "high",
+      "cwd": "/checkout",
+      "context_window": 258400
+    },
+    "calls": [],
+    "results": [],
+    "injections": [],
+    "notifications": [],
+    "compaction": null,
+    "interruption": null,
+    "fork_boundary": null,
+    "turn_end": null,
+    "execution": {
+      "runs": [],
+      "commands": [],
+      "call_updates": [],
+      "writes": [],
+      "operations": [],
+      "diagnostics": {}
+    },
+    "provenance": {
+      "context.context_window": {
+        "source": "context_window_observation",
+        "rule": "codex_recorded_context_window"
+      }
+    }
+  },
+  {
+    "schema": "harness-evidence/1",
+    "decoder": {
+      "revision": "a240634c6f982b68e980871f1d43a9e6aa80d15e",
+      "version": "19"
+    },
+    "request": 1,
+    "file": 0,
+    "harness": "codex",
+    "harness_version": null,
+    "object": "coverage",
+    "key": "coverage",
+    "records": [
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "event_msg:token_count",
+        "known": 1,
+        "records": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "response_item:custom_tool_call",
+        "known": 1,
+        "records": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "response_item:custom_tool_call_output",
+        "known": 1,
+        "records": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "response_item:message",
+        "known": 1,
+        "records": 3
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "session_meta",
+        "known": 1,
+        "records": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "turn_context",
+        "known": 1,
+        "records": 1
+      }
+    ],
+    "fields": [
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "applied:base_instructions",
+        "field": "input:text",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "applied:text_block",
+        "field": "input:text",
+        "seen": 3,
+        "present": 3
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "applied:tool_call",
+        "field": "input:call_id",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "applied:tool_call",
+        "field": "input:name",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "applied:tool_call",
+        "field": "input:value",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "applied:tool_output",
+        "field": "input:call_id",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "applied:tool_output",
+        "field": "input:output",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "applied:usage",
+        "field": "input:cache_write_input_tokens",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "applied:usage",
+        "field": "input:cached_input_tokens",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "applied:usage",
+        "field": "input:input_tokens",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "applied:usage",
+        "field": "input:output_tokens",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "applied:usage",
+        "field": "input:reasoning_output_tokens",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "event_msg:token_count",
+        "field": "input:context_window",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "event_msg:token_count",
+        "field": "payload.info.last_token_usage.cache_write_input_tokens",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "event_msg:token_count",
+        "field": "payload.info.last_token_usage.cached_input_tokens",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "event_msg:token_count",
+        "field": "payload.info.last_token_usage.input_tokens",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "event_msg:token_count",
+        "field": "payload.info.last_token_usage.output_tokens",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "event_msg:token_count",
+        "field": "payload.info.last_token_usage.reasoning_output_tokens",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "event_msg:token_count",
+        "field": "payload.info.model_context_window",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "event_msg:token_count",
+        "field": "payload.info.total_token_usage",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "response_item:custom_tool_call",
+        "field": "payload.call_id",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "response_item:custom_tool_call",
+        "field": "payload.input",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "response_item:custom_tool_call",
+        "field": "payload.name",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "response_item:custom_tool_call_output",
+        "field": "payload.call_id",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "response_item:custom_tool_call_output",
+        "field": "payload.output",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "response_item:message",
+        "field": "input:content",
+        "seen": 3,
+        "present": 3
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "response_item:message",
+        "field": "payload.content",
+        "seen": 3,
+        "present": 3
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "response_item:message",
+        "field": "payload.role",
+        "seen": 3,
+        "present": 3
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "session_meta",
+        "field": "input:entrypoint",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "session_meta",
+        "field": "input:session",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "session_meta",
+        "field": "input:version",
+        "seen": 1,
+        "present": 0
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "session_meta",
+        "field": "payload.cli_version",
+        "seen": 1,
+        "present": 0
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "session_meta",
+        "field": "payload.cwd",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "session_meta",
+        "field": "payload.id",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "session_meta",
+        "field": "payload.originator",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "session_meta",
+        "field": "payload.thread_source",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "turn_context",
+        "field": "input:effort",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "turn_context",
+        "field": "input:model",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "turn_context",
+        "field": "payload.collaboration_mode.settings.reasoning_effort",
+        "seen": 1,
+        "present": 0
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "turn_context",
+        "field": "payload.effort",
+        "seen": 1,
+        "present": 1
+      },
+      {
+        "session_id": "c1",
+        "day": "2026-09-04",
+        "record_kind": "turn_context",
+        "field": "payload.model",
+        "seen": 1,
+        "present": 1
+      }
+    ],
+    "malformed": 0,
+    "partial_tail": false
+  },
+  {
+    "schema": "harness-evidence/1",
+    "decoder": {
+      "revision": "a240634c6f982b68e980871f1d43a9e6aa80d15e",
+      "version": "19"
+    },
+    "request": 1,
+    "file": 0,
+    "harness": "codex",
+    "harness_version": null,
+    "object": "file_end",
+    "key": "end",
+    "status": "ok",
+    "count": 9,
+    "offset": 8,
+    "restart": null,
+    "state": {
+      "next_line": 9,
+      "next_offset": 8,
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+      "index": {}
+    },
+    "metadata": {
+      "identity": {
+        "thread_id": "c1",
+        "ancestors": [],
+        "conflicts": []
+      },
+      "usage_source": "count",
+      "run_diagnostics": null,
+      "command_diagnostics": null
+    }
+  },
+  {
+    "schema": "harness-evidence/1",
+    "decoder": {
+      "revision": "a240634c6f982b68e980871f1d43a9e6aa80d15e",
+      "version": "19"
+    },
+    "request": 1,
+    "harness": "codex",
+    "harness_version": null,
+    "object": "request_end",
+    "files": 1
+  }
+]

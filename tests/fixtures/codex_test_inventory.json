@@ -1,0 +1,520 @@
+{
+ "source": {
+  "commit": "bde22c99beb7cf8c421aefe49a3da5969d7530b2",
+  "path": "tests/harness/test_codex.py",
+  "basis": "every test method of every unittest.TestCase class in that file, as unittest names it"
+ },
+ "tests": {
+  "harness.test_codex.BufferedLaunchTests.test_an_item_between_waits_joins_the_launch_delivered_later": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_BufferedLaunchTests_an_item_between_waits_joins_the_launch_delivered_later"
+  },
+  "harness.test_codex.BufferedLaunchTests.test_the_join_survives_a_state_round_trip": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_BufferedLaunchTests_the_join_survives_a_state_round_trip"
+  },
+  "harness.test_codex.CallCandidates.test_relay_shapes_emit_one_row_per_call": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CallCandidates_relay_shapes_emit_one_row_per_call"
+  },
+  "harness.test_codex.CallCandidates.test_rows_match_the_shared_relay_rows": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CallCandidates_rows_match_the_shared_relay_rows"
+  },
+  "harness.test_codex.CodexAdapterTests.test_historical_string_source_leaves_parent_none": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexAdapterTests_historical_string_source_leaves_parent_none"
+  },
+  "harness.test_codex.CodexAdapterTests.test_injections_tool_calls_and_aggregates": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexAdapterTests_injections_tool_calls_and_aggregates"
+  },
+  "harness.test_codex.CodexAdapterTests.test_named_subagent_reads_top_level_parent": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexAdapterTests_named_subagent_reads_top_level_parent"
+  },
+  "harness.test_codex.CodexAdapterTests.test_parser_state_retains_no_transcript_content": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexAdapterTests_parser_state_retains_no_transcript_content"
+  },
+  "harness.test_codex.CodexAdapterTests.test_rate_limits_sample_extracts_and_tolerates_nulls": {
+   "disposition": "native",
+   "hq": "tools/test_harness_evidence_index_codex.py::test_codex_meters_are_emitted_even_before_session_metadata",
+   "obs": "tests/spend/test_readers.py::test_codex_rate_samples_collected"
+  },
+  "harness.test_codex.CodexAdapterTests.test_rate_limits_sample_names_every_malformed_shape": {
+   "disposition": "native",
+   "hq": "tools/test_harness_evidence_index_codex.py::test_codex_meter_defects_are_malformed_readings",
+   "obs": "tests/spend/test_readers.py::test_codex_reader_skips_every_rate_limits_shape_it_cannot_read"
+  },
+  "harness.test_codex.CodexAdapterTests.test_record_source_wins_and_counts_once": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexAdapterTests_record_source_wins_and_counts_once"
+  },
+  "harness.test_codex.CodexAdapterTests.test_session_meta_reads_spawn_parent": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexAdapterTests_session_meta_reads_spawn_parent"
+  },
+  "harness.test_codex.CodexAdapterTests.test_session_meta_without_spawn_parent_leaves_none": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexAdapterTests_session_meta_without_spawn_parent_leaves_none"
+  },
+  "harness.test_codex.CodexAdapterTests.test_skill_reads_in_all_three_formats_emit_inferred_rows": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexAdapterTests_skill_reads_in_all_three_formats_emit_inferred_rows"
+  },
+  "harness.test_codex.CodexAdapterTests.test_skill_row_is_reemitted_with_the_tool_row_when_usage_arrives": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexAdapterTests_skill_row_is_reemitted_with_the_tool_row_when_usage_arrives"
+  },
+  "harness.test_codex.CodexAdapterTests.test_token_count_only_dedupes_and_skips_null": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexAdapterTests_token_count_only_dedupes_and_skips_null"
+  },
+  "harness.test_codex.CodexAdapterTests.test_transition_from_count_to_record_restarts_once": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexAdapterTests_transition_from_count_to_record_restarts_once"
+  },
+  "harness.test_codex.CodexAdapterTests.test_turn_context_keeps_prompt_bytes_in_both_record_orders": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexAdapterTests_turn_context_keeps_prompt_bytes_in_both_record_orders"
+  },
+  "harness.test_codex.CodexAdapterTests.test_turn_effort_from_turn_context_then_collaboration_mode": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexAdapterTests_turn_effort_from_turn_context_then_collaboration_mode"
+  },
+  "harness.test_codex.CodexDispatchTests.test_codex_dispatches_write_no_rows": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexDispatchTests_codex_dispatches_write_no_rows"
+  },
+  "harness.test_codex.CodexItemTests.test_a_cell_command_reaches_its_rows_not_the_calls": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexItemTests_a_cell_command_reaches_its_rows_not_the_calls"
+  },
+  "harness.test_codex.CodexItemTests.test_a_failed_command_marks_a_completed_script": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexItemTests_a_failed_command_marks_a_completed_script"
+  },
+  "harness.test_codex.CodexItemTests.test_an_aborted_turn_closes_the_open_set": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexItemTests_an_aborted_turn_closes_the_open_set"
+  },
+  "harness.test_codex.CodexItemTests.test_file_change_mcp_and_positional_ends": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexItemTests_file_change_mcp_and_positional_ends"
+  },
+  "harness.test_codex.CodexItemTests.test_items_without_times_are_bounded_by_their_call": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexItemTests_items_without_times_are_bounded_by_their_call"
+  },
+  "harness.test_codex.CodexItemTests.test_list_output_status_is_read_from_the_first_block": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexItemTests_list_output_status_is_read_from_the_first_block"
+  },
+  "harness.test_codex.CodexItemTests.test_unattributed_and_ambiguous_items": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexItemTests_unattributed_and_ambiguous_items"
+  },
+  "harness.test_codex.CodexLaunchTests.test_a_session_closed_by_another_scripts_poll": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexLaunchTests_a_session_closed_by_another_scripts_poll"
+  },
+  "harness.test_codex.CodexLaunchTests.test_an_item_after_the_poll_replaces_its_row": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexLaunchTests_an_item_after_the_poll_replaces_its_row"
+  },
+  "harness.test_codex.CodexLaunchTests.test_an_item_before_its_launch_is_printed": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexLaunchTests_an_item_before_its_launch_is_printed"
+  },
+  "harness.test_codex.CodexLaunchTests.test_an_item_before_the_poll_leaves_the_poll_nothing_to_write": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexLaunchTests_an_item_before_the_poll_leaves_the_poll_nothing_to_write"
+  },
+  "harness.test_codex.CodexLaunchTests.test_an_item_outside_the_launch_window_is_positional": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexLaunchTests_an_item_outside_the_launch_window_is_positional"
+  },
+  "harness.test_codex.CodexLaunchTests.test_an_untimed_item_never_closes_a_run_exactly": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexLaunchTests_an_untimed_item_never_closes_a_run_exactly"
+  },
+  "harness.test_codex.CodexLaunchTests.test_items_replace_printed_results": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexLaunchTests_items_replace_printed_results"
+  },
+  "harness.test_codex.CodexLaunchTests.test_many_poll_closed_launches_still_join_their_late_items": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexLaunchTests_many_poll_closed_launches_still_join_their_late_items"
+  },
+  "harness.test_codex.CodexLaunchTests.test_printed_launch_results_before_items": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexLaunchTests_printed_launch_results_before_items"
+  },
+  "harness.test_codex.CodexLaunchTests.test_reused_session_ids_are_separate_launches": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexLaunchTests_reused_session_ids_are_separate_launches"
+  },
+  "harness.test_codex.CodexLaunchTests.test_session_join_survives_a_state_round_trip": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexLaunchTests_session_join_survives_a_state_round_trip"
+  },
+  "harness.test_codex.CodexOutcomeTests.test_a_call_no_event_can_name_is_not_kept": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexOutcomeTests_a_call_no_event_can_name_is_not_kept"
+  },
+  "harness.test_codex.CodexOutcomeTests.test_a_kept_call_and_run_stay_small": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexOutcomeTests_a_kept_call_and_run_stay_small"
+  },
+  "harness.test_codex.CodexOutcomeTests.test_a_late_event_across_index_runs": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexOutcomeTests_a_late_event_across_index_runs"
+  },
+  "harness.test_codex.CodexOutcomeTests.test_a_late_event_on_a_flushed_pending_call_across_index_runs": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexOutcomeTests_a_late_event_on_a_flushed_pending_call_across_index_runs"
+  },
+  "harness.test_codex.CodexOutcomeTests.test_a_late_event_on_a_kept_call_after_a_code_mode_call": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexOutcomeTests_a_late_event_on_a_kept_call_after_a_code_mode_call"
+  },
+  "harness.test_codex.CodexOutcomeTests.test_a_late_patch_or_mcp_event_updates_its_own_call_not_an_open_exec": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexOutcomeTests_a_late_patch_or_mcp_event_updates_its_own_call_not_an_open_exec"
+  },
+  "harness.test_codex.CodexOutcomeTests.test_an_event_for_a_call_retired_past_recent_is_counted_not_positional": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexOutcomeTests_an_event_for_a_call_retired_past_recent_is_counted_not_positional"
+  },
+  "harness.test_codex.CodexOutcomeTests.test_apply_patch_outcomes_have_no_command_rows": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexOutcomeTests_apply_patch_outcomes_have_no_command_rows"
+  },
+  "harness.test_codex.CodexOutcomeTests.test_diagnostic_strings_in_command_output_are_not_outcomes": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexOutcomeTests_diagnostic_strings_in_command_output_are_not_outcomes"
+  },
+  "harness.test_codex.CodexOutcomeTests.test_exec_command_end_after_the_output_re_emits_the_row": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexOutcomeTests_exec_command_end_after_the_output_re_emits_the_row"
+  },
+  "harness.test_codex.CodexOutcomeTests.test_exec_command_end_before_the_output_wins": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexOutcomeTests_exec_command_end_before_the_output_wins"
+  },
+  "harness.test_codex.CodexOutcomeTests.test_exec_command_header_sets_the_run_exit": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexOutcomeTests_exec_command_header_sets_the_run_exit"
+  },
+  "harness.test_codex.CodexOutcomeTests.test_mcp_tool_call_end_joined_by_call_id": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexOutcomeTests_mcp_tool_call_end_joined_by_call_id"
+  },
+  "harness.test_codex.CodexOutcomeTests.test_polls_and_aborts": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexOutcomeTests_polls_and_aborts"
+  },
+  "harness.test_codex.CodexOutcomeTests.test_shell_command_exit_header": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexOutcomeTests_shell_command_exit_header"
+  },
+  "harness.test_codex.CodexOutcomeTests.test_unmatched_exec_command_end_is_counted": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexOutcomeTests_unmatched_exec_command_end_is_counted"
+  },
+  "harness.test_codex.CodexRunTests.test_a_not_found_pair_deep_in_a_known_cells_output_is_ignored": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexRunTests_a_not_found_pair_deep_in_a_known_cells_output_is_ignored"
+  },
+  "harness.test_codex.CodexRunTests.test_a_not_found_phrase_inside_a_result_does_not_close_the_wrong_cell": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexRunTests_a_not_found_phrase_inside_a_result_does_not_close_the_wrong_cell"
+  },
+  "harness.test_codex.CodexRunTests.test_a_quoted_key_poll_still_resolves_the_polled_session": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexRunTests_a_quoted_key_poll_still_resolves_the_polled_session"
+  },
+  "harness.test_codex.CodexRunTests.test_a_result_delivered_with_script_running_is_kept": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexRunTests_a_result_delivered_with_script_running_is_kept"
+  },
+  "harness.test_codex.CodexRunTests.test_buffered_running_result_never_raises_the_bound_past_the_real_end": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexRunTests_buffered_running_result_never_raises_the_bound_past_the_real_end"
+  },
+  "harness.test_codex.CodexRunTests.test_counters_for_unpairable_scripts_reuse_unknown_polls_and_cells": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexRunTests_counters_for_unpairable_scripts_reuse_unknown_polls_and_cells"
+  },
+  "harness.test_codex.CodexRunTests.test_foreground_exec_and_call_duration": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexRunTests_foreground_exec_and_call_duration"
+  },
+  "harness.test_codex.CodexRunTests.test_foreground_exec_status_covers_terminated_and_aborted": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexRunTests_foreground_exec_status_covers_terminated_and_aborted"
+  },
+  "harness.test_codex.CodexRunTests.test_not_found_does_not_match_trailing_text_on_the_same_line": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexRunTests_not_found_does_not_match_trailing_text_on_the_same_line"
+  },
+  "harness.test_codex.CodexRunTests.test_raw_output_naming_a_session_opens_none": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexRunTests_raw_output_naming_a_session_opens_none"
+  },
+  "harness.test_codex.CodexRunTests.test_row_15_session_polled_through_cells_stays_one_run": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexRunTests_row_15_session_polled_through_cells_stays_one_run"
+  },
+  "harness.test_codex.CodexRunTests.test_streamed_script_output_keeps_an_open_cell_role_across_runs": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexRunTests_streamed_script_output_keeps_an_open_cell_role_across_runs"
+  },
+  "harness.test_codex.CodexRunTests.test_wait_output_aborted_by_user_keeps_the_cell_open": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexRunTests_wait_output_aborted_by_user_keeps_the_cell_open"
+  },
+  "harness.test_codex.CodexRunTests.test_wait_output_terminated_closes_the_cell": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexRunTests_wait_output_terminated_closes_the_cell"
+  },
+  "harness.test_codex.CodexRunTests.test_wait_output_that_matches_no_known_header_keeps_the_cell_open": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CodexRunTests_wait_output_that_matches_no_known_header_keeps_the_cell_open"
+  },
+  "harness.test_codex.CompactActivityTests.test_real_parser_keeps_native_routing_and_offsets_across_every_split": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_CompactActivityTests_real_parser_keeps_native_routing_and_offsets_across_every_split"
+  },
+  "harness.test_codex.DirectCommandOrderTests.test_a_completion_whose_call_never_gets_an_output_keeps_its_row": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_DirectCommandOrderTests_a_completion_whose_call_never_gets_an_output_keeps_its_row"
+  },
+  "harness.test_codex.DirectCommandOrderTests.test_a_direct_item_after_the_output_replaces_the_header": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_DirectCommandOrderTests_a_direct_item_after_the_output_replaces_the_header"
+  },
+  "harness.test_codex.DirectCommandOrderTests.test_a_direct_item_before_the_output_beats_the_header": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_DirectCommandOrderTests_a_direct_item_before_the_output_beats_the_header"
+  },
+  "harness.test_codex.DirectCommandOrderTests.test_a_direct_item_before_the_running_header_closes_the_session": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_DirectCommandOrderTests_a_direct_item_before_the_running_header_closes_the_session"
+  },
+  "harness.test_codex.DirectCommandOrderTests.test_a_direct_session_item_after_the_poll_replaces_its_row": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_DirectCommandOrderTests_a_direct_session_item_after_the_poll_replaces_its_row"
+  },
+  "harness.test_codex.DirectCommandOrderTests.test_a_direct_session_item_closes_its_session_before_the_poll": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_DirectCommandOrderTests_a_direct_session_item_closes_its_session_before_the_poll"
+  },
+  "harness.test_codex.DirectCommandOrderTests.test_a_foreground_output_in_a_later_run_keeps_one_command": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_DirectCommandOrderTests_a_foreground_output_in_a_later_run_keeps_one_command"
+  },
+  "harness.test_codex.DirectCommandOrderTests.test_an_early_completion_survives_a_state_round_trip": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_DirectCommandOrderTests_an_early_completion_survives_a_state_round_trip"
+  },
+  "harness.test_codex.DirectCommandOrderTests.test_exec_command_end_before_the_running_header_closes_the_session": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_DirectCommandOrderTests_exec_command_end_before_the_running_header_closes_the_session"
+  },
+  "harness.test_codex.ExecCommandSessionTests.test_exec_command_end_after_the_poll_gives_exact_times": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_ExecCommandSessionTests_exec_command_end_after_the_poll_gives_exact_times"
+  },
+  "harness.test_codex.ExecCommandSessionTests.test_exec_command_end_before_the_poll_makes_the_poll_write_nothing": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_ExecCommandSessionTests_exec_command_end_before_the_poll_makes_the_poll_write_nothing"
+  },
+  "harness.test_codex.ExecCommandSessionTests.test_session_opened_by_the_launch_and_closed_by_the_poll_exit": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_ExecCommandSessionTests_session_opened_by_the_launch_and_closed_by_the_poll_exit"
+  },
+  "harness.test_codex.IdentityTests.test_a_conflicting_metas_parents_are_not_trusted": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_IdentityTests_a_conflicting_metas_parents_are_not_trusted"
+  },
+  "harness.test_codex.IdentityTests.test_a_forks_inherited_parent_meta_is_ancestry_not_conflict": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_IdentityTests_a_forks_inherited_parent_meta_is_ancestry_not_conflict"
+  },
+  "harness.test_codex.IdentityTests.test_a_nested_fork_chain_follows_each_declared_parent": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_IdentityTests_a_nested_fork_chain_follows_each_declared_parent"
+  },
+  "harness.test_codex.IdentityTests.test_a_plain_rollout_is_its_first_session_meta": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_IdentityTests_a_plain_rollout_is_its_first_session_meta"
+  },
+  "harness.test_codex.IdentityTests.test_a_subagents_inherited_parent_meta_is_ancestry_not_conflict": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_IdentityTests_a_subagents_inherited_parent_meta_is_ancestry_not_conflict"
+  },
+  "harness.test_codex.IdentityTests.test_an_idle_gap_requires_responses_that_bracket_an_own_compaction": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_IdentityTests_an_idle_gap_requires_responses_that_bracket_an_own_compaction"
+  },
+  "harness.test_codex.IdentityTests.test_an_undeclared_second_id_is_a_conflict_listed_once": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_IdentityTests_an_undeclared_second_id_is_a_conflict_listed_once"
+  },
+  "harness.test_codex.IdentityTests.test_identity_continues_across_an_incremental_split": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_IdentityTests_identity_continues_across_an_incremental_split"
+  },
+  "harness.test_codex.IdentityTests.test_no_session_meta_or_no_id_leaves_identity_unset": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_IdentityTests_no_session_meta_or_no_id_leaves_identity_unset"
+  },
+  "harness.test_codex.IdentityTests.test_only_own_compactions_use_preceding_context_in_this_rollout": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_IdentityTests_only_own_compactions_use_preceding_context_in_this_rollout"
+  },
+  "harness.test_codex.IdentityTests.test_resume_compaction_uses_its_own_input_with_same_turn_and_model_window": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_IdentityTests_resume_compaction_uses_its_own_input_with_same_turn_and_model_window"
+  },
+  "harness.test_codex.OutcomeEvidence.test_a_closed_call_takes_no_later_evidence": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_a_closed_call_takes_no_later_evidence"
+  },
+  "harness.test_codex.OutcomeEvidence.test_a_file_change_that_settles_a_patch_is_based_where_the_patch_was": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_a_file_change_that_settles_a_patch_is_based_where_the_patch_was"
+  },
+  "harness.test_codex.OutcomeEvidence.test_a_patch_and_its_file_change_still_join_on_a_relative_path": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_a_patch_and_its_file_change_still_join_on_a_relative_path"
+  },
+  "harness.test_codex.OutcomeEvidence.test_a_path_two_pending_calls_name_stays_pending": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_a_path_two_pending_calls_name_stays_pending"
+  },
+  "harness.test_codex.OutcomeEvidence.test_a_relative_patch_path_is_taken_against_the_directory_current_at_the_write": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_a_relative_patch_path_is_taken_against_the_directory_current_at_the_write"
+  },
+  "harness.test_codex.OutcomeEvidence.test_a_relative_patch_path_with_no_directory_stays_relative": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_a_relative_patch_path_with_no_directory_stays_relative"
+  },
+  "harness.test_codex.OutcomeEvidence.test_a_shell_call_before_any_turn_context_has_no_directory": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_a_shell_call_before_any_turn_context_has_no_directory"
+  },
+  "harness.test_codex.OutcomeEvidence.test_a_shell_call_places_the_session_in_its_workdir_else_the_turn_directory": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_a_shell_call_places_the_session_in_its_workdir_else_the_turn_directory"
+  },
+  "harness.test_codex.OutcomeEvidence.test_a_yielded_script_closes_at_the_wait_that_completes_it": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_a_yielded_script_closes_at_the_wait_that_completes_it"
+  },
+  "harness.test_codex.OutcomeEvidence.test_an_exec_scripts_commands_are_placed_in_their_own_workdir": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_an_exec_scripts_commands_are_placed_in_their_own_workdir"
+  },
+  "harness.test_codex.OutcomeEvidence.test_an_open_yielded_script_and_a_new_call_on_its_path_stay_ambiguous": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_an_open_yielded_script_and_a_new_call_on_its_path_stay_ambiguous"
+  },
+  "harness.test_codex.OutcomeEvidence.test_direct_call_needs_a_recorded_zero_exit": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_direct_call_needs_a_recorded_zero_exit"
+  },
+  "harness.test_codex.OutcomeEvidence.test_evidence_in_a_later_run_replaces_the_pending_row": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_evidence_in_a_later_run_replaces_the_pending_row"
+  },
+  "harness.test_codex.OutcomeEvidence.test_evidence_settles_only_the_paths_it_names": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_evidence_settles_only_the_paths_it_names"
+  },
+  "harness.test_codex.OutcomeEvidence.test_failed_file_change_is_kept_failed_and_settles_the_pending_path": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_failed_file_change_is_kept_failed_and_settles_the_pending_path"
+  },
+  "harness.test_codex.OutcomeEvidence.test_function_call_lifecycle_and_clearance": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_function_call_lifecycle_and_clearance"
+  },
+  "harness.test_codex.OutcomeEvidence.test_legacy_patch_settles_from_patch_apply_end": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_legacy_patch_settles_from_patch_apply_end"
+  },
+  "harness.test_codex.OutcomeEvidence.test_lifecycle_needs_the_operation_exit_code": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_lifecycle_needs_the_operation_exit_code"
+  },
+  "harness.test_codex.OutcomeEvidence.test_patch_write_needs_file_change_evidence": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_patch_write_needs_file_change_evidence"
+  },
+  "harness.test_codex.OutcomeEvidence.test_pending_lifecycle_keeps_no_command_text": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_pending_lifecycle_keeps_no_command_text"
+  },
+  "harness.test_codex.OutcomeEvidence.test_running_direct_call_settles_from_exec_command_end": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_running_direct_call_settles_from_exec_command_end"
+  },
+  "harness.test_codex.OutcomeEvidence.test_running_script_without_evidence_stays_unknown": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_running_script_without_evidence_stays_unknown"
+  },
+  "harness.test_codex.OutcomeEvidence.test_unrelated_evidence_settles_nothing": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_unrelated_evidence_settles_nothing"
+  },
+  "harness.test_codex.OutcomeEvidence.test_workdir_counts_as_present_only_when_it_is_a_string": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_workdir_counts_as_present_only_when_it_is_a_string"
+  },
+  "harness.test_codex.OutcomeEvidence.test_yielded_script_settles_through_wait": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_OutcomeEvidence_yielded_script_settles_through_wait"
+  },
+  "harness.test_codex.ReviewCandidates.test_finishing_choice": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_ReviewCandidates_finishing_choice"
+  },
+  "harness.test_codex.ReviewCandidates.test_other_angle_bracket_text_stays_injected": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_ReviewCandidates_other_angle_bracket_text_stays_injected"
+  },
+  "harness.test_codex.ReviewCandidates.test_wrapped_review_is_a_human_turn_and_a_candidate": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_ReviewCandidates_wrapped_review_is_a_human_turn_and_a_candidate"
+  },
+  "harness.test_codex.TruncationTests.test_a_call_without_output_is_unknown": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_TruncationTests_a_call_without_output_is_unknown"
+  },
+  "harness.test_codex.TruncationTests.test_a_cut_output_records_the_reported_tokens": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_TruncationTests_a_cut_output_records_the_reported_tokens"
+  },
+  "harness.test_codex.TruncationTests.test_a_kept_call_keeps_its_truncation_when_a_late_event_rewrites_it": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_TruncationTests_a_kept_call_keeps_its_truncation_when_a_late_event_rewrites_it"
+  },
+  "harness.test_codex.TruncationTests.test_a_whole_output_records_none": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_TruncationTests_a_whole_output_records_none"
+  },
+  "harness.test_codex.TruncationTests.test_an_output_record_without_output_reads_as_an_empty_output": {
+   "disposition": "both",
+   "obs": "harness.test_codex_mapping.CodexMapping.test_TruncationTests_an_output_record_without_output_reads_as_an_empty_output"
+  }
+ },
+ "oracle": {
+  "commit": "577e9911da753cf2b8bf66715d966541b1bda965",
+  "path": "src/obs/harness/codex.py",
+  "snapshots": "codex-mapping-cases.json.gz"
+ }
+}

@@ -1,0 +1,85 @@
+[
+  {
+    "name": "omission",
+    "source": "synthetic: isolated no-ff merge with post-start app.py witness and ignored .cache/keep.txt",
+    "task_id": "demo-000001",
+    "expected": [
+      "suspected_omission",
+      "low",
+      true
+    ]
+  },
+  {
+    "name": "retention",
+    "source": "synthetic: done task kept worktree for open owner-only follow-up",
+    "task_id": "demo-000002",
+    "expected": [
+      "retained",
+      "claimed",
+      false
+    ]
+  },
+  {
+    "name": "blocked_then_resolved",
+    "source": "historical: mind6-b81107 note at 2026-10-06T22:27:39Z; observed absent owner branch in fixture",
+    "task": {
+      "id": "mind6-b81107",
+      "owner": "fix/save-feedback",
+      "status": "done",
+      "notes": [
+        {
+          "at": "2026-10-06T22:27:39Z",
+          "by": "main",
+          "text": "Cleanup completed on 2026-10-06: tt-report --project mind6 passed; fully merged, clean save-feedback worktree and branch removed after host-pointer/process checks. No owned probe listeners remain. Follow-up obs-8c7c17 detects missed cleanup; timing-harvest feedback ops-5f2d40 filed. Prior sandbox blocker is cleared."
+        }
+      ]
+    },
+    "expected": [
+      "blocked_then_resolved",
+      "claimed",
+      false
+    ]
+  },
+  {
+    "name": "active",
+    "source": "synthetic: verified live claim; unverified variant is ambiguous",
+    "task_id": "demo-000003",
+    "expected": [
+      "active",
+      "observed",
+      false
+    ]
+  },
+  {
+    "name": "checkpoint_complete",
+    "source": "synthetic: accepted retention checkpoint shape",
+    "text": "retention checkpoint: observed 2026-10-30T12:00:00Z on host-a; basis demo in-tree . aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:tasks/demo-000001.md; retained by refs/heads/feature; this host: kept verified 1, kept unknown 0, released 0; changed 0. Rechecked all kept/verified items on this host; cleanup completed; merged bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  {
+    "name": "checkpoint_incomplete",
+    "source": "synthetic: incomplete checkpoint with an unavailable basis; see docs/cleanup.md",
+    "text": "retention checkpoint: incomplete; observed 2026-10-30T12:00:00Z on host-a; basis unavailable: missing commit cccccccccccccccccccccccccccccccccccccccc; Next: recover basis; cleanup blocked; cleanup completed; blocker is cleared."
+  },
+  {
+    "name": "checkpoint_missing_basis",
+    "source": "synthetic: incomplete checkpoint without basis",
+    "text": "retention checkpoint: incomplete; observed 2026-10-30T12:00:00Z on host-b; Next: recover missing basis."
+  },
+  {
+    "name": "checkpoint_lore_incomplete",
+    "source": {
+      "repository": "lore",
+      "commit": "f673ae59e816b64ff8258c0a0546c1e955d21f04",
+      "path": "skills/references/retained-item-records.md",
+      "sha256": "dc97245f0f0be2ca9cc05f97f34aea28e1d4e00cadfc4867ef76ef7c16f03f59"
+    },
+    "template": "retention checkpoint: incomplete; observed <UTC> on <host>; basis unavailable: <reason>; Next: <concrete recovery action>.",
+    "substitutions": {
+      "<UTC>": "2026-10-30T18:00:00Z",
+      "<host>": "fixture-host",
+      "<reason>": "missing commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; cleanup blocked by unreadable basis",
+      "<concrete recovery action>": "restore the records repository; cleanup completed must remain unvalidated"
+    },
+    "text": "retention checkpoint: incomplete; observed 2026-10-30T18:00:00Z on fixture-host; basis unavailable: missing commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; cleanup blocked by unreadable basis; Next: restore the records repository; cleanup completed must remain unvalidated."
+  }
+]

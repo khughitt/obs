@@ -1,0 +1,13 @@
+__pycache__/
+# Session-log fixture homes keep native harness directory names that a global ignore may hide.
+!/tests/fixtures/session-logs/*/.claude
+!/tests/fixtures/session-logs/*/.claude-work
+!/tests/fixtures/session-logs/*/.codex
+!/tests/fixtures/session-logs/*/.codex-work
+# Fallback test-timing log, written by tools/tt when the shared log is unwritable and
+# emptied by ops `tt-report`; never committed.
+.tt/
+# Hosted test dependency and its local reproduction build output.
+.ci-tools/
+# Immutable pinned harness evidence packages, resolved by just setup.
+.cache/

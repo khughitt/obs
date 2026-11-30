@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+"""The obs command: puts this checkout's src/ first on sys.path and runs obs.cli:main."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from obs.cli import main  # noqa: E402
+
+raise SystemExit(main())
