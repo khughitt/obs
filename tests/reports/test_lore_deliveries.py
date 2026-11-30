@@ -242,14 +242,18 @@ class BandJoinTests(unittest.TestCase):
             self.attempt(root, "c", sealed=False)
             self.attempt(root, "d", workers=0)
             self.attempt(root, "e", at="2026-12-20T10:00:00Z")
+            self.attempt(root, "f", workers=2)
             since = int(__import__("datetime").datetime(2026, 11, 16, tzinfo=__import__("datetime").timezone.utc)
                         .timestamp() * 1000)
             rows = ld.band_attempts(root, since, since + 14 * DAY, {"pi-a-0": {}})
-        self.assertEqual([(r["attempt"], r["launch"], r["reason"], r["whole_session"]) for r in rows], [
-            ("a", {"F": 58_288, "byte_domain": "worker_read_back"}, None, "pi_injections_not_decoded"),
-            ("b", None, "runtime_digest_mismatch", "pi_session_not_indexed"),
-            ("c", None, "selection_unrecorded", None),
-            ("d", None, "no_worker_started", None)])
+        launch = {"F": 58_288, "byte_domain": "worker_read_back"}
+        self.assertEqual([(r["attempt"], r["worker"], r["launch"], r["reason"], r["whole_session"]) for r in rows], [
+            ("a", 0, launch, None, "pi_injections_not_decoded"),
+            ("b", 0, None, "runtime_digest_mismatch", "pi_session_not_indexed"),
+            ("c", 0, None, "selection_unrecorded", "pi_session_not_indexed"),
+            ("d", None, None, "no_worker_started", None),
+            ("f", 0, launch, None, "pi_session_not_indexed"),
+            ("f", 1, launch, None, "pi_session_not_indexed")])
 
 
 class PinnedDecoderTests(unittest.TestCase):

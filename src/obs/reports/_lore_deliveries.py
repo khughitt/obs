@@ -414,18 +414,15 @@ def band_attempts(root, since_ms, until_ms, indexed_sessions):
             continue
         starts = [e for e in events if e.get("type") == "runtime-started"]
         sealed = [e for e in events if e.get("type") == "worker-context"]
-        attempt = {"attempt": directory.name, "created_ms": at_ms, "workers": len(starts),
-                   "launch": None, "reason": None, "session_id": None, "session": None}
+        delivery, sealed_reason = (None, "selection_unrecorded") if not sealed else _sealed(directory, sealed[-1])
         if not starts:
-            attempt["reason"] = "no_worker_started"
-        elif len(starts) > 1:
-            attempt["reason"] = "several_workers"
-        elif not sealed:
-            attempt["reason"] = "selection_unrecorded"
-        else:
-            start = starts[0]
-            attempt["session_id"] = start.get("sessionId")
-            delivery, reason = _sealed(directory, sealed[-1])
+            result.append({"attempt": directory.name, "created_ms": at_ms, "worker": None, "launch": None,
+                           "reason": "no_worker_started", "session_id": None, "session": None,
+                           "whole_session": None})
+            continue
+        # A retry starts another native session: each worker session is its own observation.
+        for number, start in enumerate(starts):
+            launch, reason = None, sealed_reason
             if delivery is not None:
                 copies = [f for f in start.get("contextFiles") or []
                           if f.get("source") == "copied" and str(f.get("path", "")).endswith("/" + delivery["path"])]
@@ -434,12 +431,12 @@ def band_attempts(root, since_ms, until_ms, indexed_sessions):
                 elif copies[0].get("digest") != delivery["sha256"]:
                     reason = "runtime_digest_mismatch"
                 else:
-                    attempt["launch"] = {"F": delivery["bytes"], "byte_domain": "worker_read_back"}
-            attempt["reason"] = reason
-        sid = attempt["session_id"]
-        joined = sid is not None and sid in indexed_sessions
-        attempt["session"] = {"harness": "pi", "session_id": sid} if joined else None
-        attempt["whole_session"] = (None if sid is None else "pi_injections_not_decoded" if joined
-                                    else "pi_session_not_indexed")
-        result.append(attempt)
+                    launch = {"F": delivery["bytes"], "byte_domain": "worker_read_back"}
+            sid = start.get("sessionId")
+            joined = sid is not None and sid in indexed_sessions
+            result.append({"attempt": directory.name, "created_ms": at_ms, "worker": number, "launch": launch,
+                           "reason": reason, "session_id": sid,
+                           "session": {"harness": "pi", "session_id": sid} if joined else None,
+                           "whole_session": (None if sid is None else "pi_injections_not_decoded" if joined
+                                             else "pi_session_not_indexed")})
     return result
