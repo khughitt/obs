@@ -24,7 +24,12 @@ class Policy(unittest.TestCase):
         cases=[(None,{},'never'),(None,{'OBS_COLOR':'auto'},'auto'),
                (None,{'OBS_COLOR':'always','NO_COLOR':'1'},'never'),
                ('always',{'OBS_COLOR':'never','NO_COLOR':'1'},'always'),
-               (None,{'OBS_COLOR':'auto','NO_COLOR':''},'auto')]
+               (None,{'OBS_COLOR':'auto','NO_COLOR':''},'auto'),
+               ('auto',{'OBS_COLOR':'always','NO_COLOR':'0'},'never'),
+               ('auto',{'NO_COLOR':'1'},'never'),
+               ('auto',{'OBS_COLOR':'never','NO_COLOR':''},'auto'),
+               ('auto',{},'auto'),
+               ('never',{'OBS_COLOR':'always'},'never')]
         for choice,env,want in cases:
             self.assertEqual(style.resolve_color(choice,env),want)
         for bad in ('','typo'):

@@ -139,8 +139,10 @@ and session, with other fields as sparse columns (`-` when a row lacks one).
 
 `--color auto|always|never` styles both usage-trend layouts and is rejected by
 other views before the index opens. Precedence follows dashboard summary and
-tasks: explicit flag, then nonempty `NO_COLOR`, then `OBS_COLOR`, then never;
-`auto` colors only a terminal stdout. JSON output and errors never carry ANSI.
+tasks: explicit `always` or `never` wins. With no flag, nonempty `NO_COLOR`
+suppresses `OBS_COLOR`, whose default is `never`. Explicit or configured
+`auto` requires terminal stdout and unset or empty `NO_COLOR`. JSON output
+and errors carry no ANSI decoration.
 Styles reuse tasks' roles: bold titles and harness headings, dim column headers,
 `-`/`n/a` and legends, yellow diagnostic reasons. Harness labels reuse the
 dashboard's copied hq hues (truecolor when COLORTERM is truecolor/24bit, else

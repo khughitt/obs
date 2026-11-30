@@ -35,9 +35,10 @@ only and never adds ANSI to JSON.
 
 Summary color defaults to **never**, including outlier colors that older
 versions applied automatically on terminals. Opt in with `OBS_COLOR=auto`
-or the summary-only `--color auto|always|never`. Precedence is explicit flag,
-then nonempty `NO_COLOR` disables color, then `OBS_COLOR`, then never; empty
-`NO_COLOR` has no effect. Known harness labels reuse hq's Claude orange,
+or the summary-only `--color auto|always|never`. Explicit `always` and
+`never` take precedence. With no flag, nonempty `NO_COLOR` (including `0`)
+suppresses `OBS_COLOR`, whose default is `never`. Explicit or configured
+`auto` paints only on a terminal with unset or empty `NO_COLOR`. Known harness labels reuse hq's Claude orange,
 Codex blue and agy green, with truecolor when COLORTERM is truecolor/24bit
 and 256-color otherwise. Models and aggregate graph hues remain neutral
 pending shared palette adoption. Graphs use neutral normal/bold/dim styles.

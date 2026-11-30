@@ -1,4 +1,6 @@
 from support.harness_metadata import DECLARATIONS
+import contextlib
+import io
 import json
 import os
 import sqlite3
@@ -239,9 +241,39 @@ class Build(unittest.TestCase):
         self.assertEqual((self.out/'snapshot.js').read_bytes(),facts)
         self.assertFalse((self.state/'index.sqlite').exists())
 
+    def test_summary_color_precedence_on_pipe_and_terminal(self):
+        from obs import cli
+
+        self.build()
+        command = ["obs", "--state-dir", str(self.state), "dashboard", "summary", "--out", str(self.out)]
+        cases = [
+            ([], {}, (False, False)),
+            ([], {"OBS_COLOR": "always", "NO_COLOR": ""}, (True, True)),
+            ([], {"OBS_COLOR": "always", "NO_COLOR": "0"}, (False, False)),
+            ([], {"OBS_COLOR": "auto"}, (False, True)),
+            (["--color", "always"], {"NO_COLOR": "0"}, (True, True)),
+            (["--color", "never"], {"OBS_COLOR": "always"}, (False, False)),
+            (["--color", "auto"], {"OBS_COLOR": "always"}, (False, True)),
+            (["--color", "auto"], {"OBS_COLOR": "never", "NO_COLOR": ""}, (False, True)),
+            (["--color", "auto"], {"OBS_COLOR": "always", "NO_COLOR": "0"}, (False, False)),
+            (["--color", "auto"], {"OBS_COLOR": "always", "NO_COLOR": "1"}, (False, False)),
+        ]
+        for flags, env, expected in cases:
+            for tty, colored in zip((False, True), expected, strict=True):
+                out = io.StringIO()
+                out.isatty = lambda: tty
+                with (
+                    self.subTest(flags=flags, env=env, tty=tty),
+                    patch.dict(os.environ, {**self.env, **env}, clear=True),
+                    patch.object(sys, "argv", [*command, *flags]),
+                    contextlib.redirect_stdout(out),
+                    contextlib.redirect_stderr(io.StringIO()) as err,
+                ):
+                    self.assertEqual(cli.main(), 0, err.getvalue())
+                    self.assertEqual("\x1b[" in out.getvalue(), colored)
+                    self.assertNotIn("\x1b", err.getvalue())
+
     def test_cli_failure_names_both_the_snapshot_cause_and_a_thaw_failure(self):
-        import contextlib
-        import io
         from obs import cli
         err = io.StringIO()
         with patch.dict(os.environ,self.env,clear=True), \

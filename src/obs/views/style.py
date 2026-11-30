@@ -16,16 +16,16 @@ HARNESS_COLORS = {'claude-code':((217,126,56),166),
 
 
 def resolve_color(choice: str | None, env: dict) -> str:
-    """Explicit flag, then nonempty NO_COLOR, then OBS_COLOR, then never. A supplied
-    OBS_COLOR is validated even when something outranks it."""
+    """Explicit always or never wins. Nonempty NO_COLOR suppresses auto and OBS_COLOR.
+    A supplied OBS_COLOR is validated even when something outranks it."""
     configured = env.get('OBS_COLOR')
     if configured is not None and configured not in ('auto','always','never'):
         raise ValueError(f"OBS_COLOR must be 'auto', 'always' or 'never', not {configured!r}")
-    if choice is not None:
+    if choice in ('always', 'never'):
         return choice
     if env.get('NO_COLOR'):
         return 'never'
-    return configured if configured is not None else 'never'
+    return choice or configured or 'never'
 
 
 def color_enabled(stream, mode: str) -> bool:
