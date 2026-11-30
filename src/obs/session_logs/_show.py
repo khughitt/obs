@@ -79,7 +79,7 @@ def parse_target(text: str) -> Target:
             raise ValueError(f"{text!r} is neither a session id nor a ref")
         return Target("session", text, session=text)
     home, _, rest = text.partition(":")
-    if home == "agy":
+    if home == "agy" and "/" not in rest:
         raise ValueError("Antigravity session-logs needs reader support: obs-b09712")
     if home in ("claude-code", "codex") and "/" not in rest:
         raise ValueError(f"{text!r} is a harness stamp: give the bare session id")
@@ -143,8 +143,10 @@ class _Show:
             raise ValueError("the lines view and --lines A-B go together")
         if opts.injected and self.view != "skeleton":
             raise ValueError("--injected needs --skeleton")
-        self.roots = sp.roots(env, client)
         explicit = self.target.kind in ("explicit", "explicit_record")
+        self.roots = [] if explicit and not opts.links else sp.roots(env, client)
+        if self.target.home is not None:
+            sp.require_readable_homes((self.target.home,), self.roots)
         self.explicit = explicit_entry(self.target.path or "", client) if explicit else None
         try:
             obs_state = sp.state_dir(opts.state_dir, env)

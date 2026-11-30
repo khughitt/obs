@@ -274,7 +274,8 @@ class _Run:
         self.scope = scope_of(q)
         self.match = lru_cache(maxsize=128)(matcher(q.pattern, q.regex, q.case))
         self.since, self.until, self.since_default = window(q, now_ms)
-        self.roots_all = sp.roots(env, client)
+        self.roots_all = [] if self.scope == "explicit" else sp.roots(env, client)
+        sp.require_readable_homes(q.home, self.roots_all)
         self.selected = [r for r in self.roots_all
                          if (not q.harness or r.harness in q.harness)
                          and (not q.home or r.home in q.home)

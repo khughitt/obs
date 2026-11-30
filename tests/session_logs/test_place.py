@@ -19,7 +19,7 @@ from obs.collect import pipeline
 from obs.index import db
 from obs.harness import stores
 from support import tasks_stubs
-from support.hq_homes import hq_path
+from support.hq_homes import hq_path, registry_command
 
 CA_ID = "c0000000-0000-4000-8000-00000000000a"
 CW_ID = "c0000000-0000-4000-8000-00000000000b"
@@ -80,33 +80,78 @@ class PlaceTest(unittest.TestCase):
         store = home / "data/projects"
         path = store / "project" / f"{CA_ID}.jsonl"
         path.parent.mkdir(parents=True)
-        shutil.copyfile(self.path("CA"), path)
-        payload = {"schema": 1, "homes": {
-            "analyst": {"harness": "claude-code", "profile": "work", "path": str(home),
+        native = self.path("CA").read_bytes()
+        literal = {"ref": "data:projects/literal", "child": {"peer": "data:projects/source"}}
+        record = {"type": "user", "sessionId": CA_ID, "message": {"content": "literal"},
+                  "promptSource": literal}
+        path.write_bytes(native + (json.dumps(record) + "\n").encode())
+        homes = {
+            "agy": {"harness": "claude-code", "profile": "work", "path": str(home),
                         "stores": {"live": str(store)}},
+            "second": {"harness": "claude-code", "profile": "personal", "path": str(self.home),
+                       "stores": {"live": str(self.home / "data/projects")}},
             "codex": {"harness": "codex", "profile": "personal", "path": str(home),
                       "stores": {"live": str(home / "codex/sessions"),
                                  "archived": str(home / "codex/archive")}},
-            "agy": {"harness": "agy", "profile": "personal", "path": str(home),
+            "antigravity": {"harness": "agy", "profile": "personal", "path": str(home),
                     "stores": {"live": str(home / "agy/brain")}},
-        }}
-        hq = self.tmp / "hq"
-        hq.write_text(f"#!/usr/bin/python3\nprint({json.dumps(payload)!r})\n")
-        hq.chmod(0o755)
-        env = {"HOME": str(self.home), "PATH": str(self.tmp)}
+        }
+        env = {"HOME": str(self.home), "PATH": registry_command(self.tmp, homes)}
         roots = sp.roots(env)
-        self.assertIn("analyst", [root.home for root in roots])
         place = sp.place_of(path, roots)
         self.assertEqual((place.profile, place.store, ref(place)),
-                         ("work", "live", f"analyst:data/projects/project/{CA_ID}.jsonl"))
-        code, objects, stderr = run_cli(["show", ref(place), "--lines", "1-8"], env, self.tmp)
+                         ("work", "live", f"agy:data/projects/project/{CA_ID}.jsonl"))
+        code, objects, stderr = run_cli(["show", ref(place), "--lines", "1-80"], env, self.tmp)
         self.assertEqual(code, 0, stderr)
         records = [row for row in objects if row["type"] == "record"]
         self.assertEqual(records[0]["ref"], ref(place) + "#L1")
-        self.assertEqual({(row["home"], row["profile"]) for row in records}, {("analyst", "work")})
+        self.assertEqual({(row["home"], row["profile"]) for row in records}, {("agy", "work")})
+        self.assertEqual(records[-1]["prompt_source"], literal)
         coverage = objects[-1]
-        self.assertIn(("analyst:data/projects", "work"),
+        self.assertIn(("agy:data/projects", "work"),
                       [(row["root"], row["profile"]) for row in coverage["roots"]])
+        second = self.home / "data/projects/project" / path.name
+        second.parent.mkdir(parents=True)
+        shutil.copyfile(path, second)
+        code, objects, stderr = run_cli(["search", "--all-time", "--copies", "--harness", "claude-code"],
+                                        env, self.tmp)
+        self.assertEqual(code, 0, stderr)
+        originals = [row["original"] for row in objects if row.get("copy") == "duplicate_file"]
+        self.assertTrue(originals)
+        self.assertTrue(all(value.startswith(ref(place) + "#L") for value in originals))
+
+    def test_standalone_file_read_does_not_use_hq(self):
+        env = {"HOME": str(self.home), "PATH": str(self.tmp / "no-executables")}
+        path = str(self.path("CA"))
+        for args in (["show", f"file:{path}", "--lines", "1-4"], ["search", "--file", path]):
+            with self.subTest(args=args):
+                code, objects, stderr = run_cli(args, env, self.tmp)
+                self.assertEqual(code, 0, stderr)
+                self.assertGreater(len(objects), 1)
+
+    def test_declared_live_copies_precede_renamed_archives(self):
+        personal, work = self.home / "personal", self.home / "work"
+        archive, live = personal / "cold", work / "sessions"
+        for store in (archive, live):
+            store.mkdir(parents=True)
+            shutil.copyfile(self.path("XP"), store / self.path("XP").name)
+        homes = {
+            "claude": {"harness": "claude-code", "profile": "personal", "path": str(personal),
+                       "stores": {"live": str(personal / "projects")}},
+            "personal": {"harness": "codex", "profile": "personal", "path": str(personal),
+                         "stores": {"live": str(personal / "sessions"), "archived": str(archive)}},
+            "work": {"harness": "codex", "profile": "work", "path": str(work),
+                     "stores": {"live": str(live), "archived": str(work / "old")}},
+            "agy": {"harness": "agy", "profile": "personal", "path": str(personal),
+                    "stores": {"live": str(personal / "brain")}},
+        }
+        env = {"HOME": str(self.home), "PATH": registry_command(self.tmp, homes)}
+        code, objects, stderr = run_cli(["search", "--all-time", "--copies", "--harness", "codex"],
+                                        env, self.tmp)
+        self.assertEqual(code, 0, stderr)
+        records = [row for row in objects if row["type"] == "record"]
+        self.assertEqual({row["store"] for row in records if row.get("copy") == "duplicate_file"},
+                         {"archived"})
 
 
     def test_state_dir_agrees_with_obs(self):

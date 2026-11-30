@@ -209,43 +209,67 @@ def _link(link: dict) -> dict:
             if key not in {"rule", "copy_basis", "copy_rule", "copy_scope"}}
 
 
-def _translate_refs(value, labels):
-    """Project normalized decoder references into the reader's declared root names."""
-    if isinstance(value, list):
-        return [_translate_refs(item, labels) for item in value]
-    if not isinstance(value, dict):
-        return value
-    result = {}
-    for key, item in value.items():
-        if key in ("ref", "original", "peer") and isinstance(item, str):
-            label, slash, suffix = item.partition("/")
-            result[key] = labels.get(label, label) + slash + suffix
-        else:
-            result[key] = _translate_refs(item, labels)
-    return result
+def _wire_file_ref(output: FileOutput) -> str:
+    place = output.objects["file"]["place"]
+    home = "file" if place["store"] == "explicit" else place["home"]
+    return f"{home}:{place['relpath']}"
 
 
-def decoded(output: FileOutput, place: Place, raw: bool = False, *, labels=None) -> FileRead:
+def _ref_field(data, key, translate):
+    if data is not None and isinstance(data.get(key), str):
+        return dict(data, **{key: translate(data[key])})
+    return data
+
+
+def decoded(output: FileOutput, place: Place, raw: bool = False, *, root=None, origins=None) -> FileRead:
     """Keep normalized turn evidence in memory and project the historical stream on emission."""
     if place.harness == 'agy':
         raise ValueError('Antigravity session-logs needs reader support: obs-b09712')
+    wire_root = f"{root.observed['root']['home']}:{root.path.name}" if root is not None else None
+
+    def local(value):
+        if wire_root is not None and value.startswith(wire_root + "/"):
+            return root.label + value[len(wire_root):]
+        return value
+
+    def original(value, copy_kind):
+        if copy_kind in ("request_blob", "event_mirror"):
+            return local(value)
+        file, separator, line = value.rpartition("#L")
+        mapped = origins.get(file, ()) if origins else ()
+        if len(mapped) > 1 and copy_kind in ("duplicate_file", "resume_history"):
+            mapped = mapped - {ref(place)}
+        if len(mapped) > 1:
+            raise decoder.DecoderError(f"ambiguous original record reference {value}")
+        return next(iter(mapped)) + separator + line if mapped else local(value)
+
     session = output.objects["session"]
     header = {key: value for key, value in session["header"].items()
               if key not in {"subagent_basis", "child_basis", "recorded_identity"}}
     links = [_link(link) for link in session["links"]]
     path_facts = output.objects["file"]["path_facts"]
-    if labels:
-        header = _translate_refs(header, labels)
-        links = _translate_refs(links, labels)
-        path_facts = _translate_refs(path_facts, labels)
+    if root is not None and wire_root != root.label:
+        if "models" in header:
+            header["models"] = [_ref_field(model, "ref", local) for model in header["models"]]
+        for index, link in enumerate(links):
+            link = _ref_field(link, "ref", local)
+            if "call" in link:
+                link["call"] = _ref_field(link["call"], "ref", local)
+            links[index] = link
+        path_facts = _ref_field(path_facts, "ref", local)
     records, unparsed = [], []
     raw_of = {}
     for item in output.objects.values():
         if item.get("object") == "record":
             record = {key: value for key, value in item.items() if key != "raw"}
-            if labels:
-                record = _translate_refs(record, labels)
-            record.update(home=place.home, profile=place.profile, store=place.store)
+            if "call" in record:
+                record["call"] = _ref_field(record["call"], "peer", local)
+            if "model" in record:
+                record["model"] = _ref_field(record["model"], "ref", local)
+            if isinstance(record.get("original"), str):
+                record["original"] = original(record["original"], record.get("copy"))
+            record.update(home=place.home, profile=place.profile, store=place.store,
+                          ref=ref(place, item["line"], item.get("block")))
             record["role"], record["role_basis"] = _roles.published(record, header)
             records.append(record)
         elif item.get("object") == "unparsed":
@@ -281,16 +305,11 @@ def load(group: list[Entry], roots: list[sp.Root], client, facts=None, raw=False
         entries.append((entry, place, size))
     if not sources:
         return out
-    root_args = ([{"harness": root.harness, "path": str(root.path)} for root in roots]
-                 if any(entry.place.store != "explicit" for entry, _place, _size in entries) else [])
-    labels = {}
-    if root_args:
-        for root in roots:
-            wire_label = f"{root.observed['root']['home']}:{root.path.name}"
-            if wire_label in labels and labels[wire_label] != root.label:
-                raise decoder.DecoderError(f"ambiguous decoder store label {wire_label}")
-            labels[wire_label] = root.label
-    changed_labels = {wire: declared for wire, declared in labels.items() if wire != declared}
+    store_roots = roots if any(place.store != "explicit" for _entry, place, _size in entries) else []
+    # The pin uses root order to break duplicate ties when its basename cannot identify an archive.
+    if any(root.store == "archived" and root.observed["root"]["store"] != "archived" for root in store_roots):
+        store_roots = sorted(store_roots, key=lambda root: root.store == "archived")
+    root_args = [{"harness": root.harness, "path": str(root.path)} for root in store_roots]
     outputs = client.request(sources, roots=root_args, raw=raw)
     unresolved = {thread for output in outputs.values() for thread in output.objects["session"]["unresolved_forks"]}
     context = []
@@ -308,13 +327,18 @@ def load(group: list[Entry], roots: list[sp.Root], client, facts=None, raw=False
     if context or unparsed and not raw:
         # Raw unparsed text and its typed peers must describe one decoder snapshot.
         outputs = client.request(sources, roots=root_args, context=context, raw=raw or unparsed)
+    origins = {}
+    for number, (_entry, place, _size) in enumerate(entries):
+        if outputs[number].status == "ok":
+            origins.setdefault(_wire_file_ref(outputs[number]), set()).add(ref(place))
     for number, (entry, place, size) in enumerate(entries):
         output = outputs[number]
         client.held.pop(sources[number]["path"], None)
         if output.status != "ok":
             out[id(entry)] = Loaded(failure=output.status)
             continue
-        read = decoded(output, place, raw=raw, labels=changed_labels)
+        root = root_for(place, roots) if place.store != "explicit" else None
+        read = decoded(output, place, raw=raw, root=root, origins=origins)
         out[id(entry)] = Loaded(read=read, size=size, turns=st.turns(read))
     return out
 

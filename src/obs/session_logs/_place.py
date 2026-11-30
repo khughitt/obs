@@ -62,12 +62,14 @@ def roots(env: dict, client=None) -> list[Root]:
             != {path: store.harness for path, store in declarations.items()}):
         raise decoder.DecoderError("The decoder did not report the HQ-declared store roots")
     unsupported = {ident for row in found if (ident := _agy_identity(row)) is not None}
+    unsupported_homes = {store.home for store in declarations.values() if store.harness == "agy"}
     roots = []
     for path, entry in declarations.items():
         if entry.harness in stores.READER_HARNESSES:
             roots.append(Root(entry.harness, entry.home, entry.profile, entry.kind, entry.path,
                               entry.home_path, env, client,
-                              {"root": observed_roots[path], "files": [], "unsupported_sessions": unsupported}))
+                              {"root": observed_roots[path], "files": [], "unsupported_sessions": unsupported,
+                               "unsupported_homes": unsupported_homes}))
     for row in found:
         if row["object"] == "file":
             root = _root_of(Path(row["path"]), roots)
@@ -78,6 +80,15 @@ def roots(env: dict, client=None) -> list[Root]:
 
 class StateDirError(Exception):
     pass
+
+
+class UnsupportedHome(ValueError):
+    pass
+
+
+def require_readable_homes(homes, roots):
+    if roots and roots[0].observed.get("unsupported_homes", set()).intersection(homes):
+        raise UnsupportedHome("Antigravity session-logs needs reader support: obs-b09712")
 
 
 def state_dir(given: str | None, env: dict) -> Path:
