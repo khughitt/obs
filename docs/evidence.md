@@ -296,6 +296,13 @@ value is neither a string nor a list of strings has null `text_parts`; the decod
 never hashes a JSON serialization. The piece's `bytes` column keeps its own domain, so
 it can differ from the sum of its parts' `utf8_bytes`.
 
+From decoder 27 a Claude or Codex piece also carries hq's `delivery/1` facts: its
+native record identity, a Claude hook's event and, for a Codex `# AGENTS.md` message,
+verified segments separating the user instructions from project documents. The client
+accepts all four keys or none (an older pin) and requires the segments to cover each
+part exactly. The index does not store them; only the Lore context capture reads them,
+in one bounded decoder pass over its selected files.
+
 Only an allowlist of `(harness, kind)` pairs is measured:
 
 - Claude Code `instructions` (keyed by path), `skill_listing` and
