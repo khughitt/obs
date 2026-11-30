@@ -211,7 +211,7 @@ class LoreRecordTests(unittest.TestCase):
         self.assertIn("span_open", record["reasons"])
         self.assertEqual(record["classification"], "partial")
 
-    def test_codex_segments_give_exact_user_instructions_and_launch_stays_unchecked(self):
+    def test_codex_segments_give_exact_user_instructions_and_missing_hooks_are_unverified(self):
         path = "/h/.codex/sessions/2026/11/20/rollout-x.jsonl"
         f = self.index.session("c", harness="codex", path=path)
         self.index.turn(f, "t1", 1, sid="c", harness="codex")
@@ -222,7 +222,8 @@ class LoreRecordTests(unittest.TestCase):
                     {"part": 0, "role": "project_doc", "utf8_bytes": 100, "sha256": "c" * 64}]
         record = self.record(native({(10, 0): fact(segments=segments)}), sid="c")
         self.assertEqual(record["deliveries"]["initial"], {"exact": 900, "mixed": 0})
-        self.assertEqual(record["launch"]["reason"], "hooks_not_decoded")
+        self.assertEqual(record["launch"]["reason"], "hooks_unverified")
+        self.assertIn("developer_instructions_unknown", record["reasons"])
         record = self.record(native({(10, 0): fact(reason="no_separator")}), sid="c")
         self.assertEqual((record["deliveries"]["initial"], record["channels"]["global_file"]),
                          ({"exact": 0, "mixed": 1_100}, "bounded"))
@@ -313,13 +314,33 @@ class PinnedDecoderTests(unittest.TestCase):
                 return json.dumps({"timestamp": f"2026-11-20T10:00:{n:02d}.000Z", "type": kind,
                                    "payload": payload}) + "\n"
             sid = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
+            def developer(text, kind, provenance=None):
+                metadata = {"content_item_kinds": [kind]}
+                if provenance is not None:
+                    metadata["content_item_metadata"] = [{"provenance": provenance}]
+                return {"type": "message", "role": "developer",
+                        "content": [{"type": "input_text", "text": text}],
+                        "internal_chat_message_metadata_passthrough": metadata}
+
+            config, first_hook, second_hook, later_hook = "configured é", "hook é", "second hook", "later hook"
+            launch_hook_bytes = len(first_hook.encode()) + len(second_hook.encode())
+            hook_proof = {"type": "harness", "hook": True}
             codex.write_text("".join([
                 rollout(0, "session_meta", {"id": sid, "cwd": "/w"}),
                 rollout(1, "response_item", {"type": "message", "role": "user",
                                              "content": [{"type": "input_text", "text": agents}]}),
-                rollout(2, "event_msg", {"type": "token_count", "info": {
+                rollout(2, "response_item", developer(config, "generic.developer_instructions",
+                        {"type": "developer_instructions", "from_additional_requirements": False})),
+                rollout(3, "response_item", developer(first_hook, "hooks.additional_context", hook_proof)),
+                rollout(4, "response_item", developer(second_hook, "hooks.additional_context")),
+                rollout(5, "event_msg", {"type": "token_count", "info": {
                     "last_token_usage": {"input_tokens": 5, "output_tokens": 1},
                     "total_token_usage": {"input_tokens": 5, "output_tokens": 1},
+                    "model_context_window": 1000}}),
+                rollout(6, "response_item", developer(later_hook, "hooks.additional_context", hook_proof)),
+                rollout(7, "event_msg", {"type": "token_count", "info": {
+                    "last_token_usage": {"input_tokens": 6, "output_tokens": 1},
+                    "total_token_usage": {"input_tokens": 11, "output_tokens": 2},
                     "model_context_window": 1000}}),
             ]))
             conn = db.open_index(home / "state")
@@ -343,8 +364,14 @@ class PinnedDecoderTests(unittest.TestCase):
                                                             "F": expected_f, "H": expected_h})
         self.assertEqual(records["claude-code"]["global_parts"],
                          [hashlib.sha256(global_text.encode()).hexdigest()])
-        self.assertEqual(records["codex"]["deliveries"]["initial"], {"exact": 300, "mixed": 0})
-        self.assertEqual(records["codex"]["launch"]["reason"], "hooks_not_decoded")
+        record = records["codex"]
+        self.assertEqual(record["launch"], {"status": "measured", "reason": None,
+                                            "F": 300, "H": launch_hook_bytes})
+        self.assertEqual(record["deliveries"]["initial"],
+                         {"exact": 300, "mixed": len(config.encode()) + launch_hook_bytes})
+        self.assertEqual(record["deliveries"]["later_unknown"], {"exact": 0, "mixed": len(later_hook.encode())})
+        self.assertEqual(record["channels"]["developer_instructions"], "bounded")
+        self.assertEqual(record["classification"], "complete", record["reasons"])
 
 
 if __name__ == "__main__":
