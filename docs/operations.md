@@ -457,7 +457,10 @@ usage error, exit 2.
 The reader searches the HQ-declared Claude Code and Codex stores. It uses the declared
 home key, profile and store name in coverage and references. Ref paths are relative to the
 declared home directory. The pinned decoder still applies its native filename and copy
-rules. Index overrides do not change what the reader searches.
+rules. It reserves the `archived_sessions` basename for a Codex archive when labelling
+duplicate records. Index overrides do not change what the reader searches. Standalone file
+reads skip HQ unless asked to follow links. Their outside-root count is unknown without
+the registry.
 
 `bin/session-logs search --task demo-000001 --pretty` finds local session records;
 `bin/session-logs show SESSION_ID --turn --pretty` reads turns.

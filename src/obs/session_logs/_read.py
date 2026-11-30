@@ -221,6 +221,14 @@ def _ref_field(data, key, translate):
     return data
 
 
+def _has_original_line(output: FileOutput, line: str) -> bool:
+    key = "L" + line
+    records = (output.objects[key],) if key in output.objects else (
+        item for name, item in output.objects.items() if name.startswith(key + "#"))
+    return any(item.get("object") == "record"
+               and item.get("copy") not in ("duplicate_file", "resume_history") for item in records)
+
+
 def decoded(output: FileOutput, place: Place, raw: bool = False, *, root=None, origins=None) -> FileRead:
     """Keep normalized turn evidence in memory and project the historical stream on emission."""
     if place.harness == 'agy':
@@ -236,11 +244,14 @@ def decoded(output: FileOutput, place: Place, raw: bool = False, *, root=None, o
         if copy_kind in ("request_blob", "event_mirror"):
             return local(value)
         file, separator, line = value.rpartition("#L")
-        mapped = origins.get(file, ()) if origins else ()
-        if len(mapped) > 1 and copy_kind in ("duplicate_file", "resume_history"):
-            mapped = mapped - {ref(place)}
+        mapped = origins.get(file, {}) if origins else {}
         if len(mapped) > 1:
-            raise decoder.DecoderError(f"ambiguous original record reference {value}")
+            if copy_kind in ("duplicate_file", "resume_history"):
+                other = {name: source for name, source in mapped.items() if name != ref(place)}
+                mapped = (other if len(other) == 1 else
+                          {name: source for name, source in other.items() if _has_original_line(source, line)})
+            if len(mapped) != 1:
+                raise decoder.DecoderError(f"ambiguous original record reference {value}")
         return next(iter(mapped)) + separator + line if mapped else local(value)
 
     session = output.objects["session"]
@@ -330,7 +341,7 @@ def load(group: list[Entry], roots: list[sp.Root], client, facts=None, raw=False
     origins = {}
     for number, (_entry, place, _size) in enumerate(entries):
         if outputs[number].status == "ok":
-            origins.setdefault(_wire_file_ref(outputs[number]), set()).add(ref(place))
+            origins.setdefault(_wire_file_ref(outputs[number]), {})[ref(place)] = outputs[number]
     for number, (entry, place, size) in enumerate(entries):
         output = outputs[number]
         client.held.pop(sources[number]["path"], None)
@@ -425,5 +436,5 @@ def index_block(facts: sp.IndexFacts, roots: list[sp.Root], now_ms: int) -> dict
             "age_minutes": (now_ms - last) // 60_000 if last is not None else None,
             "coverage_start": {root.label: iso(facts.coverage_start.get(root.path))
                                for root in roots},
-            "rows_outside_roots": facts.rows_outside_roots,
-            "outside_root_paths": list(facts.outside_root_paths)}
+            "rows_outside_roots": facts.rows_outside_roots if roots else None,
+            "outside_root_paths": list(facts.outside_root_paths) if roots else []}

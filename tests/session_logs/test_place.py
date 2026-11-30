@@ -90,6 +90,8 @@ class PlaceTest(unittest.TestCase):
                         "stores": {"live": str(store)}},
             "second": {"harness": "claude-code", "profile": "personal", "path": str(self.home),
                        "stores": {"live": str(self.home / "data/projects")}},
+            "third": {"harness": "claude-code", "profile": "work", "path": str(self.home / "third"),
+                      "stores": {"live": str(self.home / "third/data/projects")}},
             "codex": {"harness": "codex", "profile": "personal", "path": str(home),
                       "stores": {"live": str(home / "codex/sessions"),
                                  "archived": str(home / "codex/archive")}},
@@ -110,9 +112,10 @@ class PlaceTest(unittest.TestCase):
         coverage = objects[-1]
         self.assertIn(("agy:data/projects", "work"),
                       [(row["root"], row["profile"]) for row in coverage["roots"]])
-        second = self.home / "data/projects/project" / path.name
-        second.parent.mkdir(parents=True)
-        shutil.copyfile(path, second)
+        for parent in (self.home, self.home / "third"):
+            duplicate = parent / "data/projects/project" / path.name
+            duplicate.parent.mkdir(parents=True)
+            shutil.copyfile(path, duplicate)
         code, objects, stderr = run_cli(["search", "--all-time", "--copies", "--harness", "claude-code"],
                                         env, self.tmp)
         self.assertEqual(code, 0, stderr)
@@ -121,13 +124,17 @@ class PlaceTest(unittest.TestCase):
         self.assertTrue(all(value.startswith(ref(place) + "#L") for value in originals))
 
     def test_standalone_file_read_does_not_use_hq(self):
-        env = {"HOME": str(self.home), "PATH": str(self.tmp / "no-executables")}
+        self.index()
+        env = {"HOME": str(self.home), "PATH": str(self.tmp / "no-executables"),
+               "XDG_STATE_HOME": str(self.state)}
         path = str(self.path("CA"))
         for args in (["show", f"file:{path}", "--lines", "1-4"], ["search", "--file", path]):
             with self.subTest(args=args):
                 code, objects, stderr = run_cli(args, env, self.tmp)
                 self.assertEqual(code, 0, stderr)
                 self.assertGreater(len(objects), 1)
+                self.assertIsNone(objects[-1]["index"]["rows_outside_roots"])
+                self.assertEqual(objects[-1]["index"]["outside_root_paths"], [])
 
     def test_declared_live_copies_precede_renamed_archives(self):
         personal, work = self.home / "personal", self.home / "work"

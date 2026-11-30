@@ -195,7 +195,7 @@ def read_index(obs_state: Path, now_ms: int, roots: list[Root], task_ids: list[s
         conn.close()
     coverage = {root.path: None for root in roots}
     outside = []
-    for row in files.values():
+    for row in files.values() if roots else ():
         root = _root_of(Path(row["path"]), roots)
         if root is None:
             outside.append(row["path"])
