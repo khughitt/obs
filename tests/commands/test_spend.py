@@ -1,5 +1,5 @@
 """`obs spend baseline | watch | replay | seed-history` through the binary, over temp state,
-a temp index and temp Codex stores; `notify-send` cannot run (PATH is an empty directory)."""
+a temp index and temp Codex stores; `notify-send` cannot run (PATH holds only fixture commands)."""
 import contextlib
 import fcntl
 import hashlib
@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
+from support.hq_homes import hq_path
 from support.harness_metadata import DECLARATIONS
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -66,7 +67,7 @@ class Base(unittest.TestCase):
         config = self.tmp / "cfg" / "ops"
         config.mkdir(parents=True)
         (config / "obs.toml").write_text(SPEND_TOML)
-        self.env = {"PATH": str(self.bin), "HOME": str(self.home), "USER": "fixture",
+        self.env = {"PATH": hq_path(str(self.bin)), "HOME": str(self.home), "USER": "fixture",
                     "XDG_CONFIG_HOME": str(self.tmp / "cfg"), "XDG_STATE_HOME": str(self.tmp / "xdg-state"),
                     "OBS_CLAUDE_PROJECTS": str(self.home / "claude-projects")}
 

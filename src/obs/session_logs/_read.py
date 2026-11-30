@@ -64,13 +64,12 @@ def at_ms(at) -> int | None:
     return int(when.timestamp() * 1000)
 
 
-def root_label(root: sp.Root) -> str:
-    return f"{root.home}:{root.path.name}"
-
-
 def root_for(place: Place, roots: list[sp.Root]) -> sp.Root:
-    """The root a store place lies under: its relpath begins with the root's name."""
-    return next(r for r in roots if r.home == place.home and place.relpath.startswith(r.path.name + "/"))
+    """The declared store containing a place's home-relative path."""
+    root = sp.root_for_ref(place.home, place.relpath, roots)
+    if root is None:
+        raise ValueError(f"{ref(place)} is under no declared store")
+    return root
 
 
 def shown(path, roots) -> str | None:
@@ -178,7 +177,7 @@ def components(entries: list[Entry], scope: str, roots: list[sp.Root]) -> list[l
         return n
     owner: dict[tuple, int] = {}
     for n, entry in enumerate(entries):
-        logical = root_for(entry.place, roots).path.parent / entry.place.relpath
+        logical = root_for(entry.place, roots).home_path / entry.place.relpath
         if entry.place.harness == "codex":
             stem = PurePosixPath(entry.place.relpath).stem
             found = sp.filename_identity(logical, roots)
@@ -210,29 +209,52 @@ def _link(link: dict) -> dict:
             if key not in {"rule", "copy_basis", "copy_rule", "copy_scope"}}
 
 
-def decoded(output: FileOutput, place: Place, raw: bool = False) -> FileRead:
+def _translate_refs(value, labels):
+    """Project normalized decoder references into the reader's declared root names."""
+    if isinstance(value, list):
+        return [_translate_refs(item, labels) for item in value]
+    if not isinstance(value, dict):
+        return value
+    result = {}
+    for key, item in value.items():
+        if key in ("ref", "original", "peer") and isinstance(item, str):
+            label, slash, suffix = item.partition("/")
+            result[key] = labels.get(label, label) + slash + suffix
+        else:
+            result[key] = _translate_refs(item, labels)
+    return result
+
+
+def decoded(output: FileOutput, place: Place, raw: bool = False, *, labels=None) -> FileRead:
     """Keep normalized turn evidence in memory and project the historical stream on emission."""
     if place.harness == 'agy':
         raise ValueError('Antigravity session-logs needs reader support: obs-b09712')
     session = output.objects["session"]
     header = {key: value for key, value in session["header"].items()
               if key not in {"subagent_basis", "child_basis", "recorded_identity"}}
+    links = [_link(link) for link in session["links"]]
+    path_facts = output.objects["file"]["path_facts"]
+    if labels:
+        header = _translate_refs(header, labels)
+        links = _translate_refs(links, labels)
+        path_facts = _translate_refs(path_facts, labels)
     records, unparsed = [], []
     raw_of = {}
     for item in output.objects.values():
         if item.get("object") == "record":
             record = {key: value for key, value in item.items() if key != "raw"}
-            record["store"] = place.store
+            if labels:
+                record = _translate_refs(record, labels)
+            record.update(home=place.home, profile=place.profile, store=place.store)
             record["role"], record["role_basis"] = _roles.published(record, header)
             records.append(record)
         elif item.get("object") == "unparsed":
             text = item["raw"].encode("utf-8", errors="surrogateescape").decode("utf-8", errors="replace")
-            unparsed.append({"type": "unparsed", "ref": item["ref"], "reason": item["reason"],
+            unparsed.append({"type": "unparsed", "ref": ref(place, item["line"]), "reason": item["reason"],
                              "_raw": text, "_line": item["line"]})
         if raw and item.get("object") in {"record", "unparsed"}:
             raw_of[item["line"]] = item["raw"].encode("utf-8", errors="surrogateescape")
-    return FileRead(place, records, unparsed, header, [_link(link) for link in session["links"]], raw_of,
-                    output.objects["file"]["path_facts"])
+    return FileRead(place, records, unparsed, header, links, raw_of, path_facts)
 
 
 def load(group: list[Entry], roots: list[sp.Root], client, facts=None, raw=False) -> dict[int, Loaded]:
@@ -251,7 +273,7 @@ def load(group: list[Entry], roots: list[sp.Root], client, facts=None, raw=False
             continue
         path, size = opened
         place = entry.place if path == entry.path else sp.place_of(path, roots)
-        logical = path if place.store != "replayed" else root_for(place, roots).path.parent / place.relpath
+        logical = path if place.store != "replayed" else root_for(place, roots).home_path / place.relpath
         source = {"path": str(logical), "size": size}
         if logical != path or not path.is_absolute():
             source["read_path"] = str(path.absolute())
@@ -261,6 +283,14 @@ def load(group: list[Entry], roots: list[sp.Root], client, facts=None, raw=False
         return out
     root_args = ([{"harness": root.harness, "path": str(root.path)} for root in roots]
                  if any(entry.place.store != "explicit" for entry, _place, _size in entries) else [])
+    labels = {}
+    if root_args:
+        for root in roots:
+            wire_label = f"{root.observed['root']['home']}:{root.path.name}"
+            if wire_label in labels and labels[wire_label] != root.label:
+                raise decoder.DecoderError(f"ambiguous decoder store label {wire_label}")
+            labels[wire_label] = root.label
+    changed_labels = {wire: declared for wire, declared in labels.items() if wire != declared}
     outputs = client.request(sources, roots=root_args, raw=raw)
     unresolved = {thread for output in outputs.values() for thread in output.objects["session"]["unresolved_forks"]}
     context = []
@@ -284,7 +314,7 @@ def load(group: list[Entry], roots: list[sp.Root], client, facts=None, raw=False
         if output.status != "ok":
             out[id(entry)] = Loaded(failure=output.status)
             continue
-        read = decoded(output, place, raw=raw)
+        read = decoded(output, place, raw=raw, labels=changed_labels)
         out[id(entry)] = Loaded(read=read, size=size, turns=st.turns(read))
     return out
 
@@ -369,7 +399,7 @@ def index_block(facts: sp.IndexFacts, roots: list[sp.Root], now_ms: int) -> dict
     return {"state": facts.state, "reason": facts.reason or None, "schema": facts.schema,
             "last_complete_run": iso(last),
             "age_minutes": (now_ms - last) // 60_000 if last is not None else None,
-            "coverage_start": {root_label(root): iso(facts.coverage_start.get(root.path))
+            "coverage_start": {root.label: iso(facts.coverage_start.get(root.path))
                                for root in roots},
             "rows_outside_roots": facts.rows_outside_roots,
             "outside_root_paths": list(facts.outside_root_paths)}

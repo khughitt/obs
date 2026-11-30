@@ -12,13 +12,14 @@ from unittest import mock
 
 from obs.session_logs import _place as sp
 from support.session_logs_harness import PATHS, build_index, install_stubs, materialize, ref_of, \
-    write_task_fixture
+    run_cli, write_task_fixture
 from obs.session_logs._lines import ref
 from obs.index import db
 from obs.collect import pipeline
 from obs.index import db
 from obs.harness import stores
 from support import tasks_stubs
+from support.hq_homes import hq_path
 
 CA_ID = "c0000000-0000-4000-8000-00000000000a"
 CW_ID = "c0000000-0000-4000-8000-00000000000b"
@@ -45,7 +46,7 @@ class PlaceTest(unittest.TestCase):
         self.tmp = Path(tmp.name)
         self.home = materialize("home", self.tmp)
         self.state = self.tmp / "state"
-        self.env = {"HOME": str(self.home)}
+        self.env = {"HOME": str(self.home), "PATH": hq_path()}
         self.roots = sp.roots(self.env)
         self.now = int(time.time() * 1000)
 
@@ -73,6 +74,39 @@ class PlaceTest(unittest.TestCase):
 
     def shapes(self, found):
         return sorted((c.relation, c.place.relpath, c.state) for c in found)
+
+    def test_reader_uses_the_declared_home_name_profile_and_relative_path(self):
+        home = self.home / ".operator"
+        store = home / "data/projects"
+        path = store / "project" / f"{CA_ID}.jsonl"
+        path.parent.mkdir(parents=True)
+        shutil.copyfile(self.path("CA"), path)
+        payload = {"schema": 1, "homes": {
+            "analyst": {"harness": "claude-code", "profile": "work", "path": str(home),
+                        "stores": {"live": str(store)}},
+            "codex": {"harness": "codex", "profile": "personal", "path": str(home),
+                      "stores": {"live": str(home / "codex/sessions"),
+                                 "archived": str(home / "codex/archive")}},
+            "agy": {"harness": "agy", "profile": "personal", "path": str(home),
+                    "stores": {"live": str(home / "agy/brain")}},
+        }}
+        hq = self.tmp / "hq"
+        hq.write_text(f"#!/usr/bin/python3\nprint({json.dumps(payload)!r})\n")
+        hq.chmod(0o755)
+        env = {"HOME": str(self.home), "PATH": str(self.tmp)}
+        roots = sp.roots(env)
+        self.assertIn("analyst", [root.home for root in roots])
+        place = sp.place_of(path, roots)
+        self.assertEqual((place.profile, place.store, ref(place)),
+                         ("work", "live", f"analyst:data/projects/project/{CA_ID}.jsonl"))
+        code, objects, stderr = run_cli(["show", ref(place), "--lines", "1-8"], env, self.tmp)
+        self.assertEqual(code, 0, stderr)
+        records = [row for row in objects if row["type"] == "record"]
+        self.assertEqual(records[0]["ref"], ref(place) + "#L1")
+        self.assertEqual({(row["home"], row["profile"]) for row in records}, {("analyst", "work")})
+        coverage = objects[-1]
+        self.assertIn(("analyst:data/projects", "work"),
+                      [(row["root"], row["profile"]) for row in coverage["roots"]])
 
 
     def test_state_dir_agrees_with_obs(self):
@@ -279,7 +313,7 @@ class PlaceTest(unittest.TestCase):
         """XK holds a later session_meta for f9: the index keeps rows under f9 for XK's file,
         and XK is f9's child by its first session_meta's parent."""
         home = materialize("turns", self.tmp)
-        roots = sp.roots({"HOME": str(home)})
+        roots = sp.roots({"HOME": str(home), "PATH": hq_path()})
         build_index(self, home, self.tmp / "turns-state", self.now)
         facts = sp.read_index(self.tmp / "turns-state" / "obs", self.now, roots, [])
         found = sp.candidates("01900000-0000-7000-8000-0000000000f9", roots, facts)

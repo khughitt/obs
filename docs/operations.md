@@ -93,14 +93,13 @@ and human turns, the missing row is marked superseded so session reports do not
 count it twice. An older schema/extractor triggers reparse of
 present files; missing files cannot supply newly added evidence.
 
-Claude roots default to `~/.claude/projects` and `~/.claude-work/projects`;
-`OBS_CLAUDE_PROJECTS` replaces both with one directory. Codex roots default to
-`sessions` and `archived_sessions` under `~/.codex` and `~/.codex-work`;
-`OBS_CODEX_SESSIONS` replaces all defaults with one directory or an OS-path-separated
-list. Antigravity roots come from the pinned decoder's home discovery;
-`OBS_AGY_BRAIN` replaces them with one `brain` directory. Setting every selected
-decoded harness's override keeps discovery off the default home. Pi is part of
-the default index population. `OBS_PI_SESSIONS` replaces its CLI/RPC store.
+Default transcript roots come from `hq homes --json` schema 1 on `PATH`, including
+declared work homes and Codex archives. A missing command, invalid registry, or missing
+declaration for a selected default harness fails discovery. The pinned decoder enumerates
+files under those roots. `OBS_CLAUDE_PROJECTS`, `OBS_AGY_BRAIN` and `OBS_PI_SESSIONS`
+each replace a harness's roots with one directory. `OBS_CODEX_SESSIONS` accepts one
+directory or an OS-path-separated list. Setting an override for every selected harness
+lets the index run without HQ store discovery.
 For a full isolated run, set `OBS_CLAUDE_PROJECTS`, `OBS_CODEX_SESSIONS`,
 `OBS_AGY_BRAIN` and `OBS_PI_SESSIONS` to explicit test-owned directories.
 An absent or empty override selects defaults.
@@ -173,8 +172,8 @@ archive read-path aliases. Fresh source failures still appear in `observed_error
 The five metadata consumers read published top-level `identity`, `usage_source`,
 `run_diagnostics` and `command_diagnostics` as applicable, never opaque decoder
 resume data. Historical missing or null metadata remains unknown; no backfill or
-migration is required. Store defaults and project header selection come from the
-pin; OBS overrides replace each harness's roots before enumeration. Project CWD
+migration is required. Store defaults come from HQ. The pinned decoder selects project
+headers. Project CWD
 selection stops at its first applicable record within 50 lines; session-log recorded
 identity retains its independent 50-line window.
 
@@ -454,6 +453,11 @@ component other than `tool:` or `declared:`. An `--until` before `--since` is a
 usage error, exit 2.
 
 ## Session investigation and diagnosis
+
+The reader searches the HQ-declared Claude Code and Codex stores. It uses the declared
+home key, profile and store name in coverage and references. Ref paths are relative to the
+declared home directory. The pinned decoder still applies its native filename and copy
+rules. Index overrides do not change what the reader searches.
 
 `bin/session-logs search --task demo-000001 --pretty` finds local session records;
 `bin/session-logs show SESSION_ID --turn --pretty` reads turns.

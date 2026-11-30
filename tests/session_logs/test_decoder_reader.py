@@ -6,6 +6,7 @@ import unittest
 
 from obs.decoder import Client
 from obs.session_logs import _read
+from support.hq_homes import hq_path
 from support.session_logs_harness import FIXTURES, OBS
 
 
@@ -90,7 +91,7 @@ class DiscoveryRoots(unittest.TestCase):
             agy.parent.mkdir(parents=True)
             agy.write_text('{}\n')
 
-    def test_reader_lists_supported_roots_with_one_discovery_process(self):
+    def test_reader_lists_hq_roots_with_one_decoder_discovery_process(self):
         from unittest.mock import patch
         from obs import decoder
         from obs.session_logs import _place
@@ -102,29 +103,12 @@ class DiscoveryRoots(unittest.TestCase):
         expected = ['discover']
         for harness, path in self.ROOTS:
             expected.extend(['--root', f'{harness}={self.home / path}'])
-        self.assertEqual([call.args[0][4:] for call in run.call_args_list], [expected])
+        registry_command, decoder_command = [call.args[0] for call in run.call_args_list]
+        self.assertEqual(registry_command, ['hq', 'homes', '--json'])
+        self.assertEqual(decoder_command[4:], expected)
         self.assertEqual([(root.harness, root.path) for root in roots],
                          [(harness, self.home / path) for harness, path in self.ROOTS[:-1]])
         self.assertCountEqual(_place.list_files(roots, None, fresh=False).files, self.transcripts)
-
-    def test_missing_caller_home_uses_account_home_instead_of_ambient_home(self):
-        import os
-        import pwd
-        from types import SimpleNamespace
-        from unittest.mock import patch
-        from obs import decoder
-        from obs.session_logs import _place
-
-        del self.env['HOME']
-        ambient = self.root / 'ambient'
-        ambient.mkdir()
-        with (patch.dict(os.environ, HOME=str(ambient)),
-              patch.object(pwd, 'getpwuid', return_value=SimpleNamespace(pw_dir=str(self.home))) as account,
-              patch.object(decoder, 'discover', return_value=[]) as discover):
-            _place.roots(self.env)
-        account.assert_called_once_with(os.getuid())
-        self.assertEqual(discover.call_args.kwargs['roots'],
-                         [{'harness': harness, 'path': str(self.home / path)} for harness, path in self.ROOTS])
 
     def test_show_and_search_refuse_unindexed_agy_from_reader_home_only(self):
         import json
@@ -144,7 +128,8 @@ class DiscoveryRoots(unittest.TestCase):
         from obs.session_logs import _place
 
         root = _place.Root('claude-code', 'claude', 'personal', 'live', self.home / '.claude/projects',
-                           env=self.env, observed={'unsupported_sessions': {self.AGY_ID}})
+                           self.home / '.claude', env=self.env,
+                           observed={'unsupported_sessions': {self.AGY_ID}})
         facts = _place.read_index(self.state / 'obs', 1794441600000, [root], [])
         self.assertEqual(facts.state, 'absent')
         self.assertFalse(_place.unsupported_agy_session(self.OVERRIDE_AGY_ID, [root], facts))
@@ -461,7 +446,7 @@ class SnapshotConsistency(unittest.TestCase):
             path = root / 'copy.jsonl'
             path.write_text('{"type":"user","sessionId":"s","message":{"content":"hello"}}\n')
             with Client({'HOME': temporary, 'PATH': '/usr/bin:/bin'}, OBS, harnesses=('claude-code', 'codex')) as client:
-                roots = _place.roots({'HOME': temporary}, client)
+                roots = _place.roots({'HOME': temporary, 'PATH': hq_path()}, client)
                 place = Place('claude-code', 'claude', 'personal', 'replayed', 'projects/p/s.jsonl', path)
                 entry = _read.store_entry(place, path, None, False, roots)
                 read = _read.load([entry], roots, client)[id(entry)].read
@@ -499,7 +484,7 @@ class SnapshotConsistency(unittest.TestCase):
             write(parent, [meta(parent_id), started('inherited'), complete('inherited')])
             write(child, [meta(child_id, parent=parent_id), meta(parent_id),
                           started('inherited'), complete('inherited')], 'bad\n')
-            env = {'HOME': temporary, 'PATH': '/usr/bin:/bin'}
+            env = {'HOME': temporary, 'PATH': hq_path()}
             with Client(env, OBS, harnesses=('claude-code', 'codex')) as client:
                 roots = _place.roots(env, client)
                 place = _place.place_of(child, roots)

@@ -1,0 +1,24 @@
+#!/usr/bin/python3
+"""An isolated HQ registry for fixture homes, regardless of the host's installed HQ."""
+
+import json
+from pathlib import Path
+import sys
+
+assert sys.argv[1:] == ["homes", "--json"]
+home = Path.home()
+homes = {}
+for name, harness, profile, relative, live in (
+    ("claude", "claude-code", "personal", ".claude", "projects"),
+    ("claude-work", "claude-code", "work", ".claude-work", "projects"),
+    ("codex", "codex", "personal", ".codex", "sessions"),
+    ("codex-work", "codex", "work", ".codex-work", "sessions"),
+    ("agy", "agy", "personal", ".gemini/antigravity-cli", "brain"),
+    ("pi", "pi", "personal", ".pi/agent", "sessions"),
+):
+    path = home / relative
+    stores = {"live": str(path / live)}
+    if harness == "codex":
+        stores["archived"] = str(path / "archived_sessions")
+    homes[name] = {"harness": harness, "profile": profile, "path": str(path), "stores": stores}
+print(json.dumps({"schema": 1, "homes": homes}))

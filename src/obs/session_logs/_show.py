@@ -16,7 +16,7 @@ from obs.session_logs import _place as sp
 from obs.session_logs._lines import lines as physical_lines, ref, sha256 as line_sha256
 from obs.session_logs._read import COLLAPSED, FORMAT, Entry, Failure, Loaded, capped, cut_text, \
     explicit_entry, index_block, load, missing_item, public, raw_lines, \
-    root_for, root_label, root_states, shaped, store_entry
+    root_for, root_states, shaped, store_entry
 from obs.session_logs._lines import FileRead
 from obs.session_logs._read import CLASSIFIER
 from obs.session_logs import _sessions as ss
@@ -199,14 +199,14 @@ class _Show:
         """A file or record ref's candidates: the file itself first, then, when it is its
         identity's own file, its identity's other relations (never another own file)."""
         target = self.target
-        root = next((r for r in self.roots if r.home == target.home
-                     and (target.path or "").startswith(r.path.name + "/")), None)
+        root = sp.root_for_ref(target.home, target.path, self.roots)
         if root is None:
             return []
-        logical = ref(sp.place_of(root.path.parent / (target.path or ""), self.roots))
-        naming = sp.path_facts(root.path.parent / (target.path or ""), self.roots)
-        stem = naming["session"] if naming is not None else PurePosixPath(target.path or "").stem
-        rollout = sp.filename_identity(root.path.parent / (target.path or ""), self.roots)
+        path = root.home_path / target.path
+        logical = ref(sp.place_of(path, self.roots))
+        naming = sp.path_facts(path, self.roots)
+        stem = naming["session"] if naming is not None else PurePosixPath(target.path).stem
+        rollout = sp.filename_identity(path, self.roots)
         found = self._candidates(rollout["thread"] if rollout else stem)
         mine = next((c for c in found if ref(c.place) == logical), None)
         if mine is None:
@@ -297,7 +297,7 @@ class _Show:
             return
         self.scanned += 1
         if entry.place.store != "explicit":
-            label = root_label(root_for(entry.place, self.roots))
+            label = root_for(entry.place, self.roots).label
             self.root_reads[label] += 1
             self.root_bytes[label] += item.size
         if candidate is not None and candidate.state == "changed":

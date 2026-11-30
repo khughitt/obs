@@ -7,6 +7,7 @@ import time
 import unittest
 
 from obs.session_logs import _place as sp
+from support.hq_homes import hq_path
 from support.session_logs_harness import read_place, read_places
 from obs.session_logs import _sessions as ss
 from support.session_logs_harness import CAPTURES, FIXTURES, PATHS, build_index, materialize, ref_of
@@ -63,7 +64,7 @@ class HomeTest(unittest.TestCase):
         self.tmp = Path(tmp.name)
         self.home = materialize("home", self.tmp)
         self.state = self.tmp / "state"
-        self.roots = sp.roots({"HOME": str(self.home)})
+        self.roots = sp.roots({"HOME": str(self.home), "PATH": hq_path()})
         self.now = int(time.time() * 1000)
 
     def index(self):

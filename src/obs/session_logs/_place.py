@@ -7,7 +7,6 @@ import glob
 import hashlib
 import os
 from pathlib import Path
-import pwd
 import sqlite3
 import stat
 
@@ -17,9 +16,7 @@ from obs.session_logs._lines import Place, lines
 from obs import decoder
 
 STALE_MS = 2 * 3_600_000  # twice the hourly index timer's period
-NAMING_RULE = ("home: the root's parent directory name without its leading dot; store: "
-               "archived for an archived_sessions root, else live; profile: work when the "
-               "home name ends in -work, else personal")
+NAMING_RULE = "home: HQ registry key; profile and store: declared by hq homes; ref path: home-relative"
 RELATIONS = ("own", "child", "inherited", "alias", "mismatch")
 _CHUNK = 1 << 20
 OUTSIDE_SAMPLE = 20
@@ -34,9 +31,14 @@ class Root:
     profile: str
     store: str
     path: Path
+    home_path: Path
     env: dict = field(default_factory=dict, compare=False, repr=False)
     client: object = field(default=None, compare=False, repr=False)
     observed: dict = field(default_factory=dict, compare=False, repr=False)
+
+    @property
+    def label(self) -> str:
+        return f"{self.home}:{self.path.relative_to(self.home_path).as_posix()}"
 
 
 CHECKOUT = Path(__file__).resolve().parents[3]
@@ -52,15 +54,20 @@ def _agy_identity(row: dict) -> str | None:
 
 def roots(env: dict, client=None) -> list[Root]:
     """The decoder's ordered root and listing evidence, with obs's run context."""
-    home = Path(env["HOME"] if "HOME" in env else pwd.getpwuid(os.getuid()).pw_dir)
-    defaults = decoder.discovery_defaults(env, CHECKOUT, harnesses=stores.HARNESSES)
-    requested = [{"harness": harness, "path": str(home / path)}
-                 for harness, paths in defaults.items() for path in paths]
+    declarations = {str(store.path): store for store in stores.declared_roots(env, stores.HARNESSES)}
+    requested = [{"harness": store.harness, "path": path} for path, store in declarations.items()]
     found = decoder.discover(env, CHECKOUT, roots=requested, harnesses=stores.HARNESSES)
+    observed_roots = {row["path"]: row for row in found if row["object"] == "root"}
+    if ({path: row["harness"] for path, row in observed_roots.items()}
+            != {path: store.harness for path, store in declarations.items()}):
+        raise decoder.DecoderError("The decoder did not report the HQ-declared store roots")
     unsupported = {ident for row in found if (ident := _agy_identity(row)) is not None}
-    roots = [Root(row["harness"], row["home"], row["profile"], row["store"], Path(row["path"]),
-                  env, client, {"root": row, "files": [], "unsupported_sessions": unsupported})
-             for row in found if row["object"] == "root" and row["harness"] in stores.READER_HARNESSES]
+    roots = []
+    for path, entry in declarations.items():
+        if entry.harness in stores.READER_HARNESSES:
+            roots.append(Root(entry.harness, entry.home, entry.profile, entry.kind, entry.path,
+                              entry.home_path, env, client,
+                              {"root": observed_roots[path], "files": [], "unsupported_sessions": unsupported}))
     for row in found:
         if row["object"] == "file":
             root = _root_of(Path(row["path"]), roots)
@@ -131,6 +138,14 @@ def _root_of(path: Path, roots: list[Root]) -> Root | None:
     parts = path.parts  # a parts prefix: Path.is_relative_to is slow over every index row
     held = [root for root in roots if parts[:len(root.path.parts)] == root.path.parts]
     return max(held, key=lambda root: len(root.path.parts)) if held else None
+
+
+def root_for_ref(home: str, relpath: str, roots: list[Root]) -> Root | None:
+    """Locate the most specific declared store covering a home-relative ref."""
+    parents = Path(relpath).parents
+    held = [root for root in roots if root.home == home
+            and root.path.relative_to(root.home_path) in parents]
+    return max(held, key=lambda root: len(root.path.parts), default=None)
 
 
 def read_index(obs_state: Path, now_ms: int, roots: list[Root], task_ids: list[str]) -> IndexFacts:
@@ -222,18 +237,23 @@ def _discover(roots):
                             roots=[{"harness": root.harness, "path": str(root.path)} for root in roots], harnesses=stores.HARNESSES)
 
 
+def _coverage_entry(root: Root, row: dict) -> dict:
+    entry = {key: value for key, value in row.items()
+             if key not in {"schema", "decoder", "object", "path", "aliases"}}
+    entry.update(home=root.home, profile=root.profile, store=root.store, files=0, bytes=0)
+    return entry
+
+
 def list_files(roots: list[Root], since_ms: int | None, fresh=True) -> Listing:
     """Apply the reader's mtime selection to normalized discovery evidence."""
     evidence = _discover(roots) if fresh else [item for root in roots
         for item in [root.observed["root"], *root.observed["files"]]]
+    declared = {str(root.path): root for root in roots}
     entries, files, aliases, skipped = [], [], [], 0
     for row in evidence:
         if row["object"] == "root":
-            entry = {key: value for key, value in row.items()
-                     if key not in {"schema", "decoder", "object", "path", "aliases"}}
-            entries.append(entry)
+            entries.append(_coverage_entry(declared[row["path"]], row))
             aliases.extend(Path(item["path"]) for item in row.get("aliases", []))
-            entry["files"], entry["bytes"] = 0, 0
             continue
         root = _root_of(Path(row["path"]), roots)
         entry = entries[next(n for n, item in enumerate(roots) if item.path == root.path)]
@@ -248,14 +268,7 @@ def list_files(roots: list[Root], since_ms: int | None, fresh=True) -> Listing:
 
 def discovery_states(roots):
     """Coverage for id lookup uses the same normalized root observations."""
-    result = []
-    for root in roots:
-        row = root.observed["root"]
-        item = {key: value for key, value in row.items()
-                if key not in {"schema", "decoder", "object", "path", "aliases"}}
-        item.update(files=0, bytes=0, root=f"{root.home}:{root.path.name}")
-        result.append(item)
-    return result
+    return [dict(_coverage_entry(root, root.observed["root"]), root=root.label) for root in roots]
 
 
 def _output(path: Path, root: Root, size: int):
@@ -293,12 +306,12 @@ def path_facts(path: Path, roots: list[Root]) -> dict:
 
 def place_of(path: Path, roots: list[Root], store: str | None = None) -> Place:
     """The logical place of a path under a root, whether or not the file exists; the ref
-    path is relative to the home directory (the root's parent)."""
+    path is relative to the declared home directory."""
     root = _root_of(path, roots)
     if root is None:
         raise ValueError(f"{path} is under no store root")
     return Place(root.harness, root.home, root.profile, store or root.store,
-                 path.relative_to(root.path.parent).as_posix(), path)
+                 path.relative_to(root.home_path).as_posix(), path)
 
 
 @dataclass
