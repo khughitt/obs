@@ -97,7 +97,7 @@ def lore_context_view(args, state_dir, env, *, now_ms):
         before = {'sha256': lore_context.digest(before_receipt),
                   'seal': lore_context.load_seal(args.seal, before_receipt), 'receipt': before_receipt}
     roots = lore_roots(env)
-    native_roots = stores.configured_roots(env, CHECKOUT, harnesses=('claude-code', 'codex'))
+    native_roots = stores.configured_roots(env, harnesses=('claude-code', 'codex'))
     conn = db.open_index_readonly(state_dir)
     try:
         with db.read_snapshot(conn), IndexClient(env, CHECKOUT, pinned_revision(CHECKOUT), roots=native_roots,
