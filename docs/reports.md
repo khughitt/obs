@@ -229,6 +229,7 @@ obs report lore-context --receipt BEFORE
 obs report lore-context --receipt BEFORE --seal-input SEAL_INPUT --write-seal SEAL
 obs report lore-context --since D --until D --capture-input INPUT --write-receipt AFTER \
   --before-receipt BEFORE --seal SEAL
+obs dashboard build --out PAGE_DIR --lore-context-receipt BEFORE --lore-context-seal SEAL
 obs dashboard build --out PAGE_DIR --lore-context-receipt AFTER
 ```
 
@@ -237,9 +238,17 @@ day included) from the read-only index, plus one pinned-decoder pass over each
 selected Claude Code and Codex file for decoder 27's delivery facts. It writes a
 private `lore-context-receipt/1` of pseudonymous per-session numeric rows: no text,
 command line or native path. The capture input (`lore-context-input/1`) names the
-route set, sources, cutovers, Band attempt root, projection status and proposed
-threshold. It cannot declare a verdict; completeness comes from the index's
-latest complete run (it must start at or after the window end) and the files.
+route set, sources, dated cutovers (`harness`, home directory name, `selected` or
+`reverted`, evidence), Band attempt root, projection status and proposed threshold;
+the receipt keeps it without the Band path, plus the digest of the input as given.
+It cannot declare a verdict; completeness comes from the index's latest complete run
+(it must start at or after the window end) and the files. A file the decoder cannot
+read leaves its harness incomplete rather than ending the capture. Each row carries
+its harness home, task size and complexity (when every task the session started is
+rated) and its exposure: `static` before its home's first cutover, `selected` or
+`reverted` after one, `mixed` when a cutover falls inside the session. A before window
+cannot contain a cutover; an after capture must name its cutovers and repeat the
+sealed routes and threshold.
 
 Replay reads only the receipt. Receipts and seals are canonical JSON published
 atomically to a new path; a different document at that path is refused, an edited
@@ -258,8 +267,12 @@ inventory is unavailable. Neither clears a breach. Whole-session means use compl
 sessions only, as exact Lore bytes (global file, verified Codex user-instructions
 segment) and an upper bound adding mixed text (hooks, skill listings, Lore file
 reads, unsegmented AGENTS.md). A claimed reduction needs the after upper bound below
-the before lower bound. Unassigned sessions, exclusions (crossing, unfinished,
-superseded) and unmeasured reasons stay visible. Codex launches are unmeasured
+the before lower bound. Cells also split by exposure; the comparison pairs static
+before cells with selected after cells of the same project, harness and role, and a
+launch change appears only between two evaluable verdicts. A launch with no hook
+additional-context piece is unmeasured: no hook record proves zero hook text.
+Unassigned sessions, exclusions (crossing, unfinished, superseded) and unmeasured
+reasons stay visible. Codex launches are unmeasured
 until its hooks are decoded; Antigravity and Pi are listed as unobservable.
 
 Comparison-estimated tokens divide summed bytes by a fixed 4 bytes per token in

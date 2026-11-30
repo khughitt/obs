@@ -60,6 +60,14 @@ class Build(unittest.TestCase):
         report = json.loads(json.dumps(lore_context.report(value)))
         self.assertEqual(panel, {"status": "ok", **report})
         self.assertNotIn("rows", panel)
+        seal = lore_context.seal(value, {"routes": ["r"], "projection": {"status": "supported"},
+                                         "threshold_bytes": 100_000}, 0)
+        lore_context.write(self.root / "seal.json", seal)
+        snapshot.build(self.state, self.out, NOW, 30, self.env, "fixture", run_names=empty_resolve,
+                       declarations=DECLARATIONS, lore_context_receipt=path, lore_context_seal=self.root / "seal.json")
+        sealed = snapshot.read_snapshot(self.out)["lore_context"]
+        self.assertEqual((sealed["threshold"], sealed["cells"][0]["verdict"]),
+                         ({"bytes": 100_000, "status": "sealed"}, "in_range"))
         previous = (self.out / "snapshot.js").read_bytes()
         path.write_text("{}\n")
         with self.assertRaises(lore_context.ReceiptError):

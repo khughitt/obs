@@ -728,20 +728,25 @@ def _replace(path, data):
     os.replace(temporary, path)
 
 
-def lore_context_panel(receipt_path):
+def lore_context_panel(receipt_path, seal_path=None):
     """The comparison panel's data: a replayed receipt's cells and verdicts, never its
-    per-session rows. Without a receipt the panel is unavailable; a supplied receipt that
-    fails validation fails the build."""
+    per-session rows, under its seal when one is given. Without a receipt the panel is
+    unavailable; a supplied receipt or seal that fails validation fails the build."""
     if receipt_path is None:
+        if seal_path is not None:
+            raise ValueError("a lore-context seal needs its receipt")
         return {"status": "unavailable", "reason": "no_receipt"}
-    return {"status": "ok", **lore_context.report(lore_context.load(receipt_path))}
+    receipt = lore_context.load(receipt_path)
+    seal_value = None if seal_path is None else lore_context.load_seal(seal_path, receipt)
+    return {"status": "ok", **lore_context.report(receipt, seal_value=seal_value)}
 
 
 def build(state_dir, out_dir, now_ms, days, env, host, *, settled_only=False,
-             run=subprocess.run, run_names=subprocess.run, declarations, lore_context_receipt=None):
+             run=subprocess.run, run_names=subprocess.run, declarations, lore_context_receipt=None,
+             lore_context_seal=None):
     """Write snapshot.js and the page into out_dir. A failure before the write
     leaves the previous snapshot in place; a section error is written and returned."""
-    panel = lore_context_panel(lore_context_receipt)
+    panel = lore_context_panel(lore_context_receipt, lore_context_seal)
     tz = calendar.zone(env)
     conn = db.open_index_readonly(state_dir)
     try:

@@ -17,7 +17,8 @@ obs dashboard --pretty summary --graph-height 2 --color auto
 
 `--lore-context-receipt PATH` adds the dated Lore context comparison panel, replayed
 from that receipt exactly as `obs report lore-context --receipt` shows it, without its
-per-session rows. Without it the panel reads unavailable; an invalid receipt fails the
+per-session rows; `--lore-context-seal PATH` applies a before receipt's seal, as
+`--seal` does for the report. Without it the panel reads unavailable; an invalid receipt fails the
 build and keeps the previous snapshot. A rebuild never turns an old receipt into a
 current observation: the panel shows the receipt's window and capture date.
 

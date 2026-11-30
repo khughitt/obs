@@ -12,8 +12,9 @@ assumed zero. Three questions are kept apart:
 
 - **Launch (F, H).** F is the initial global instruction file, H every initial hook
   additional-context string, both at the first-response anchor the environment view uses.
-  A launch is measured only when both are known; a launch with no hook text counts as zero
-  only when a SessionStart hook record shows the hooks ran.
+  A launch is measured only when both are known. A launch with no hook additional-context
+  piece is unmeasured (`hooks_unverified`): a hook record's own content does not show what
+  its output added to the context, so no record proves a zero.
 - **Whole session.** Each delivered piece goes to one timing bin (initial, automatic
   re-injection, later hook, later with an unknown trigger) as exact Lore bytes (the global
   file, a verified Codex user-instructions segment) or a mixed upper bound (hook text, skill
@@ -36,7 +37,8 @@ CHANNELS = ("global_file", "hooks", "skills", "tool_output")
 LAUNCH_HARNESSES = ("claude-code",)
 GLOBAL_FILES = {"claude-code": "CLAUDE.md"}
 HOOK_KINDS = ("hook_additional_context",)
-HOOK_RECORDS = ("hook_success", "hook_non_blocking_error", "hook_blocking_error")
+SIZES = ("xs", "s", "m", "l", "xl")
+COMPLEXITIES = ("low", "mid", "high")
 START_EVENTS = ("SessionStart",)
 
 
@@ -56,6 +58,30 @@ def _home(path, harness):
 def global_file(path, harness):
     home = _home(path, harness)
     return None if home is None or harness not in GLOBAL_FILES else str(Path(home) / GLOBAL_FILES[harness])
+
+
+def home_label(path, harness):
+    """The harness home's directory name (`.claude`, `.claude-work`, `.codex`), never a full path."""
+    parts = Path(path).parts
+    for marker in ("projects", "sessions"):
+        if marker in parts and parts.index(marker) > 0:
+            return parts[parts.index(marker) - 1]
+    return None
+
+
+def task_mix(conn, row):
+    """The largest size and complexity among tasks this session started or resumed, or None
+    when any is unrated or none was started (as usage-trend rates a cohort session)."""
+    key = f"{row['harness']}:{row['session_id']}"
+    rated = conn.execute(
+        "SELECT r.size, r.complexity, r.missing_since_ms FROM task_events e LEFT JOIN task_records r "
+        "USING (task_id) WHERE e.session_key = ? AND e.kind IN ('start', 'resume') GROUP BY e.task_id",
+        (key,)).fetchall()
+    if not rated or any(missing is not None or size not in SIZES or level not in COMPLEXITIES
+                        for size, level, missing in rated):
+        return None
+    return {"size": max((size for size, _, _ in rated), key=SIZES.index),
+            "complexity": max((level for _, level, _ in rated), key=COMPLEXITIES.index)}
 
 
 def _role(row):
@@ -134,14 +160,18 @@ def native_facts(events, session_id):
     """Delivery facts by (offset, piece) and the session's tool reads, from validated index events.
 
     `events` are one file's `IndexClient.events` values. Returns `pieces`, `reads` (call id ->
-    paths), `results` (call id -> visible bytes) and `decoded` (whether delivery/1 is present)."""
+    (paths, response id the call belongs to)), `results` (call id -> visible bytes) and `decoded`
+    (whether delivery/1 is present)."""
     pieces, reads, results, decoded = {}, {}, {}, None
+    response = None
     for event in events:
         if event.get("object") != "index_event":
             continue
         identity = event.get("identity") or {}
         if identity.get("index_session", identity.get("session")) != session_id:
             continue
+        if event.get("response") is not None:
+            response = event["response"].get("id")
         for piece in event["injections"]:
             has = "record" in piece
             decoded = has if decoded is None else decoded and has
@@ -150,7 +180,7 @@ def native_facts(events, session_id):
                                                 "segments", "segment_reason")}
         for call in event["calls"]:
             if call.get("paths") and call.get("id") is not None:
-                reads[call["id"]] = list(call["paths"])
+                reads[call["id"]] = (list(call["paths"]), response)
         for result in event["results"]:
             if result.get("call_id") is not None:
                 results[result["call_id"]] = result.get("bytes")
@@ -183,7 +213,8 @@ def session_record(conn, row, native, *, lore_roots, closed_before_ms):
     reasons = []
     record = {"harness": harness, "session_id": row["session_id"], "project": row["project"],
               "role": row["role"], "start_ms": row["start_ms"], "end_ms": row["end_ms"],
-              "model": row["model_first"], "exclusion": row["exclusion"]}
+              "model": row["model_first"], "exclusion": row["exclusion"],
+              "home": home_label(row["read_path"] or row["path"], harness), "task": task_mix(conn, row)}
     if harness not in ("claude-code", "codex"):
         record.update(launch={"status": "unmeasured", "reason": "harness_not_supported", "F": None, "H": None},
                       deliveries=None, channels=dict.fromkeys(CHANNELS, "unknown"),
@@ -203,7 +234,7 @@ def session_record(conn, row, native, *, lore_roots, closed_before_ms):
     amounts = _amounts()
     channels: dict[str, str | None] = dict.fromkeys(CHANNELS)
     seen_records, global_parts = set(), []
-    launch = {"F": 0, "H": 0, "global_pieces": 0, "hook_pieces": 0, "start_hook_record": False,
+    launch = {"F": 0, "H": 0, "global_pieces": 0, "hook_pieces": 0,
               "non_text": False, "global_segment_missing": False}
     inherited = 0
     for piece in pieces:
@@ -258,8 +289,6 @@ def session_record(conn, row, native, *, lore_roots, closed_before_ms):
                 if initial:
                     launch["H"] += size
                     launch["hook_pieces"] += 1
-        elif kind in HOOK_RECORDS and initial and native_piece and native_piece.get("event") in START_EVENTS:
-            launch["start_hook_record"] = True
         elif kind == "skill_listing":
             channel = "skills"
             if size is None:
@@ -287,7 +316,12 @@ def session_record(conn, row, native, *, lore_roots, closed_before_ms):
     if native is None:
         channels["tool_output"] = "unknown"
     else:
-        for call_id, paths in native["reads"].items():
+        for call_id, (paths, response) in native["reads"].items():
+            owner = None if response is None else conn.execute(
+                "SELECT MIN(file_id) FROM turns WHERE harness = ? AND response_id = ?", (harness, response)).fetchone()[0]
+            if owner is not None and owner != row["file_id"]:
+                inherited += 1
+                continue
             if any(_under(path, lore_roots) for path in paths):
                 lore_reads += 1
                 visible = native["results"].get(call_id)
@@ -309,7 +343,7 @@ def session_record(conn, row, native, *, lore_roots, closed_before_ms):
         launch_reason = "non_text"
     elif launch["global_pieces"] != 1:
         launch_reason = "global_absent" if launch["global_pieces"] == 0 else "global_repeated"
-    elif launch["hook_pieces"] == 0 and not (decoded and launch["start_hook_record"]):
+    elif launch["hook_pieces"] == 0:
         launch_reason = "hooks_unverified"
     else:
         launch_reason = None
@@ -408,6 +442,9 @@ def band_attempts(root, since_ms, until_ms, indexed_sessions):
         events = _attempt_events(directory / "events.jsonl")
         created = next((e for e in events if e.get("type") == "created"), None)
         if created is None:
+            result.append({"attempt": directory.name, "created_ms": None, "worker": None, "launch": None,
+                           "reason": "created_missing", "session_id": None, "session": None,
+                           "whole_session": None})
             continue
         at_ms = int(dt.datetime.fromisoformat(created["at"].replace("Z", "+00:00")).timestamp() * 1000)
         if not since_ms <= at_ms < until_ms:

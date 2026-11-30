@@ -25,11 +25,13 @@ def capture_input(role="before", **extra):
     return value
 
 
-def row(n, *, project: str | None = "obs", F=95_000, H=1_000, measured=True, complete=True, exact=None, mixed=None):
+def row(n, *, project: str | None = "obs", F=95_000, H=1_000, measured=True, complete=True, exact=None, mixed=None,
+        exposure="static"):
     amounts = {b: {"exact": 0, "mixed": 0} for b in ld.BINS}
     amounts["initial"] = {"exact": exact if exact is not None else F, "mixed": mixed if mixed is not None else H}
-    return {"id": f"{n:016x}", "harness": "claude-code", "project": project, "role": "interactive",
-            "model": "m", "exclusion": None, "start_day": 21,
+    return {"id": f"{n:016x}", "harness": "claude-code", "home": ".claude", "project": project,
+            "role": "interactive", "model": "m", "task": None, "exclusion": None, "start_day": 21,
+            "exposure": exposure,
             "launch": {"status": "measured", "reason": None, "F": F, "H": H} if measured
             else {"status": "unmeasured", "reason": "non_text", "F": None, "H": None},
             "deliveries": amounts, "channels": dict.fromkeys(ld.CHANNELS, "bounded"),
@@ -38,6 +40,7 @@ def row(n, *, project: str | None = "obs", F=95_000, H=1_000, measured=True, com
 
 
 def receipt(rows, *, role="before", window=BEFORE, fresh=True, before=None, **extra):
+    extra.pop("before", None)
     value = {"schema": lc.RECEIPT, "measure": ld.MEASURE, "revision": lc.REVISION, "window": window,
              "captured_at_ms": window["until_ms"] + DAY, "revisions": {"obs": "x", "decoder": "y"},
              "input": capture_input(role, **extra),
@@ -48,11 +51,16 @@ def receipt(rows, *, role="before", window=BEFORE, fresh=True, before=None, **ex
     return lc.validate(value)
 
 
+CUTOVER = {"harness": "claude-code", "home": ".claude", "kind": "selected", "at_ms": AFTER["since_ms"] - 1,
+           "evidence": "fixture activation"}
+
+
 def sealed_pair(before_rows, after_rows, threshold=90_000):
     before = receipt(before_rows)
     seal = lc.seal(before, {"routes": ["claude-code personal"], "projection": {"status": "supported"},
                             "threshold_bytes": threshold}, 0)
-    after = receipt(after_rows, role="after", window=AFTER,
+    after_rows = [{**r, "exposure": "selected"} if r["exposure"] == "static" else r for r in after_rows]
+    after = receipt(after_rows, role="after", window=AFTER, routes=["claude-code personal"], cutovers=[CUTOVER],
                     before={"sha256": lc.digest(before), "seal": seal, "receipt": before})
     return before, seal, after
 
@@ -115,6 +123,23 @@ class ComparisonTests(unittest.TestCase):
     def test_dormant_after_window_does_not_count_as_quiet(self):
         entry = self.transition([row(n) for n in range(5)], [row(n, F=10) for n in range(3)])
         self.assertEqual((entry["before"], entry["after"], entry["transition"]), ("breach", "dormant", "unconfirmed"))
+        self.assertIsNone(entry["launch_mean_U"])
+        self.assertFalse(entry["launch_bounded_reduction"])
+
+    def test_mixed_or_reverted_exposure_is_shown_but_never_compared(self):
+        view = lc.report(sealed_pair([row(n) for n in range(5)],
+                                     [row(n, F=10, exposure="mixed") for n in range(5)])[2])
+        self.assertEqual([c["exposure"] for c in view["cells"]], ["mixed"])
+        self.assertEqual([e["transition"] for e in view["comparison"]], ["unmatched"])
+
+    def test_exposure_follows_each_home_cutover(self):
+        cut = [{**CUTOVER, "at_ms": 100}, {**CUTOVER, "kind": "reverted", "at_ms": 200}]
+        session = lambda start, end, home=".claude": {"harness": "claude-code", "home": home,
+                                                      "start_ms": start, "end_ms": end}
+        self.assertEqual([lc.exposure(session(*span), cut) for span in ((10, 20), (110, 120), (90, 110),
+                                                                        (210, 220))],
+                         ["static", "selected", "mixed", "reverted"])
+        self.assertEqual(lc.exposure(session(110, 120, ".claude-work"), cut), "static")
 
     def test_zero_before_mean_has_no_percentage(self):
         entry = self.transition([row(n, F=0, H=0, exact=0, mixed=0) for n in range(5)],
@@ -209,6 +234,18 @@ class ReceiptTests(unittest.TestCase):
         other["before"]["seal"]["receipt_sha256"] = "0" * 64
         with self.assertRaises(lc.ReceiptError):
             lc.validate(other)
+
+    def test_after_capture_must_agree_with_its_seal(self):
+        before, seal, _ = sealed_pair([row(n) for n in range(5)], [row(n) for n in range(5)])
+        paired = {"sha256": lc.digest(before), "seal": seal, "receipt": before}
+        cases = (capture_input("after", routes=["claude-code personal"], cutovers=[CUTOVER],
+                               threshold={"bytes": 80_000, "status": "proposed"}),
+                 capture_input("after", routes=["codex personal"], cutovers=[CUTOVER]),
+                 capture_input("after", routes=["claude-code personal"]))
+        for value in cases:
+            with self.subTest(value=value), self.assertRaises(lc.ReceiptError):
+                lc.capture(None, since_ms=AFTER["since_ms"], until_ms=AFTER["until_ms"], capture_input=value,
+                           read_native=None, lore_roots=[], now_ms=AFTER["until_ms"], revisions={}, before=paired)
 
     def test_capture_input_cannot_declare_its_own_verdict(self):
         with self.assertRaises(lc.ReceiptError):

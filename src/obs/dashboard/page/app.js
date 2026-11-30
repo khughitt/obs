@@ -698,9 +698,9 @@
           `${view.projection.status}.`),
         el("p", {class: "note"}, "Launch U is the global file F plus all initial hook text H, in bytes. " +
           "Whole-session means cover complete sessions only, as exact Lore bytes (lower) and with mixed text (upper)."),
-        table(["project", "harness", "role", "K/N", "mean F", "mean H", "mean U", "verdict", "complete",
+        table(["project", "harness", "role", "exposure", "K/N", "mean F", "mean H", "mean U", "verdict", "complete",
                "whole lower", "whole upper"],
-          view.cells.map((c) => [c.project, c.harness, c.role, `${c.measured}/${c.eligible}`, mean(c.mean_F),
+          view.cells.map((c) => [c.project, c.harness, c.role, c.exposure, `${c.measured}/${c.eligible}`, mean(c.mean_F),
             mean(c.mean_H), mean(c.mean_U), c.verdict, c.complete, mean(c.whole_lower_mean),
             mean(c.whole_upper_mean)])),
       ];

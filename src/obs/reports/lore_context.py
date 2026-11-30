@@ -69,8 +69,11 @@ def check_input(value):
     _check(value.get("routes") == "unknown" or isinstance(value.get("routes"), list),
            "routes must be a list or 'unknown'")
     for cutover in value.get("cutovers") or []:
-        _check(isinstance(cutover, dict) and isinstance(cutover.get("at_ms"), int) and cutover.get("evidence"),
-               "each cutover needs at_ms and evidence")
+        _check(isinstance(cutover, dict) and isinstance(cutover.get("at_ms"), int) and cutover.get("evidence")
+               and cutover.get("kind") in ("selected", "reverted") and isinstance(cutover.get("harness"), str)
+               and isinstance(cutover.get("home"), str) and "/" not in cutover["home"],
+               "each cutover needs harness, home (a directory name), kind selected|reverted, at_ms and evidence")
+    _check(value.get("band_root") is None or isinstance(value["band_root"], str), "band_root must be a path")
     _check(value.get("corrects") is None or isinstance(value["corrects"], str) and len(value["corrects"]) == 64,
            "corrects must name a predecessor receipt digest")
     return value
@@ -85,13 +88,33 @@ def _pseudonym(harness, session_id):
     return hashlib.sha256(f"{harness}:{session_id}".encode()).hexdigest()[:16]
 
 
-def _public_row(record):
-    row = {key: record.get(key) for key in ("harness", "project", "role", "model", "exclusion", "launch",
-                                            "deliveries", "channels", "classification", "reasons", "global_parts",
-                                            "inherited_pieces", "lore_reads")}
+def exposure(record, cutovers):
+    """`static`, `selected`, `reverted` or `mixed` (a cutover inside the session) for one session,
+    from the capture input's dated cutovers on its harness home; static when none applies."""
+    own = sorted((c for c in cutovers if c["harness"] == record["harness"] and c["home"] == record["home"]),
+                 key=lambda c: c["at_ms"])
+    start, end = record["start_ms"], record["end_ms"]
+    if start is None or end is None:
+        return "unverified"
+    if any(start < c["at_ms"] <= end for c in own):
+        return "mixed"
+    applied = [c for c in own if c["at_ms"] <= start]
+    return "static" if not applied else applied[-1]["kind"]
+
+
+def _public_row(record, cutovers):
+    row = {key: record.get(key) for key in ("harness", "home", "project", "role", "model", "task", "exclusion",
+                                            "launch", "deliveries", "channels", "classification", "reasons",
+                                            "global_parts", "inherited_pieces", "lore_reads")}
     row["id"] = _pseudonym(record["harness"], record["session_id"])
     row["start_day"] = None if record["start_ms"] is None else record["start_ms"] // 86_400_000
+    row["exposure"] = exposure(record, cutovers)
     return row
+
+
+def _private_input(capture_input):
+    """The capture input as a receipt holds it: no host path, only that a Band root was read."""
+    return {**capture_input, "band_root": None if capture_input.get("band_root") is None else "configured"}
 
 
 def _completeness(conn, inventory, records, until_ms, failures):
@@ -121,13 +144,19 @@ def capture(conn, *, since_ms, until_ms, capture_input, read_native, lore_roots,
                "a before window cannot contain a delivery cutover")
     if capture_input["role"] == "after":
         _check(before is not None, "an after capture needs the sealed before receipt")
+        seal_value = before["seal"]
+        _check(capture_input["threshold"]["bytes"] == seal_value["threshold_bytes"],
+               "the after threshold differs from the sealed threshold")
+        _check(capture_input["routes"] == seal_value["routes"], "the after routes differ from the sealed routes")
+        _check(bool(capture_input.get("cutovers")), "an after capture names the cutovers it observes")
     inventory = deliveries.inventory(conn, since_ms, until_ms)
     failures = Counter()
 
     def guarded(row):
         try:
             return read_native(row)
-        except (OSError, ValueError):
+        except (OSError, ValueError, decoder.DecoderError):
+            # One unreadable file leaves its harness incomplete rather than ending the capture.
             failures[row["harness"]] += 1
             return None
 
@@ -143,10 +172,12 @@ def capture(conn, *, since_ms, until_ms, capture_input, read_native, lore_roots,
     receipt = {
         "schema": RECEIPT, "measure": deliveries.MEASURE, "revision": REVISION,
         "window": {"since_ms": since_ms, "until_ms": until_ms}, "captured_at_ms": now_ms,
-        "revisions": revisions, "input": capture_input,
+        "revisions": revisions, "input": _private_input(capture_input),
+        "input_sha256": digest(capture_input),
         "completeness": _completeness(conn, inventory, records, until_ms, failures),
         "exclusions": deliveries.exclusions(inventory),
-        "rows": sorted((_public_row(r) for r in records), key=lambda r: (r["harness"], r["id"])),
+        "rows": sorted((_public_row(r, capture_input.get("cutovers") or []) for r in records),
+                       key=lambda r: (r["harness"], r["id"])),
         "band": band, "predecessor": capture_input.get("corrects"), "before": before,
     }
     validate(receipt)
@@ -247,7 +278,7 @@ def _verdict(cell, threshold, available):
 
 
 def cells(receipt, threshold):
-    """Per named project, harness and role: launch verdict, whole-session bounds and mix."""
+    """Per named project, harness, role and exposure: launch verdict, whole-session bounds and mix."""
     grouped = defaultdict(list)
     unassigned = Counter()
     for row in receipt["rows"]:
@@ -256,15 +287,15 @@ def cells(receipt, threshold):
         if not row["project"]:
             unassigned[(row["harness"], row["role"])] += 1
             continue
-        grouped[(row["project"], row["harness"], row["role"])].append(row)
+        grouped[(row["project"], row["harness"], row["role"], row["exposure"])].append(row)
     complete = receipt["completeness"]
     result = []
-    for (project, harness, role), rows in sorted(grouped.items()):
+    for (project, harness, role, exposed), rows in sorted(grouped.items()):
         measured = [r for r in rows if r["launch"]["status"] == "measured"]
         whole = [r for r in rows if r["classification"] == "complete"]
         lower = sum(sum(r["deliveries"][b]["exact"] for b in deliveries.BINS) for r in whole)
         upper = lower + sum(sum(r["deliveries"][b]["mixed"] for b in deliveries.BINS) for r in whole)
-        cell = {"project": project, "harness": harness, "role": role, "eligible": len(rows),
+        cell = {"project": project, "harness": harness, "role": role, "exposure": exposed, "eligible": len(rows),
                 "measured": len(measured), "sum_F": sum(r["launch"]["F"] for r in measured),
                 "sum_H": sum(r["launch"]["H"] for r in measured),
                 "unmeasured": dict(Counter(r["launch"]["reason"] for r in rows if r["launch"]["status"] != "measured")),
@@ -275,6 +306,8 @@ def cells(receipt, threshold):
                              "mixed": sum(r["deliveries"][b]["mixed"] for r in whole)} for b in deliveries.BINS}
                 if whole else None,
                 "models": dict(Counter(r["model"] for r in rows)),
+                "task_sizes": dict(Counter((r["task"] or {}).get("size", "unrated") for r in rows)),
+                "task_complexities": dict(Counter((r["task"] or {}).get("complexity", "unrated") for r in rows)),
                 "missing_channels": dict(Counter(c for r in rows for c, s in (r["channels"] or {}).items()
                                                  if s == "unknown"))}
         available = complete["fresh"] and (complete["harnesses"].get(harness) or {}).get("complete", False)
@@ -300,9 +333,11 @@ def _change(before, after):
 
 
 def compare(before_cells, after_cells):
-    """Per cell present in either window: launch transition and supported whole-session change."""
-    keyed_before = {(c["project"], c["harness"], c["role"]): c for c in before_cells}
-    keyed_after = {(c["project"], c["harness"], c["role"]): c for c in after_cells}
+    """Static before cells against selected after cells of the same project, harness and role:
+    launch transition and supported changes. Mixed, reverted or unverified exposure is shown in
+    the cells, never compared."""
+    keyed_before = {(c["project"], c["harness"], c["role"]): c for c in before_cells if c["exposure"] == "static"}
+    keyed_after = {(c["project"], c["harness"], c["role"]): c for c in after_cells if c["exposure"] == "selected"}
     result = []
     for key in sorted(keyed_before.keys() | keyed_after.keys()):
         b, a = keyed_before.get(key), keyed_after.get(key)
@@ -319,9 +354,10 @@ def compare(before_cells, after_cells):
                 a["verdict"], "unconfirmed")
         else:
             entry["transition"] = "new_breach" if a["verdict"] == "breach" else "no_prior_breach"
-        entry["launch_mean_U"] = _change(b["mean_U"], a["mean_U"])
-        entry["launch_bounded_reduction"] = (a["mean_U"] is not None and b["mean_F"] is not None
-                                             and a["mean_U"] < b["mean_F"])
+        evaluable = ("breach", "in_range")
+        if b["verdict"] in evaluable and a["verdict"] in evaluable:
+            entry["launch_mean_U"] = _change(b["mean_U"], a["mean_U"])
+            entry["launch_bounded_reduction"] = a["mean_U"] < b["mean_F"]
         if b["complete"] >= MIN_MEASURED and a["complete"] >= MIN_MEASURED:
             entry["whole_upper_mean"] = _change(b["whole_upper_mean"], a["whole_upper_mean"])
             entry["whole_lower_mean"] = _change(b["whole_lower_mean"], a["whole_lower_mean"])
@@ -378,11 +414,11 @@ def render(view):
              f"projection {view['projection']['status']}",
              "launch U = global file F + all initial hook text H (bytes); tokens = bytes / 4 (comparison estimate)",
              ""]
-    header = ("project", "harness", "role", "K/N", "mean F", "mean H", "mean U", "verdict", "complete",
+    header = ("project", "harness", "role", "exposure", "K/N", "mean F", "mean H", "mean U", "verdict", "complete",
               "whole lower", "whole upper")
     rows: list[tuple[str, ...]] = [header]
     for c in view["cells"]:
-        rows.append((c["project"], c["harness"], c["role"], f"{c['measured']}/{c['eligible']}",
+        rows.append((c["project"], c["harness"], c["role"], c["exposure"], f"{c['measured']}/{c['eligible']}",
                      _num(c["mean_F"]), _num(c["mean_H"]), _num(c["mean_U"]), c["verdict"], str(c["complete"]),
                      _num(c["whole_lower_mean"]), _num(c["whole_upper_mean"])))
     widths = [max(len(str(r[i])) for r in rows) for i in range(len(header))]

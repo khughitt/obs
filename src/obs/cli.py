@@ -160,6 +160,8 @@ def build_parser() -> argparse.ArgumentParser:
                                  help="output directory (default: <state dir>/dashboard)")
     dashboard_build.add_argument("--lore-context-receipt", type=Path, metavar="PATH",
                                  help="a lore-context receipt to show in the dated comparison panel")
+    dashboard_build.add_argument("--lore-context-seal", type=Path, metavar="PATH",
+                                 help="the seal binding that receipt's threshold (a before receipt)")
     dashboard_summary = dashboard_actions.add_parser(
         "summary", help="print the health view: a typical session per harness and model against its 30-day normal",
         parents=[globals_parser], formatter_class=_WideFormatter)

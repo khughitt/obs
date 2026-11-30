@@ -34,7 +34,8 @@ def run(args, mode: str) -> int:
             declarations = metadata.declarations(os.environ, CHECKOUT)
             result = snapshot.build(state_dir, out_dir, now, args.days, os.environ,
                                      socket.gethostname(), declarations=declarations,
-                                     lore_context_receipt=args.lore_context_receipt)
+                                     lore_context_receipt=args.lore_context_receipt,
+                                     lore_context_seal=args.lore_context_seal)
             print(json.dumps(result) if mode == "json" else _output.render_kv(result))
             return 1 if result["errors"] else 0
         command = args.dashboard_command

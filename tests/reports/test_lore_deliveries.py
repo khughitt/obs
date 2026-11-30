@@ -117,13 +117,12 @@ class LoreRecordTests(unittest.TestCase):
         self.assertEqual(self.record(native(facts))["global_parts"],
                          [json.loads(parts(90_000))[0]["sha256"]])
 
-    def test_zero_hook_text_needs_a_start_hook_record(self):
+    def test_no_hook_record_proves_zero_hook_text(self):
         _, facts = self.launch(hook=False)
         self.assertEqual(self.record(native(facts))["launch"]["reason"], "hooks_unverified")
         self.setUp()
         _, facts = self.launch(hook=False, start_record=True)
-        self.assertEqual(self.record(native(facts))["launch"], {"status": "measured", "reason": None,
-                                                                "F": 90_000, "H": 0})
+        self.assertEqual(self.record(native(facts))["launch"]["reason"], "hooks_unverified")
 
     def test_non_text_hook_or_missing_native_leaves_launch_unknown(self):
         f = self.index.session()
@@ -175,7 +174,7 @@ class LoreRecordTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as lore:
             skill = Path(lore) / "skills/x/SKILL.md"
             _, facts = self.launch()
-            record = self.record(native(facts, reads={"c1": [str(skill)], "c2": ["/elsewhere"]},
+            record = self.record(native(facts, reads={"c1": ([str(skill)], "r1"), "c2": (["/elsewhere"], "r1")},
                                         results={"c1": 777, "c2": 5}), roots=[os.path.realpath(lore)])
         self.assertEqual(record["deliveries"]["later_unknown"]["mixed"], 777)
         self.assertEqual((record["channels"]["tool_output"], record["lore_reads"]), ("bounded", 1))
@@ -183,6 +182,26 @@ class LoreRecordTests(unittest.TestCase):
         self.index.skill(f)
         record = self.record(native(facts))
         self.assertEqual((record["channels"]["skills"], record["classification"]), ("unknown", "partial"))
+
+    def test_a_lore_read_on_an_inherited_response_is_not_charged_again(self):
+        parent = self.index.session("p", start=20 * DAY + 1)
+        self.index.turn(parent, "r0", 1, sid="p")
+        f, facts = self.launch()
+        with tempfile.TemporaryDirectory() as lore:
+            skill = str(Path(lore) / "SKILL.md")
+            record = self.record(native(facts, reads={"old": ([skill], "r0"), "new": ([skill], "r1")},
+                                        results={"old": 500, "new": 600}), roots=[os.path.realpath(lore)])
+        self.assertEqual((record["deliveries"]["later_unknown"]["mixed"], record["lore_reads"]), (600, 1))
+
+    def test_record_names_the_home_directory_and_task_mix(self):
+        f, facts = self.launch()
+        self.index.conn.execute("INSERT INTO task_records (task_id, project, status, title, size, complexity, "
+                                "child_count, indexed_at_ms) VALUES ('obs-000001', 'obs', 'doing', 't', 'm', "
+                                "'high', 0, 0)")
+        self.index.conn.execute("INSERT INTO task_events (task_id, note_index, kind, at_ms, session_key, "
+                                "evidence_class) VALUES ('obs-000001', 0, 'start', 0, 'claude-code:s', 'claimed')")
+        record = self.record(native(facts))
+        self.assertEqual((record["home"], record["task"]), (".claude", {"size": "m", "complexity": "high"}))
 
     def test_open_span_and_undecoded_delivery_are_partial(self):
         f = self.index.session(mtime=UNTIL + 1)
@@ -243,6 +262,8 @@ class BandJoinTests(unittest.TestCase):
             self.attempt(root, "d", workers=0)
             self.attempt(root, "e", at="2026-12-20T10:00:00Z")
             self.attempt(root, "f", workers=2)
+            (root / "g").mkdir()
+            (root / "g" / "events.jsonl").write_text(json.dumps({"type": "state"}) + "\n")
             since = int(__import__("datetime").datetime(2026, 11, 16, tzinfo=__import__("datetime").timezone.utc)
                         .timestamp() * 1000)
             rows = ld.band_attempts(root, since, since + 14 * DAY, {"pi-a-0": {}})
@@ -253,7 +274,8 @@ class BandJoinTests(unittest.TestCase):
             ("c", 0, None, "selection_unrecorded", "pi_session_not_indexed"),
             ("d", None, None, "no_worker_started", None),
             ("f", 0, launch, None, "pi_session_not_indexed"),
-            ("f", 1, launch, None, "pi_session_not_indexed")])
+            ("f", 1, launch, None, "pi_session_not_indexed"),
+            ("g", None, None, "created_missing", None)])
 
 
 class PinnedDecoderTests(unittest.TestCase):
