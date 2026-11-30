@@ -3,7 +3,7 @@
 One record per native session that starts in a closed UTC window. The index supplies the
 session population, attribution, the first-response anchor and every injected piece with its
 position; one bounded pass of the pinned decoder over each selected file adds the native
-delivery facts the index does not store (decoder 27's `delivery/1`: record identity, hook
+delivery facts the index does not store (`delivery/1`: record identity, hook
 event and Codex AGENTS.md segments) and the paths of tool reads. No transcript text leaves the
 decoder: records hold byte counts, part hashes and reason codes.
 
@@ -18,7 +18,7 @@ assumed zero. Three questions are kept apart:
 - **Whole session.** Each delivered piece goes to one timing bin (initial, automatic
   re-injection, later hook, later with an unknown trigger) as exact Lore bytes (the global
   file, a verified Codex user-instructions segment) or a mixed upper bound (hook text, skill
-  listings, Lore file reads, an unsegmented AGENTS.md). Pieces on a response that an earlier
+  listings, Lore file reads, configured Codex developer instructions, an unsegmented AGENTS.md). Pieces on a response that an earlier
   file already holds are inherited copies; a repeated native record is one delivery.
 - **Coverage.** Each channel is observed, bounded, observed absent or unknown; a session is
   complete only with a closed span and no unknown channel.
@@ -34,7 +34,6 @@ from pathlib import Path
 MEASURE = "lore-deliveries/1"
 BINS = ("initial", "reinjection", "later_hook", "later_unknown")
 CHANNELS = ("global_file", "hooks", "skills", "tool_output")
-LAUNCH_HARNESSES = ("claude-code",)
 GLOBAL_FILES = {"claude-code": "CLAUDE.md"}
 HOOK_KINDS = ("hook_additional_context",)
 SIZES = ("xs", "s", "m", "l", "xl")
@@ -285,10 +284,18 @@ def session_record(conn, row, native, *, lore_roots, closed_before_ms):
                 channels["hooks"] = "unknown"
                 launch["non_text"] = initial or launch["non_text"]
             else:
+                channels["hooks"] = channels["hooks"] or "bounded"
                 mixed = size
                 if initial:
                     launch["H"] += size
                     launch["hook_pieces"] += 1
+        elif harness == "codex" and kind == "developer_instructions":
+            channel = "developer_instructions"
+            if size is None:
+                channels[channel] = "unknown"
+            else:
+                channels[channel] = channels.get(channel) or "bounded"
+                mixed = size
         elif kind == "skill_listing":
             channel = "skills"
             if size is None:
@@ -304,6 +311,8 @@ def session_record(conn, row, native, *, lore_roots, closed_before_ms):
     if channels["global_file"] is None:
         channels["global_file"] = "observed" if launch["global_pieces"] or any(
             amounts[b]["exact"] for b in BINS) else "absent_observed"
+    if harness == "codex":
+        channels.setdefault("developer_instructions", "unknown")
     if channels["hooks"] is None:
         channels["hooks"] = "unknown" if harness == "codex" else "bounded"
     skills = _skill_calls(conn, row)
@@ -330,17 +339,15 @@ def session_record(conn, row, native, *, lore_roots, closed_before_ms):
                 else:
                     amounts["later_unknown"]["mixed"] += visible
         channels["tool_output"] = channels["tool_output"] or ("bounded" if lore_reads else "absent_observed")
-    if harness == "codex":
-        reasons.append("hooks_not_decoded")
     # Launch verdict.
-    if harness not in LAUNCH_HARNESSES:
-        launch_reason = "hooks_not_decoded" if harness == "codex" else "harness_not_supported"
-    elif problem is not None:
+    if problem is not None:
         launch_reason = "boundary_unknown"
     elif anchor is None:
         launch_reason = "no_response"
     elif launch["non_text"]:
         launch_reason = "non_text"
+    elif launch["global_segment_missing"]:
+        launch_reason = "global_boundary_unknown"
     elif launch["global_pieces"] != 1:
         launch_reason = "global_absent" if launch["global_pieces"] == 0 else "global_repeated"
     elif launch["hook_pieces"] == 0:

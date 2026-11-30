@@ -235,7 +235,7 @@ obs dashboard build --out PAGE_DIR --lore-context-receipt AFTER
 
 A capture reads sessions starting in the closed UTC window (`--until` is the last
 day included) from the read-only index, plus one pinned-decoder pass over each
-selected Claude Code and Codex file for decoder 27's delivery facts. It writes a
+selected Claude Code and Codex file for delivery facts. It writes a
 private `lore-context-receipt/1` of pseudonymous per-session numeric rows: no text,
 command line or native path. The capture input (`lore-context-input/1`) names the
 route set, sources, dated cutovers (`harness`, home directory name, `selected` or
@@ -266,14 +266,22 @@ native parts. Fewer launches or lower coverage is dormant; a stale or incomplete
 inventory is unavailable. Neither clears a breach. Whole-session means use complete
 sessions only, as exact Lore bytes (global file, verified Codex user-instructions
 segment) and an upper bound adding mixed text (hooks, skill listings, Lore file
-reads, unsegmented AGENTS.md). A claimed reduction needs the after upper bound below
+reads, configured Codex developer instructions, unsegmented AGENTS.md). A claimed reduction needs the after upper bound below
 the before lower bound. Cells also split by exposure; the comparison pairs static
 before cells with selected after cells of the same project, harness and role, and a
 launch change appears only between two evaluable verdicts. A launch with no hook
 additional-context piece is unmeasured: no hook record proves zero hook text.
 Unassigned sessions, exclusions (crossing, unfinished, superseded) and unmeasured
-reasons stay visible. Codex launches are unmeasured
-until its hooks are decoded; Antigravity and Pi are listed as unobservable.
+reasons stay visible. Codex launch measurement uses the verified user-instructions
+segment and native hook fragments at the first-response boundary. Later Codex hook
+fragments go in the unknown-trigger bin because the transcript omits the event name.
+Configured developer instructions count only toward the whole-session mixed bound.
+A Codex session with no identifiable configured block has unknown coverage for that
+channel. Antigravity and Pi are listed as unobservable.
+
+A corrected Codex before receipt requires an index refreshed with the new decoder
+pin and the original before-window transcripts. Replay preserves the original
+receipt's recorded coverage.
 
 Comparison-estimated tokens divide summed bytes by a fixed 4 bytes per token in
 both windows. They differ from `context` and `usage-trend`, which divide by a
