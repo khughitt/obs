@@ -16,6 +16,7 @@ PAGE = ROOT / "src/obs/dashboard/page"
 PAGE_SECTIONS = (
     "attention", "spend", "cost_per_task", "tool_failures", "friction", "loops",
     "tests", "ci", "sessions", "tasks", "context", "skills", "coverage", "outcomes", "usage_trend",
+    "lore_context",
 )
 
 

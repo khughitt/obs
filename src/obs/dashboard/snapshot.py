@@ -14,7 +14,7 @@ from obs.dashboard import _changes, _health, health_view
 from obs.harness import usage
 from obs.harness.stores import HARNESSES, INDEX_HARNESSES
 from obs.index import db
-from obs.reports import usage_trend
+from obs.reports import lore_context, usage_trend
 from obs.outcomes import report
 from obs.outcomes import derive
 from obs.observer import reconcile
@@ -479,6 +479,7 @@ SECTIONS = {
                 "evidence": {"turn_one_context": "observed", "cached_share": "observed"}},
     "skills": {"tables": ("skills",)},
     "coverage": {"tables": ("coverage",), "evidence": {"counts": "observed"}},
+    "lore_context": {"tables": (), "evidence": {"bytes": "observed", "verdict": "inferred"}},
     "outcomes": {"tables": OUTCOME_TABLES,
                  "evidence": {"comparisons": "inferred", "authorship": "inferred", "rounds": "per entry"}},
 }
@@ -727,10 +728,20 @@ def _replace(path, data):
     os.replace(temporary, path)
 
 
+def lore_context_panel(receipt_path):
+    """The comparison panel's data: a replayed receipt's cells and verdicts, never its
+    per-session rows. Without a receipt the panel is unavailable; a supplied receipt that
+    fails validation fails the build."""
+    if receipt_path is None:
+        return {"status": "unavailable", "reason": "no_receipt"}
+    return {"status": "ok", **lore_context.report(lore_context.load(receipt_path))}
+
+
 def build(state_dir, out_dir, now_ms, days, env, host, *, settled_only=False,
-             run=subprocess.run, run_names=subprocess.run, declarations):
+             run=subprocess.run, run_names=subprocess.run, declarations, lore_context_receipt=None):
     """Write snapshot.js and the page into out_dir. A failure before the write
     leaves the previous snapshot in place; a section error is written and returned."""
+    panel = lore_context_panel(lore_context_receipt)
     tz = calendar.zone(env)
     conn = db.open_index_readonly(state_dir)
     try:
@@ -738,6 +749,7 @@ def build(state_dir, out_dir, now_ms, days, env, host, *, settled_only=False,
                         run=run, run_names=run_names, declarations=declarations)
     finally:
         conn.close()
+    snap["lore_context"] = panel
     data = encode(snap).encode()
     if len(data) > MAX_BYTES:
         sizes = sorted(((len(json.dumps(table)), name) for name, table in snap["tables"].items()),

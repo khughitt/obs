@@ -15,6 +15,12 @@ obs dashboard changes --window 7d --out PAGE_DIR
 obs dashboard --pretty summary --graph-height 2 --color auto
 ```
 
+`--lore-context-receipt PATH` adds the dated Lore context comparison panel, replayed
+from that receipt exactly as `obs report lore-context --receipt` shows it, without its
+per-session rows. Without it the panel reads unavailable; an invalid receipt fails the
+build and keeps the previous snapshot. A rebuild never turns an old receipt into a
+current observation: the panel shows the receipt's window and capture date.
+
 Build reads the current index without migration. It writes snapshot.js and static
 HTML, JavaScript and CSS under the given directory, or under dashboard in obs state.
 Open index.html from disk; it needs no server or network. The static page supports

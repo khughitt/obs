@@ -84,16 +84,16 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("sweep", help="snapshot static harness context",
                         parents=[globals_parser], formatter_class=_WideFormatter)
 
-    report_command = commands.add_parser("report", help="query context, growth, cache, calibration, skills, cost, quiet, hooks, tests, recurrences, doc_findings, long_doing, profile, usage-trend or trace",
+    report_command = commands.add_parser("report", help="query context, growth, cache, calibration, skills, cost, quiet, hooks, tests, recurrences, doc_findings, long_doing, profile, usage-trend, trace or lore-context",
                                          parents=[globals_parser], formatter_class=_WideFormatter)
     report_command.add_argument("view", choices=runner.PUBLIC_VIEWS,
-                                help="context, growth, cache, calibration, skills, cost, quiet, hooks, tests, recurrences, doc_findings, long_doing, profile, usage-trend, or trace")
+                                help="context, growth, cache, calibration, skills, cost, quiet, hooks, tests, recurrences, doc_findings, long_doing, profile, usage-trend, trace, or lore-context")
     report_command.add_argument("--project")
     report_command.add_argument("--harness", choices=("claude-code", "codex", "agy"))
     report_command.add_argument("--since", type=dates.when, metavar="WHEN",
                                 help="a calendar date, or a count of days or weeks back from today")
     report_command.add_argument("--until", type=dates.when, metavar="WHEN",
-                                help="the last calendar day included (hooks only)")
+                                help="the last calendar day included (hooks and lore-context only)")
     report_command.add_argument("--task")
     report_command.add_argument("--days",type=int,metavar="N",
                                 help="include N local calendar dates through today (usage-trend only)")
@@ -103,6 +103,20 @@ def build_parser() -> argparse.ArgumentParser:
                                 help="show a concise usage-trend overview (pretty output only)")
     report_command.add_argument("--color",choices=("auto","always","never"),
                                 help="usage-trend color (effective default: never; OBS_COLOR); explicit flag overrides NO_COLOR")
+    lore = report_command.add_argument_group(
+        "lore-context", "capture a closed UTC window (--since, --until inclusive) into a receipt, replay a receipt "
+        "without the index, or seal a before receipt's threshold")
+    lore.add_argument("--capture-input", type=Path, metavar="PATH",
+                      help="private capture input: routes, sources, cutovers, projection and threshold")
+    lore.add_argument("--write-receipt", type=Path, metavar="PATH",
+                      help="publish the captured receipt to a new path")
+    lore.add_argument("--receipt", type=Path, metavar="PATH", help="replay a receipt (reads no index)")
+    lore.add_argument("--before-receipt", type=Path, metavar="PATH",
+                      help="the verified before receipt an after capture pairs with (needs --seal)")
+    lore.add_argument("--seal", type=Path, metavar="PATH", help="the seal binding a before receipt's threshold")
+    lore.add_argument("--seal-input", type=Path, metavar="PATH",
+                      help="routes, supported projection and threshold to seal (with --receipt and --write-seal)")
+    lore.add_argument("--write-seal", type=Path, metavar="PATH", help="publish a seal for --receipt")
 
     postmortem_command = commands.add_parser("postmortem", help="compare task activity or file configured investigations independently per selected project",
                                              parents=[globals_parser], formatter_class=_WideFormatter)
@@ -144,6 +158,8 @@ def build_parser() -> argparse.ArgumentParser:
                                  help="calendar days ending today to include")
     dashboard_build.add_argument("--out", type=Path, metavar="PATH",
                                  help="output directory (default: <state dir>/dashboard)")
+    dashboard_build.add_argument("--lore-context-receipt", type=Path, metavar="PATH",
+                                 help="a lore-context receipt to show in the dated comparison panel")
     dashboard_summary = dashboard_actions.add_parser(
         "summary", help="print the health view: a typical session per harness and model against its 30-day normal",
         parents=[globals_parser], formatter_class=_WideFormatter)
@@ -318,9 +334,31 @@ def main() -> int:
             parser.error("report trace requires --task")
         if any(value is not None for value in (args.project,args.harness,args.since,args.until)):
             parser.error("report trace fixes its task scope; other scope filters are invalid")
+    lore_flags = ("capture_input", "write_receipt", "receipt", "before_receipt", "seal", "seal_input", "write_seal")
+    if args.command == "report" and args.view != "lore-context" and any(
+            getattr(args, flag) is not None for flag in lore_flags):
+        parser.error("receipt and seal options are only valid for report lore-context")
+    if args.command == "report" and args.view == "lore-context":
+        given = {flag for flag in lore_flags if getattr(args, flag) is not None}
+        if any(value is not None for value in (args.project, args.harness, args.task)):
+            parser.error("report lore-context takes its scope from the capture window and receipt")
+        if args.write_receipt is not None:
+            if not (args.since and args.until and args.capture_input) or given - {
+                    "capture_input", "write_receipt", "before_receipt", "seal"}:
+                parser.error("a lore-context capture needs --since, --until, --capture-input and --write-receipt")
+            if (args.before_receipt is None) != (args.seal is None):
+                parser.error("--before-receipt and --seal go together")
+        elif args.write_seal is not None:
+            if given != {"receipt", "seal_input", "write_seal"} or args.since or args.until:
+                parser.error("a lore-context seal needs exactly --receipt, --seal-input and --write-seal")
+        elif args.receipt is not None:
+            if given - {"receipt", "seal"} or args.since or args.until:
+                parser.error("a lore-context replay takes --receipt and an optional --seal")
+        else:
+            parser.error("report lore-context needs --write-receipt, --receipt or --write-seal")
     if args.command == "report" and args.until is not None:
-        if args.view != "hooks":
-            parser.error("--until is only valid for report hooks")
+        if args.view not in ("hooks", "lore-context"):
+            parser.error("--until is only valid for report hooks and report lore-context")
         if args.since and args.until < args.since:
             parser.error("--until is before --since")
     if (args.command == "env" and args.env_command in ("diff", "components") and args.since and args.until

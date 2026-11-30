@@ -45,6 +45,28 @@ class Build(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.out.iterdir()),
                          sorted([*snapshot.ASSETS, "snapshot.js"]))  # no temp files left behind
 
+    def test_lore_context_panel_replays_the_supplied_receipt(self):
+        from obs.reports import lore_context
+        from reports.test_lore_context import receipt, row
+        value = receipt([row(n) for n in range(5)])
+        path = self.root / "receipt.json"
+        lore_context.write(path, value)
+        self.assertEqual(self.build()["errors"], {})
+        self.assertEqual(snapshot.read_snapshot(self.out)["lore_context"], {"status": "unavailable",
+                                                                            "reason": "no_receipt"})
+        snapshot.build(self.state, self.out, NOW, 30, self.env, "fixture", run_names=empty_resolve,
+                       declarations=DECLARATIONS, lore_context_receipt=path)
+        panel = snapshot.read_snapshot(self.out)["lore_context"]
+        report = json.loads(json.dumps(lore_context.report(value)))
+        self.assertEqual(panel, {"status": "ok", **report})
+        self.assertNotIn("rows", panel)
+        previous = (self.out / "snapshot.js").read_bytes()
+        path.write_text("{}\n")
+        with self.assertRaises(lore_context.ReceiptError):
+            snapshot.build(self.state, self.out, NOW, 30, self.env, "fixture", run_names=empty_resolve,
+                           declarations=DECLARATIONS, lore_context_receipt=path)
+        self.assertEqual((self.out / "snapshot.js").read_bytes(), previous)
+
     def test_missing_index_keeps_the_previous_snapshot(self):
         self.out.mkdir()
         (self.out / "snapshot.js").write_text("previous")
@@ -238,6 +260,25 @@ class Build(unittest.TestCase):
         self.assertNotIn('\x1b',data.stdout)
         self.assertEqual((self.out/'snapshot.js').read_bytes(),facts)
         self.assertFalse((self.state/'index.sqlite').exists())
+
+    def test_cli_build_takes_a_lore_context_receipt(self):
+        import contextlib
+        import io
+        from obs import cli
+        from obs.reports import lore_context
+        from reports.test_lore_context import receipt, row
+        path = self.root / "receipt.json"
+        lore_context.write(path, receipt([row(n) for n in range(5)]))
+        out = io.StringIO()
+        build = snapshot.build
+        with patch.dict(os.environ, self.env, clear=True), \
+                patch.object(snapshot, "build", lambda *a, **kw: build(*a, run_names=empty_resolve, **kw)), \
+                patch.object(sys, "argv", ["obs", "--state-dir", str(self.state), "--json", "dashboard", "build",
+                                           "--out", str(self.out), "--lore-context-receipt", str(path)]), \
+                contextlib.redirect_stdout(out):
+            rc = cli.main()
+        self.assertEqual(rc, 0, out.getvalue())
+        self.assertEqual(snapshot.read_snapshot(self.out)["lore_context"]["cells"][0]["verdict"], "breach")
 
     def test_cli_failure_names_both_the_snapshot_cause_and_a_thaw_failure(self):
         import contextlib

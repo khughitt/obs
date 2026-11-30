@@ -20,7 +20,7 @@ INTERNAL_VIEWS = ('sessions_summary', 'outputs', 'interruptions')
 # Reports whose views read which token counters a harness records, or its turn owners.
 DECLARED_VIEWS = ('context', 'growth', 'cache', 'calibration', 'cost', 'tests')
 PUBLIC_VIEWS = ('context', 'growth', 'cache', 'calibration', 'skills', 'cost', 'quiet', 'hooks', 'tests',
-                'recurrences', 'doc_findings', 'long_doing', 'profile', 'usage-trend', 'trace')
+                'recurrences', 'doc_findings', 'long_doing', 'profile', 'usage-trend', 'trace', 'lore-context')
 
 COST_DIAGNOSTICS = {
     'unstamped_transitions': """
