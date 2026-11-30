@@ -12,7 +12,7 @@
       "id": "A",
       "label": "Enforced spawn pause during multi-step plan execution (fam-f5f24c equivalent)",
       "harness": "claude-code",
-      "root": "f5ed2d6a-dc73-443e-ac25-c0a4357da4cb",
+      "root": "5e55a001-0000-4000-8000-000000000001",
       "generation": "11111111111111111111111111111111",
       "created_at": 1793618948.0,
       "ended_at": null,
@@ -20,7 +20,7 @@
         {
           "version": 1,
           "harness": "claude-code",
-          "root": "f5ed2d6a-dc73-443e-ac25-c0a4357da4cb",
+          "root": "5e55a001-0000-4000-8000-000000000001",
           "generation": "11111111111111111111111111111111",
           "turn": 1,
           "sequence": 1,
@@ -44,7 +44,7 @@
         {
           "version": 1,
           "harness": "claude-code",
-          "root": "f5ed2d6a-dc73-443e-ac25-c0a4357da4cb",
+          "root": "5e55a001-0000-4000-8000-000000000001",
           "generation": "11111111111111111111111111111111",
           "turn": 1,
           "sequence": 2,
@@ -68,7 +68,7 @@
         {
           "version": 1,
           "harness": "claude-code",
-          "root": "f5ed2d6a-dc73-443e-ac25-c0a4357da4cb",
+          "root": "5e55a001-0000-4000-8000-000000000001",
           "generation": "11111111111111111111111111111111",
           "turn": 1,
           "sequence": 3,
@@ -99,7 +99,7 @@
         {
           "version": 1,
           "harness": "claude-code",
-          "root": "f5ed2d6a-dc73-443e-ac25-c0a4357da4cb",
+          "root": "5e55a001-0000-4000-8000-000000000001",
           "generation": "11111111111111111111111111111111",
           "turn": 1,
           "sequence": 4,
@@ -130,7 +130,7 @@
       ],
       "task_evidence": [
         {
-          "qualified_session": "claude-code:f5ed2d6a-dc73-443e-ac25-c0a4357da4cb",
+          "qualified_session": "claude-code:5e55a001-0000-4000-8000-000000000001",
           "enclosing_turn": {"generation": "11111111111111111111111111111111", "turn": 1, "started_at": 1793618948.0, "ended_at": null},
           "task_id": "fam-f5f24c",
           "at": 1793628180.0,
@@ -144,14 +144,14 @@
       ],
       "session_evidence": [
         {
-          "qualified_session": "claude-code:f5ed2d6a-dc73-443e-ac25-c0a4357da4cb",
+          "qualified_session": "claude-code:5e55a001-0000-4000-8000-000000000001",
           "enclosing_turn": {"generation": "11111111111111111111111111111111", "turn": 1, "started_at": 1793618948.0, "ended_at": null},
           "task_id": "fam-f5f24c",
           "at": 1793628137.5,
           "evidence_type": "hook_refusal_observed",
           "range_stop": true,
           "range_reason": "spawns",
-          "source_locator": "session:claude-code:f5ed2d6a-dc73-443e-ac25-c0a4357da4cb#L1076"
+          "source_locator": "session:claude-code:5e55a001-0000-4000-8000-000000000001#L1076"
         }
       ],
       "expected": {
@@ -167,7 +167,7 @@
       "id": "B",
       "label": "Enforced active-time pause under old 4-hour threshold (mm-f202b2 equivalent)",
       "harness": "claude-code",
-      "root": "c67f4b5f-818d-4533-83b0-172009b992c2",
+      "root": "5e55a002-0000-4000-8000-000000000002",
       "generation": "22222222222222222222222222222222",
       "created_at": 1793631932.0,
       "ended_at": null,
@@ -175,7 +175,7 @@
         {
           "version": 1,
           "harness": "claude-code",
-          "root": "c67f4b5f-818d-4533-83b0-172009b992c2",
+          "root": "5e55a002-0000-4000-8000-000000000002",
           "generation": "22222222222222222222222222222222",
           "turn": 1,
           "sequence": 1,
@@ -199,7 +199,7 @@
         {
           "version": 1,
           "harness": "claude-code",
-          "root": "c67f4b5f-818d-4533-83b0-172009b992c2",
+          "root": "5e55a002-0000-4000-8000-000000000002",
           "generation": "22222222222222222222222222222222",
           "turn": 1,
           "sequence": 2,
@@ -223,7 +223,7 @@
         {
           "version": 1,
           "harness": "claude-code",
-          "root": "c67f4b5f-818d-4533-83b0-172009b992c2",
+          "root": "5e55a002-0000-4000-8000-000000000002",
           "generation": "22222222222222222222222222222222",
           "turn": 1,
           "sequence": 3,
@@ -254,7 +254,7 @@
         {
           "version": 1,
           "harness": "claude-code",
-          "root": "c67f4b5f-818d-4533-83b0-172009b992c2",
+          "root": "5e55a002-0000-4000-8000-000000000002",
           "generation": "22222222222222222222222222222222",
           "turn": 1,
           "sequence": 4,
@@ -285,7 +285,7 @@
       ],
       "task_evidence": [
         {
-          "qualified_session": "claude-code:c67f4b5f-818d-4533-83b0-172009b992c2",
+          "qualified_session": "claude-code:5e55a002-0000-4000-8000-000000000002",
           "enclosing_turn": {"generation": "22222222222222222222222222222222", "turn": 1, "started_at": 1793631932.0, "ended_at": null},
           "task_id": "mm-f202b2",
           "at": 1793646625.0,
@@ -299,14 +299,14 @@
       ],
       "session_evidence": [
         {
-          "qualified_session": "claude-code:c67f4b5f-818d-4533-83b0-172009b992c2",
+          "qualified_session": "claude-code:5e55a002-0000-4000-8000-000000000002",
           "enclosing_turn": {"generation": "22222222222222222222222222222222", "turn": 1, "started_at": 1793631932.0, "ended_at": null},
           "task_id": "mm-f202b2",
           "at": 1793646520.9,
           "evidence_type": "hook_refusal_observed",
           "range_stop": true,
           "range_reason": "active",
-          "source_locator": "session:claude-code:c67f4b5f-818d-4533-83b0-172009b992c2#L483"
+          "source_locator": "session:claude-code:5e55a002-0000-4000-8000-000000000002#L483"
         }
       ],
       "expected": {
@@ -322,7 +322,7 @@
       "id": "C",
       "label": "Pre-enforcement self-stop from misreading 0:16/16:00 as 16 minutes (lore-a8b553 / obs-50bfe3 equivalent)",
       "harness": "codex",
-      "root": "01a19f20-a422-75b0-8476-0ed9ba0dd8c9",
+      "root": "5e55a003-0000-7000-8000-000000000003",
       "generation": "33333333333333333333333333333333",
       "created_at": 1793698784.0,
       "ended_at": null,
@@ -330,7 +330,7 @@
         {
           "version": 1,
           "harness": "codex",
-          "root": "01a19f20-a422-75b0-8476-0ed9ba0dd8c9",
+          "root": "5e55a003-0000-7000-8000-000000000003",
           "generation": "33333333333333333333333333333333",
           "turn": 1,
           "sequence": 1,
@@ -354,7 +354,7 @@
       ],
       "task_evidence": [
         {
-          "qualified_session": "codex:01a19f20-a422-75b0-8476-0ed9ba0dd8c9",
+          "qualified_session": "codex:5e55a003-0000-7000-8000-000000000003",
           "enclosing_turn": {"generation": "33333333333333333333333333333333", "turn": 1, "started_at": 1793698784.0, "ended_at": null},
           "task_id": "obs-50bfe3",
           "at": 1793699855.0,
@@ -368,14 +368,14 @@
       ],
       "session_evidence": [
         {
-          "qualified_session": "codex:01a19f20-a422-75b0-8476-0ed9ba0dd8c9",
+          "qualified_session": "codex:5e55a003-0000-7000-8000-000000000003",
           "enclosing_turn": {"generation": "33333333333333333333333333333333", "turn": 1, "started_at": 1793698784.0, "ended_at": null},
           "task_id": "obs-50bfe3",
           "at": 1793699853.7,
           "evidence_type": "assistant_pause_report",
           "range_stop": true,
           "range_reason": "unit_interpretation_error",
-          "source_locator": "session:codex:01a19f20-a422-75b0-8476-0ed9ba0dd8c9#L833"
+          "source_locator": "session:codex:5e55a003-0000-7000-8000-000000000003#L833"
         }
       ],
       "expected": {
@@ -391,7 +391,7 @@
       "id": "D",
       "label": "Warning-driven self-stop at 406/500 calls after 375/500 warning (tasks-4ef22d turn 1 equivalent)",
       "harness": "codex",
-      "root": "01a1a10b-15de-7a00-81ba-4469c83141b8",
+      "root": "5e55a004-0000-7000-8000-000000000004",
       "generation": "44444444444444444444444444444444",
       "created_at": 1793720317.0,
       "ended_at": null,
@@ -399,7 +399,7 @@
         {
           "version": 1,
           "harness": "codex",
-          "root": "01a1a10b-15de-7a00-81ba-4469c83141b8",
+          "root": "5e55a004-0000-7000-8000-000000000004",
           "generation": "44444444444444444444444444444444",
           "turn": 1,
           "sequence": 1,
@@ -423,7 +423,7 @@
         {
           "version": 1,
           "harness": "codex",
-          "root": "01a1a10b-15de-7a00-81ba-4469c83141b8",
+          "root": "5e55a004-0000-7000-8000-000000000004",
           "generation": "44444444444444444444444444444444",
           "turn": 1,
           "sequence": 2,
@@ -447,7 +447,7 @@
       ],
       "task_evidence": [
         {
-          "qualified_session": "codex:01a1a10b-15de-7a00-81ba-4469c83141b8",
+          "qualified_session": "codex:5e55a004-0000-7000-8000-000000000004",
           "enclosing_turn": {"generation": "44444444444444444444444444444444", "turn": 1, "started_at": 1793720317.0, "ended_at": 1793742648.0},
           "task_id": "tasks-4ef22d",
           "at": 1793741325.0,
@@ -461,14 +461,14 @@
       ],
       "session_evidence": [
         {
-          "qualified_session": "codex:01a1a10b-15de-7a00-81ba-4469c83141b8",
+          "qualified_session": "codex:5e55a004-0000-7000-8000-000000000004",
           "enclosing_turn": {"generation": "44444444444444444444444444444444", "turn": 1, "started_at": 1793720317.0, "ended_at": 1793742648.0},
           "task_id": "tasks-4ef22d",
           "at": 1793741324.0,
           "evidence_type": "assistant_pause_report",
           "range_stop": true,
           "range_reason": "warning_treated_as_gate",
-          "source_locator": "session:codex:01a1a10b-15de-7a00-81ba-4469c83141b8#L4695"
+          "source_locator": "session:codex:5e55a004-0000-7000-8000-000000000004#L4695"
         }
       ],
       "expected": {
@@ -484,7 +484,7 @@
       "id": "E",
       "label": "Counter-scope self-stop adding worker calls 445+57=502 to root calls (tasks-4ef22d turn 2 equivalent)",
       "harness": "codex",
-      "root": "01a1a10b-15de-7a00-81ba-4469c83141b8",
+      "root": "5e55a004-0000-7000-8000-000000000004",
       "generation": "44444444444444444444444444444444",
       "created_at": 1793720317.0,
       "ended_at": null,
@@ -492,7 +492,7 @@
         {
           "version": 1,
           "harness": "codex",
-          "root": "01a1a10b-15de-7a00-81ba-4469c83141b8",
+          "root": "5e55a004-0000-7000-8000-000000000004",
           "generation": "44444444444444444444444444444444",
           "turn": 1,
           "sequence": 3,
@@ -516,7 +516,7 @@
         {
           "version": 1,
           "harness": "codex",
-          "root": "01a1a10b-15de-7a00-81ba-4469c83141b8",
+          "root": "5e55a004-0000-7000-8000-000000000004",
           "generation": "44444444444444444444444444444444",
           "turn": 2,
           "sequence": 4,
@@ -540,7 +540,7 @@
         {
           "version": 1,
           "harness": "codex",
-          "root": "01a1a10b-15de-7a00-81ba-4469c83141b8",
+          "root": "5e55a004-0000-7000-8000-000000000004",
           "generation": "44444444444444444444444444444444",
           "turn": 2,
           "sequence": 5,
@@ -564,7 +564,7 @@
       ],
       "task_evidence": [
         {
-          "qualified_session": "codex:01a1a10b-15de-7a00-81ba-4469c83141b8",
+          "qualified_session": "codex:5e55a004-0000-7000-8000-000000000004",
           "enclosing_turn": {"generation": "44444444444444444444444444444444", "turn": 2, "started_at": 1793742648.0, "ended_at": null},
           "task_id": "tasks-4ef22d",
           "at": 1793754680.0,
@@ -578,14 +578,14 @@
       ],
       "session_evidence": [
         {
-          "qualified_session": "codex:01a1a10b-15de-7a00-81ba-4469c83141b8",
+          "qualified_session": "codex:5e55a004-0000-7000-8000-000000000004",
           "enclosing_turn": {"generation": "44444444444444444444444444444444", "turn": 2, "started_at": 1793742648.0, "ended_at": null},
           "task_id": "tasks-4ef22d",
           "at": 1793754677.5,
           "evidence_type": "assistant_pause_report",
           "range_stop": true,
           "range_reason": "worker_calls_added_to_root",
-          "source_locator": "session:codex:01a1a10b-15de-7a00-81ba-4469c83141b8#L7711"
+          "source_locator": "session:codex:5e55a004-0000-7000-8000-000000000004#L7711"
         }
       ],
       "expected": {
@@ -601,7 +601,7 @@
       "id": "F",
       "label": "Proactive spawn-cap stop at 30/30 before 31st whole-branch reviewer (tasks-e16bbe equivalent)",
       "harness": "codex",
-      "root": "01a1a368-49dd-7552-84a0-019d41d3bc0e",
+      "root": "5e55a005-0000-7000-8000-000000000005",
       "generation": "55555555555555555555555555555555",
       "created_at": 1793742890.0,
       "ended_at": null,
@@ -609,7 +609,7 @@
         {
           "version": 1,
           "harness": "codex",
-          "root": "01a1a368-49dd-7552-84a0-019d41d3bc0e",
+          "root": "5e55a005-0000-7000-8000-000000000005",
           "generation": "55555555555555555555555555555555",
           "turn": 1,
           "sequence": 1,
@@ -633,7 +633,7 @@
         {
           "version": 1,
           "harness": "codex",
-          "root": "01a1a368-49dd-7552-84a0-019d41d3bc0e",
+          "root": "5e55a005-0000-7000-8000-000000000005",
           "generation": "55555555555555555555555555555555",
           "turn": 1,
           "sequence": 2,
@@ -657,7 +657,7 @@
       ],
       "task_evidence": [
         {
-          "qualified_session": "codex:01a1a368-49dd-7552-84a0-019d41d3bc0e",
+          "qualified_session": "codex:5e55a005-0000-7000-8000-000000000005",
           "enclosing_turn": {"generation": "55555555555555555555555555555555", "turn": 1, "started_at": 1793742890.0, "ended_at": null},
           "task_id": "tasks-e16bbe",
           "at": 1793758886.0,
@@ -671,14 +671,14 @@
       ],
       "session_evidence": [
         {
-          "qualified_session": "codex:01a1a368-49dd-7552-84a0-019d41d3bc0e",
+          "qualified_session": "codex:5e55a005-0000-7000-8000-000000000005",
           "enclosing_turn": {"generation": "55555555555555555555555555555555", "turn": 1, "started_at": 1793742890.0, "ended_at": null},
           "task_id": "tasks-e16bbe",
           "at": 1793758884.3,
           "evidence_type": "assistant_pause_report",
           "range_stop": true,
           "range_reason": "proactive_spawn_cap_at_30_of_30",
-          "source_locator": "session:codex:01a1a368-49dd-7552-84a0-019d41d3bc0e#L2958"
+          "source_locator": "session:codex:5e55a005-0000-7000-8000-000000000005#L2958"
         }
       ],
       "expected": {
@@ -694,7 +694,7 @@
       "id": "G",
       "label": "Warning-driven self-stop at 388/500 calls after 375/500 warning (dots-ec778d equivalent)",
       "harness": "codex",
-      "root": "01a1a0ca-e9f8-7e91-9095-4e88cd515d24",
+      "root": "5e55a006-0000-7000-8000-000000000006",
       "generation": "66666666666666666666666666666666",
       "created_at": 1793750087.0,
       "ended_at": null,
@@ -702,7 +702,7 @@
         {
           "version": 1,
           "harness": "codex",
-          "root": "01a1a0ca-e9f8-7e91-9095-4e88cd515d24",
+          "root": "5e55a006-0000-7000-8000-000000000006",
           "generation": "66666666666666666666666666666666",
           "turn": 1,
           "sequence": 1,
@@ -726,7 +726,7 @@
         {
           "version": 1,
           "harness": "codex",
-          "root": "01a1a0ca-e9f8-7e91-9095-4e88cd515d24",
+          "root": "5e55a006-0000-7000-8000-000000000006",
           "generation": "66666666666666666666666666666666",
           "turn": 1,
           "sequence": 2,
@@ -750,7 +750,7 @@
       ],
       "task_evidence": [
         {
-          "qualified_session": "codex:01a1a0ca-e9f8-7e91-9095-4e88cd515d24",
+          "qualified_session": "codex:5e55a006-0000-7000-8000-000000000006",
           "enclosing_turn": {"generation": "66666666666666666666666666666666", "turn": 1, "started_at": 1793750087.0, "ended_at": null},
           "task_id": "dots-ec778d",
           "at": 1793762605.0,
@@ -764,14 +764,14 @@
       ],
       "session_evidence": [
         {
-          "qualified_session": "codex:01a1a0ca-e9f8-7e91-9095-4e88cd515d24",
+          "qualified_session": "codex:5e55a006-0000-7000-8000-000000000006",
           "enclosing_turn": {"generation": "66666666666666666666666666666666", "turn": 1, "started_at": 1793750087.0, "ended_at": null},
           "task_id": "dots-ec778d",
           "at": 1793762601.4,
           "evidence_type": "assistant_pause_report",
           "range_stop": true,
           "range_reason": "warning_stop",
-          "source_locator": "session:codex:01a1a0ca-e9f8-7e91-9095-4e88cd515d24#L10019"
+          "source_locator": "session:codex:5e55a006-0000-7000-8000-000000000006#L10019"
         }
       ],
       "expected": {

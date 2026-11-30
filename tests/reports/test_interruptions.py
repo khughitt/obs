@@ -31,7 +31,7 @@ def history(events=(), **extra):
 class CollectionAndSegmentationTests(unittest.TestCase):
     def test_canonical_fixture_sha256(self):
         self.assertEqual(hashlib.sha256(FIXTURE.read_bytes()).hexdigest(),
-                         '2f5e852c72c73348e55de29a4addde85b2af5001bc01689398aa1b9f61d43deb')
+                         'fa888b428cd56179315b552a24dada6bba2bdb385443fa9187cf0824332c8310')
 
     def test_rejects_malformed_external_evidence(self):
         for bad in ('not an evidence object', {'at': float('nan')},
