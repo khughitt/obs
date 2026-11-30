@@ -264,14 +264,14 @@ def _header(window, painter):
 
 
 def render(payload, *, compact=False, width=None, painter=style.PLAIN):
+    width = width if width is not None else shutil.get_terminal_size(fallback=(100, 0))[0]
     if compact:
         from obs.reports import _usage_overview
-        return _usage_overview.render(payload,width=width if width is not None else
-                                      shutil.get_terminal_size(fallback=(80,24))[0],painter=painter)
+        return _usage_overview.render(payload, width=width, painter=painter)
     def cell_style(key,row):
         if key=='harness':
             return painter.harness(row[key])
-        return style.CAUTION if key=='reason' else None
+        return painter.role('caution') if key=='reason' else None
     def fmt_cell(key,val):
         if key=='top_tasks':
             if not val:
@@ -283,11 +283,11 @@ def render(payload, *, compact=False, width=None, painter=style.PLAIN):
             return painter.paint('none',style.CHROME)
         keys=list(dict.fromkeys([*lead,*(k for r in records for k in r)]))
         return table.table([{k:fmt_cell(k,r.get(k)) for k in keys} for r in records],
-                           painter=painter,cell_style=cell_style)
+                           painter=painter,cell_style=cell_style,width=width)
     sections=_header(payload['window'],painter)
     for title,key in [('Changes','changes'),('Usage','rows'),('Composition','composition'),
                       ('Skill summary','skill_summary'),('Skills','skills'),
                       ('Versions','versions'),('Diagnostics','diagnostics')]:
         lead=('harness','reason','session') if key=='diagnostics' else ()
-        sections += [painter.paint(title,style.HEADING),show(payload[key],lead)]
+        sections += ['', painter.paint(title,style.HEADING), show(payload[key],lead)]
     return '\n'.join(sections)

@@ -15,6 +15,7 @@ from obs.dashboard import snapshot
 from support.dashboard_fixtures import empty_resolve
 from support.dashboard_fixtures import NOW, mixed, open_fixture
 from dashboard.test_snapshot import LIVE
+from support.usage_snapshot_fixture import tables as usage_tables
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -46,6 +47,40 @@ class Build(unittest.TestCase):
             self.assertEqual((self.out / name).read_bytes(), (snapshot.PAGE / name).read_bytes(), name)
         self.assertEqual(sorted(p.name for p in self.out.iterdir()),
                          sorted([*snapshot.ASSETS, "snapshot.js"]))  # no temp files left behind
+
+    def test_browser_keeps_harness_colors_when_filtered_and_restored(self):
+        playwright = os.environ.get("OBS_PLAYWRIGHT_PATH")
+        if not playwright:
+            self.skipTest("Set OBS_PLAYWRIGHT_PATH to the Playwright package with Chromium installed")
+        real_snapshot = snapshot.snapshot
+
+        def synthetic_snapshot(*args, **kwargs):
+            data = real_snapshot(*args, **kwargs)
+            data["tables"].update(usage_tables())
+            trend = data["tables"]["usage_trends"]
+            harness_column = trend["columns"].index("harness")
+            codex = next(row for row in trend["rows"] if row[harness_column] == "codex")
+            for harness in ("agy", "unrecognised"):
+                trend["rows"].append([harness if i == harness_column else value
+                                      for i, value in enumerate(codex)])
+            usage = data["tables"]["usage"]
+            harness_column = usage["columns"].index("harness")
+            codex = next(row for row in usage["rows"] if row[harness_column] == "codex")
+            for harness in ("agy", "unrecognised"):
+                usage["rows"].append([harness if i == harness_column else value
+                                      for i, value in enumerate(codex)])
+            return data
+
+        with patch.object(snapshot, "snapshot", side_effect=synthetic_snapshot):
+            self.build()
+        env = dict(self.env, OBS_PLAYWRIGHT_PATH=playwright)
+        env["PLAYWRIGHT_BROWSERS_PATH"] = os.environ.get(
+            "PLAYWRIGHT_BROWSERS_PATH", str(Path.home() / ".cache" / "ms-playwright"))
+        result = subprocess.run(
+            ["node", str(Path(__file__).with_name("harness-colors.cjs")),
+             (self.out / "index.html").as_uri()],
+            env=env, capture_output=True, text=True, timeout=45)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_missing_index_keeps_the_previous_snapshot(self):
         self.out.mkdir()

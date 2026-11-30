@@ -19,7 +19,7 @@ from obs.outcomes import report
 from obs.outcomes import derive
 from obs.observer import reconcile
 from obs import quiet_hours
-from obs.views import apply, calendar, holders
+from obs.views import apply, calendar, holders, style
 from obs.views.apply import freeze_turn_owners
 
 SQL = Path(__file__).parent / "sql"
@@ -676,6 +676,7 @@ def snapshot(conn, state_dir, now_ms, days, tz, env, host, *, settled_only=False
     return {"schema": SCHEMA, "host": host, "built_at_ms": now_ms, "tz": str(tz), "window": win,
             "index": {"last_complete_run_ms": last_run, "schema": db.CURRENT_SCHEMA},
             "measures": measures(declarations), "attention": attention_block, "tables": tables,
+            "harness_colors": style.harness_rgbs(),
             "sections": {name: section_status({**spec, "evidence": {
                 h: "observed" if declarations[h]["features"]["native_skill_events"] else "inferred"
                 for h in HARNESSES}} if name == "skills" else spec, failed)

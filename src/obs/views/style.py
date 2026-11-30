@@ -6,13 +6,46 @@ paint last, so styling never changes visible width.
 """
 
 from dataclasses import dataclass, field
+from pathlib import Path
+import tomllib
 
 HEADING = '1'
-CHROME = '2'
-CAUTION = '33'
-# hq 6d032770, tools/hq_cli/color.py; shared-role adoption is owned by obs-9521de.
-HARNESS_COLORS = {'claude-code':((217,126,56),166),
-                  'codex':((75,153,215),32),'agy':((67,148,88),65)}
+_PALETTE_PATH = Path(__file__).resolve().parents[3] / "tools" / "palette.toml"
+
+
+def _load_palette(path):
+    with path.open("rb") as stream:
+        palette = tomllib.load(stream)
+    if type(palette["version"]) is not int or palette["version"] != 1:
+        raise ValueError(f"{path}: unsupported HQ palette version {palette['version']!r}")
+    return palette
+
+
+_PALETTE = _load_palette(_PALETTE_PATH)
+_HARNESSES = {name: entry for key, entry in _PALETTE["harness"].items()
+              for name in (key, *entry["aliases"])}
+_MODELS = _PALETTE["model"]
+_FAMILIES = {entry["family"]: key for key, entry in _MODELS.items()}
+_VENDORS = {entry["prefix"]: (key, entry) for key, entry in _PALETTE["vendor"].items()}
+CHROME = _PALETTE["role"]["muted"]["sgr"]
+
+
+def harness_rgbs():
+    """The same harness and alias colours used by the terminal and dashboard."""
+    return {name: entry["rgb"] for name, entry in _HARNESSES.items()}
+
+
+def _model_identity(raw):
+    prefix, *tokens = (raw or "").lower().split("-")
+    if prefix in _VENDORS:
+        for token in tokens:
+            key = f"{prefix}-{token}"
+            if key in _MODELS:
+                return key, "family"
+        return _VENDORS[prefix][0], "vendor"
+    if prefix in _FAMILIES:
+        return _FAMILIES[prefix], "family"
+    return "", "none"
 
 
 def resolve_color(choice: str | None, env: dict) -> str:
@@ -59,10 +92,22 @@ class Painter:
     def _color(self, rgb, index) -> str:
         return '38;2;{};{};{}'.format(*rgb) if self.truecolor else f'38;5;{index}'
 
+    def _palette_color(self, entry):
+        return self._color(_rgb(entry["rgb"]), entry["xterm"])
+
     def harness(self, name: str) -> str | None:
-        if name not in HARNESS_COLORS:
+        entry = _HARNESSES.get(name)
+        return self._palette_color(entry) if entry else None
+
+    def model(self, raw: str | None) -> str | None:
+        key, kind = _model_identity(raw)
+        if kind == "none":
             return None
-        return self._color(*HARNESS_COLORS[name])
+        return self._palette_color(_PALETTE["model" if kind == "family" else "vendor"][key])
+
+    def role(self, name: str) -> str:
+        entry = _PALETTE["role"][name]
+        return ";".join(filter(None, (entry["sgr"], self._palette_color(entry) if "rgb" in entry else None)))
 
     def project(self, prefix: str) -> str | None:
         if prefix not in self.projects:

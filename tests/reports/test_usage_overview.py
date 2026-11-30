@@ -144,14 +144,14 @@ class UsageOverview(unittest.TestCase):
                         row['scope']='unresolved child; root project unknown'
                     p['diagnostics'].append(row)
             for width,cap in ((60,36 if len(harnesses)==1 else 60),
-                              (80,24 if len(harnesses)==1 else 40),
-                              (120,24 if len(harnesses)==1 else 40)):
+                              (80,26 if len(harnesses)==1 else 42),
+                              (120,26 if len(harnesses)==1 else 42)):
                 with self.subTest(harnesses=harnesses,width=width):
                     text=self.render(p,width)
                     lines=text.splitlines()
                     self.assertLessEqual(len(lines),cap)
                     self.assertTrue(all(len(line)<=width for line in lines))
-                    self.assertNotIn('',lines)
+                    self.assertEqual(lines[lines.index('Key')-1], '')
                     self.assertEqual(text.count('[n]:'),1)
                     for value in ('America/New_York','all projects','implementation',
                                   'scoping','Partial buckets','later tree activity','Missing usage'):
@@ -308,10 +308,29 @@ class ColoredOverview(unittest.TestCase):
                                  '\x1b[1;38;2;217;126;56mClaude Code\x1b[0m',
                                  '\x1b[1;38;2;75;153;215mCodex\x1b[0m',
                                  '\x1b[38;2;158;131;235mobs\x1b[0m',
-                                 '\x1b[33mtoken_input_incomplete\x1b[0m',
+                                 '\x1b[38;2;182;139;22mtoken_input_incomplete\x1b[0m',
                                  '\x1b[2mn/a\x1b[0m',
                                  "\x1b[2m[n]: smaller half's"):
                     self.assertIn(expected,painted)
+
+    def test_raw_change_uses_a_parenthesis_and_small_nonzero_deltas_keep_their_sign(self):
+        payload = overview_payload([(10, 1, 1, 1), (10.001, 1, 0.9999, 1)])
+        lines = usage_trend.render(payload, compact=True, width=120).splitlines()
+        row = next(line for line in lines if line.startswith("Requests "))
+        self.assertIn("10 req (+<0.1%[1])", row)
+        self.assertIn("−<0.1%[1]", row)
+        self.assertEqual(lines[lines.index("Key") - 1], "")
+
+    def test_unknown_width_and_wide_glyphs_preserve_the_selected_project(self):
+        project = "漢" * 48
+        payload = self.payload(project)
+        with patch("shutil.get_terminal_size", side_effect=lambda fallback: fallback):
+            actual = usage_trend.render(payload, compact=True)
+        self.assertEqual(actual, usage_trend.render(payload, compact=True, width=100))
+        self.assertEqual(actual, SGR.sub("", usage_trend.render(payload, compact=True, painter=PAINT,
+                                                              width=100)))
+        self.assertEqual(actual.count("漢"), 48)
+        self.assertTrue(all(len(line) + line.count("漢") <= 100 for line in actual.splitlines()))
 
     def test_unknown_project_and_unselected_scope_stay_unstyled(self):
         for project in (None,'unassigned'):

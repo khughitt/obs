@@ -1,20 +1,21 @@
 """Unstyled terminal text blocks, laid out before per-line decoration."""
 
-import textwrap
 import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from obs.views.table import display_width, wrap_display
+
 SPARK = '▁▂▃▄▅▆▇█'
 
 
 def wrap(text: str, width: int) -> list[str]:
-    return textwrap.wrap(text,width=width,break_on_hyphens=False) or ['']
+    return list(wrap_display(text.translate(str.maketrans('\t\n\r', '   ')), width)) or ['']
 
 
 def visible(text: str) -> int:
-    return len(re.sub(r'\x1b\[[0-9;]*m', '', text))
+    return display_width(re.sub(r'\x1b\[[0-9;]*m', '', text))
 
 
 @dataclass(frozen=True)

@@ -21,6 +21,11 @@
     }
     return node;
   }
+  function series(harness) {
+    const colors = S.harness_colors || {};
+    const color = Object.hasOwn(colors, harness) ? colors[harness] : "var(--muted)";
+    return {"data-harness": harness, style: "--series-color: " + color};
+  }
   function num(n) {
     if (n === null || n === undefined || Number.isNaN(n)) return "–";
     const a = Math.abs(n);
@@ -108,12 +113,12 @@
     svg.setAttribute("class", "chart");
     days.forEach((d, i) => {
       let y = height;
-      harnesses.forEach((h, j) => {
+      harnesses.forEach((h) => {
         const v = cell.get(d + "|" + h) || 0;
         const tall = (v / max) * height;
         y -= tall;
         const rect = document.createElementNS(SVG, "rect");
-        const attrs = {x: i * step, y, width: Math.max(2, step - 2), height: tall, class: "series-" + (j % 4)};
+        const attrs = {x: i * step, y, width: Math.max(2, step - 2), height: tall, ...series(h)};
         for (const [k, val] of Object.entries(attrs)) rect.setAttribute(k, val);
         const tip = document.createElementNS(SVG, "title");
         tip.textContent = `${d} ${h}: ${num(v)}`;
@@ -122,7 +127,7 @@
       });
     });
     return el("figure", null, svg,
-      el("div", {class: "legend"}, harnesses.map((h, j) => el("span", {class: "key series-" + (j % 4)}, h))),
+      el("div", {class: "legend"}, harnesses.map(h => el("span", {class: "key", ...series(h)}, h))),
       el("figcaption", null, days.length ? `${days[0]} – ${days[days.length - 1]}` : "no days with activity"));
   }
 
@@ -408,7 +413,7 @@
       let points = [];
       const flush = () => {
         if (points.length) part("path", {d: points.map((p, j) => `${j ? "L" : "M"}${p[0]},${p[1]}`).join(" "),
-          class: `series-${i % 4}`, "data-harness": h, "stroke-dasharray": i % 2 ? "5 3" : "none"});
+          ...series(h), "stroke-dasharray": i % 2 ? "5 3" : "none"});
         points = [];
       };
       dates.forEach((day) => {
@@ -416,7 +421,7 @@
         const value = row ? row[field] : null;
         if (value === null || value === undefined) { flush(); return; }
         points.push([x(day), y(value)]);
-        const dot = part("circle", {cx: x(day), cy: y(value), r: 3, class: `series-${i % 4}`, "data-harness": h});
+        const dot = part("circle", {cx: x(day), cy: y(value), r: 3, ...series(h)});
         const title = document.createElementNS(SVG, "title");
         title.textContent = `${day}${row.partial ? " (partial)" : ""} ${h}: ${num(value)}`;
         dot.append(title);
@@ -425,7 +430,7 @@
     });
     return el("figure", null, el("h3", null, label), svg,
       el("div", {class: "legend"}, harnesses.map((h, i) =>
-        el("span", {class: `key series-${i % 4}`}, `${h}${i % 2 ? " (dashed)" : " (solid)"}`))),
+        el("span", {class: "key", ...series(h)}, `${h}${i % 2 ? " (dashed)" : " (solid)"}`))),
       el("figcaption", null, `${dates[0]} – ${dates[dates.length - 1]}. Points are observed values; gaps are missing.`));
   }
 

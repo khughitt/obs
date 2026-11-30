@@ -160,8 +160,8 @@ class Render(unittest.TestCase):
         p['health']['rows'][0]['cells']['turns']['state']='high'
         p['health']['rows'][1]['cells']['active']['state']='dim'
         text=render.render_health(p,True)
-        self.assertIn('\x1b[31m',text)
-        self.assertIn('\x1b[33m',text)
+        self.assertIn('\x1b[1;38;5;160m',text)
+        self.assertIn('\x1b[38;5;138m',text)
         self.assertIn('↑↑',text)
         self.assertEqual(re.sub(r'\x1b\[[0-9;]*m','',text),render.render_health(p,False))
         self.assertIn('\x1b[2m',text.splitlines()[0])
@@ -230,7 +230,7 @@ class Render(unittest.TestCase):
 
     def test_unknown_identities_are_neutral_and_known_hues_select_colour_depth(self):
         p=payload();p['health']['rows']=p['health']['rows'][:1];p['health']['hooks']=[]
-        p['health']['rows'][0]['harness']='unknown'
+        p['health']['rows'][0].update(harness='unknown', model='unidentified')
         self.assertNotIn('\x1b[38;',render.render_health(p,True,width=160))
         p['health']['rows'][0]['harness']='claude-code'
         self.assertIn('\x1b[38;5;166m',render.render_health(p,True,width=160))

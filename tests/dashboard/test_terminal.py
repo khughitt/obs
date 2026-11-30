@@ -26,6 +26,11 @@ class Panel(unittest.TestCase):
         self.assertEqual(_terminal.visible(body), 2)
         self.assertEqual(_terminal.panel(None, [body], 8)[1], '│ '+body+'   │')
 
+    def test_wide_glyphs_and_ansi_share_panel_geometry(self):
+        body = "\x1b[33m漢字é\x1b[0m"
+        self.assertEqual(_terminal.visible(body), 5)
+        self.assertEqual(_terminal.panel("test", [body], 12)[1], "│ " + body + "    │")
+
     def test_chrome_paints_only_border_characters(self):
         lines = _terminal.panel('title', ['body', _terminal.Rule('key')], 16,
                                 footer='footer', chrome=lambda s: '<'+s+'>')

@@ -59,5 +59,12 @@ jobs:
         run: |
           echo "OBS_HQ_GIT=$GITHUB_WORKSPACE/.ci-tools/hq" >> "$GITHUB_ENV"
           OBS_HQ_GIT="$GITHUB_WORKSPACE/.ci-tools/hq" just setup
+      - name: Install headless Chromium for dashboard styles
+        run: |
+          npm install --prefix "$RUNNER_TEMP/obs-browser" --no-audit --no-fund playwright@1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/obs-chromium"
+          "$RUNNER_TEMP/obs-browser/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+          echo "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH" >> "$GITHUB_ENV"
+          echo "OBS_PLAYWRIGHT_PATH=$RUNNER_TEMP/obs-browser/node_modules/playwright" >> "$GITHUB_ENV"
       - name: Full suite with skip details
         run: just test

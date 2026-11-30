@@ -107,6 +107,20 @@ class Cohorts(unittest.TestCase):
             self.assertIn('\x1b[2m(', colored)
             self.assertEqual(re.sub(r'\x1b\[[0-9;]*m','',colored), '\n'.join(self.table(rows,width)))
 
+    def test_narrow_measurements_keep_labels_and_values_as_visible_cells(self):
+        rows = self.rows()
+        rows[0]["model"] = "漢字" * 4
+        plain = self.table(rows, 35)
+        painted = self.table(rows, 35, True)
+        self.assertEqual(re.sub(r"\x1b\[[0-9;]*m", "", "\n".join(painted)), "\n".join(plain))
+        self.assertTrue(all(len(line) + sum(ch in "漢字" for ch in line) <= 35 for line in plain))
+        self.assertTrue(any("tokens: 233k↑ (+41k)" in line for line in plain))
+
+    def test_named_models_use_hq_identity_in_both_layouts(self):
+        for width in (96, 180):
+            text = "\n".join(self.table(self.rows(), width, True))
+            self.assertIn("38;5;68mgpt-6.1-sol", text)
+
     def test_delta_precision_distinguishes_tiny_changes_and_exact_equality(self):
         cases=[('tokens',210000,180000,'+30k'),('active',120,180,'−1m'),
                ('tool_err',.031,.02,'+1.1pp'),('tool_err',.0201,.02,'+<0.1pp'),

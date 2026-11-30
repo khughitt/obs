@@ -78,9 +78,11 @@ the full view. Report output defaults to pretty; compact requires that resolved
 mode and rejects JSON from either `--json` or `OBS_FORMAT=json`. An explicit
 `--pretty` overrides the environment. Other report views reject `--compact`.
 Omit `--compact` for the full half-window change table, daily/weekly tables, composition, skills, versions
-and individual diagnostics. Color styling is independent of this layout (below).
+and individual diagnostics. Human tables use 100 columns when the terminal
+width is unknown and fall back to labelled rows. The compact key follows the
+data. Color styling is independent of this layout (below).
 
-The overview's raw mean covers the selected window. Raw, median (`Med chg`) and
+The overview's raw mean covers the selected window and includes the raw change in parentheses when available. Raw, median (`Med chg`) and
 adjusted changes compare its earlier and later halves of complete calendar
 buckets: mean changes weight by observed and adjusted session counts, while
 median changes compare pooled session values within each half; an odd extra bucket

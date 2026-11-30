@@ -512,7 +512,7 @@ class FullPresentation(unittest.TestCase):
         self.payload=usage_trend.report(self.conn,start_ms=START,now_ms=NOW,tz=TZ,project='a', declarations=DECLARATIONS)
 
     def test_header_and_diagnostics_are_readable_rows_not_json(self):
-        text=usage_trend.render(self.payload)
+        text=usage_trend.render(self.payload,width=240)
         self.assertNotIn('Window {',text)
         self.assertNotIn('diagnostics [',text)
         lines=text.splitlines()
@@ -523,6 +523,12 @@ class FullPresentation(unittest.TestCase):
         self.assertIn('reason',lines[heading+1])
         self.assertIn('weighting_basis_unestablished',text)
 
+    def test_narrow_diagnostics_keep_the_reason_with_its_harness(self):
+        text = usage_trend.render(self.payload, width=60)
+        diagnostics = text.split("\nDiagnostics\n", 1)[1]
+        self.assertIn("codex\n  reason: weighting_basis_unestablished", diagnostics)
+        self.assertTrue(all(len(line) <= 60 for line in diagnostics.splitlines()))
+
     def test_color_is_decoration_over_identical_plain_layout(self):
         painter=style.Painter(enabled=True,projects={'a':('#112233',23)})
         plain=usage_trend.render(self.payload)
@@ -532,5 +538,5 @@ class FullPresentation(unittest.TestCase):
         for expected in ('\x1b[1mUsage trend\x1b[0m','\x1b[1mComposition\x1b[0m',
                          '\x1b[38;5;23ma\x1b[0m','\x1b[38;5;166mclaude-code\x1b[0m',
                          '\x1b[38;5;32mcodex\x1b[0m','\x1b[2mharness\x1b[0m',
-                         '\x1b[33mweighting_basis_unestablished\x1b[0m'):
+                         '\x1b[38;5;138mweighting_basis_unestablished\x1b[0m'):
             self.assertIn(expected,painted)
