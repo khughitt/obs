@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import sqlite3
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -27,6 +28,68 @@ class Schedule(unittest.TestCase):
             ("a", "cold"), ("b", "cold"), ("a", "profile"), ("b", "profile"),
             ("a", "plans"), ("b", "plans"), ("a", "analyzed"), ("b", "analyzed")])
         self.assertNotIn(("a", "analyzed"), snapshot_bench.schedule(["a"], 1, 0, False))
+
+
+def run(commit, kind, seconds, share, round=None):
+    """A recorded run with `share` of its one second of process wall time spent on CPU."""
+    record = {"commit": commit, "kind": kind, "seconds": seconds, "process_seconds": 1.0,
+              "cpu_user_seconds": share, "cpu_system_seconds": 0.0}
+    return record if round is None else {**record, "round": round}
+
+
+class Contention(unittest.TestCase):
+    """A warm round is flagged when any member's CPU share of its process wall time is
+    strictly below 0.75 (obs-ea70a1); only complete unflagged rounds give comparable medians."""
+
+    def test_clean_rounds_keep_every_warm_time(self):
+        records = [run("a", "warm", 1.0, 0.97, 0), run("b", "warm", 2.0, 0.96, 0),
+                   run("a", "warm", 3.0, 0.98, 1), run("b", "warm", 4.0, 0.95, 1)]
+        timing, unflagged = snapshot_bench.contention(records, ["a", "b"])
+        self.assertEqual(timing["threshold"], 0.75)
+        self.assertEqual((timing["total_rounds"], timing["unflagged_rounds"]), (2, 2))
+        self.assertEqual(timing["result"], "compared_on_unflagged_rounds")
+        self.assertEqual([r["flagged"] for r in timing["rounds"]], [False, False])
+        self.assertEqual(unflagged, {"a": [1.0, 3.0], "b": [2.0, 4.0]})
+
+    def test_one_contended_member_flags_its_whole_round(self):
+        records = [run("a", "warm", 1.0, 0.97, 0), run("b", "warm", 2.0, 0.96, 0),
+                   run("a", "warm", 3.0, 0.98, 1), run("b", "warm", 9.0, 0.49, 1)]
+        timing, unflagged = snapshot_bench.contention(records, ["a", "b"])
+        self.assertEqual([r["flagged"] for r in timing["rounds"]], [False, True])
+        self.assertEqual(timing["rounds"][1]["cpu_shares"], {"a": 0.98, "b": 0.49})
+        self.assertEqual((timing["total_rounds"], timing["unflagged_rounds"]), (2, 1))
+        self.assertEqual(unflagged, {"a": [1.0], "b": [2.0]})
+
+    def test_the_threshold_is_strict(self):
+        for share, flagged in ((0.75, False), (0.7499, True)):
+            with self.subTest(share=share):
+                timing, _ = snapshot_bench.contention([run("a", "warm", 1.0, share, 0)], ["a"])
+                self.assertEqual(timing["rounds"][0]["flagged"], flagged)
+
+    def test_no_clean_round_is_insufficient_evidence(self):
+        records = [run("a", "warm", 1.0, 0.5, 0), run("b", "warm", 2.0, 0.97, 0)]
+        timing, unflagged = snapshot_bench.contention(records, ["a", "b"])
+        self.assertEqual((timing["total_rounds"], timing["unflagged_rounds"]), (1, 0))
+        self.assertEqual(timing["result"], "insufficient_clean_evidence")
+        self.assertEqual(unflagged, {"a": [], "b": []})
+
+    def test_an_incomplete_round_is_not_compared(self):
+        records = [run("a", "warm", 1.0, 0.97, 0), run("b", "warm", 2.0, 0.97, 0),
+                   run("a", "warm", 3.0, 0.97, 1)]
+        timing, unflagged = snapshot_bench.contention(records, ["a", "b"])
+        self.assertEqual([(r["complete"], r["flagged"]) for r in timing["rounds"]],
+                         [(True, False), (False, False)])
+        self.assertEqual(timing["unflagged_rounds"], 1)
+        self.assertEqual(unflagged, {"a": [1.0], "b": [2.0]})
+
+    def test_only_warm_runs_are_judged(self):
+        records = [run("a", "warm", 1.0, 0.97, 0), run("a", "cold", 5.0, 0.2),
+                   run("a", "profile", 1.0, 0.1), run("a", "plans", 1.0, 0.1),
+                   run("a", "analyzed", 1.0, 0.1)]
+        timing, unflagged = snapshot_bench.contention(records, ["a"])
+        self.assertEqual(len(timing["rounds"]), 1)
+        self.assertEqual(timing["result"], "compared_on_unflagged_rounds")
+        self.assertEqual(unflagged, {"a": [1.0]})
 
 
 STUB_INDEX = "CURRENT_SCHEMA = 7\n"
@@ -80,8 +143,13 @@ class Layouts(unittest.TestCase):
     def test_worker_runs_each_era_in_a_child(self):
         for era in ("flat", "package"):
             with self.subTest(era=era):
-                result, _ = snapshot_bench.launch(self.tree(era, era), self.state, 1, 3, 0, "time")
+                result, timing = snapshot_bench.launch(self.tree(era, era), self.state, 1, 3, 0, "time")
                 self.assertEqual(result["sha256"], snapshot_bench.tables_hash({"rows": [1, 2]}))
+                self.assertEqual(set(timing), {"process_seconds", "cpu_user_seconds",
+                                               "cpu_system_seconds"})
+                # The child's own interpreter startup is CPU time inside its process wall time.
+                self.assertGreater(timing["cpu_user_seconds"] + timing["cpu_system_seconds"], 0)
+                self.assertGreater(timing["process_seconds"], 0)
                 self.assertEqual(result["window"], {"days": 3})
                 self.assertEqual(result["failed_sections"], [])
 
@@ -288,10 +356,10 @@ class EndToEnd(unittest.TestCase):
         real_launch = snapshot_bench.launch
 
         def launch_with_deep_statement(tree, state, now_ms, days, core, mode):
-            result, wall = real_launch(tree, state, now_ms, days, core, mode)
+            result, timing = real_launch(tree, state, now_ms, days, core, mode)
             if mode == "plans":
                 result["statements"].append(synthetic)
-            return result, wall
+            return result, timing
 
         with patch.object(snapshot_bench, "launch", side_effect=launch_with_deep_statement):
             result, log = self.run_bench("HEAD", "--copy-to", str(self.root / "copy"),
@@ -309,6 +377,74 @@ class EndToEnd(unittest.TestCase):
         self.assertIn("cost_rows", log)
         self.assertIn("SELECT 1 AS deep_cte_query", log)
         self.assertIn("901", log)
+
+    def second_commit(self):
+        """A second fixture commit with the same tree, so HEAD~1 and HEAD are two versions."""
+        subprocess.run(["git", "-C", str(self.root / "repo"), "commit", "-q", "--allow-empty",
+                        "-m", "test: second version"], env=self.env, check=True)
+
+    def run_with_shares(self, shares, *argv, status=0):
+        """The bench with each worker's timing replaced, in launch order, by one second of
+        process wall time with the next of `shares` spent on CPU (0.97 once they run out)."""
+        real_launch = snapshot_bench.launch
+        pending = list(shares)
+
+        def launch(tree, state, now_ms, days, core, mode):
+            result, _ = real_launch(tree, state, now_ms, days, core, mode)
+            share = pending.pop(0) if pending else 0.97
+            return result, {"process_seconds": 1.0, "cpu_user_seconds": share,
+                            "cpu_system_seconds": 0.0}
+
+        with patch.object(snapshot_bench, "launch", side_effect=launch):
+            return self.run_bench(*argv, status=status)
+
+    def test_a_one_sided_contended_round_is_left_out_of_the_unflagged_medians(self):
+        self.second_commit()
+        result, log = self.run_with_shares(
+            [0.97, 0.96, 0.98, 0.49], "HEAD~1", "HEAD", "--copy-to", str(self.root / "copy"),
+            "--state-dir", str(self.state), "--now-ms", str(NOW), "--runs", "2", "--cold", "0")
+        self.assertTrue(result["accepted"])
+        warm = [r for r in result["runs"] if r["kind"] == "warm"]
+        self.assertEqual([r["round"] for r in warm], [0, 0, 1, 1])
+        self.assertEqual([r["cpu_share"] for r in warm], [0.97, 0.96, 0.98, 0.49])
+        for record in result["runs"]:
+            self.assertEqual(record["process_seconds"], 1.0)
+            self.assertIn("load_before", record)
+            self.assertIn("cpu_user_seconds", record)
+            self.assertIn("cpu_system_seconds", record)
+        timing = result["timing"]
+        self.assertEqual((timing["total_rounds"], timing["unflagged_rounds"]), (2, 1))
+        self.assertEqual([r["flagged"] for r in timing["rounds"]], [False, True])
+        self.assertEqual(timing["result"], "compared_on_unflagged_rounds")
+        for version in result["versions"]:
+            self.assertEqual(len(version["warm_seconds"]), 2)
+            self.assertEqual(version["warm_median"], statistics.median(version["warm_seconds"]))
+            self.assertEqual(version["warm_unflagged_seconds"], version["warm_seconds"][:1])
+            self.assertEqual(version["warm_unflagged_median"], version["warm_seconds"][0])
+        self.assertIn("flagged", log)
+
+    def test_no_clean_round_is_reported_without_changing_acceptance(self):
+        result, log = self.run_with_shares(
+            [0.3], "HEAD", "--copy-to", str(self.root / "copy"), "--state-dir", str(self.state),
+            "--now-ms", str(NOW), "--runs", "1", "--cold", "0")
+        self.assertTrue(result["accepted"])
+        self.assertEqual(result["timing"]["result"], "insufficient_clean_evidence")
+        self.assertEqual(result["timing"]["unflagged_rounds"], 0)
+        (version,) = result["versions"]
+        self.assertIsNotNone(version["warm_median"])
+        self.assertEqual(version["warm_unflagged_seconds"], [])
+        self.assertIsNone(version["warm_unflagged_median"])
+        self.assertIn("insufficient clean evidence", log)
+
+    def test_a_failed_section_is_refused_whatever_the_timing_evidence(self):
+        (self.state / "drift.json").write_text("{}")   # well-formed, wrong shape: KeyError
+        result, log = self.run_with_shares(
+            [0.97], "HEAD", "--copy-to", str(self.root / "copy"), "--state-dir", str(self.state),
+            "--now-ms", str(NOW), "--runs", "1", "--cold", "0", status=1)
+        self.assertFalse(result["accepted"])
+        self.assertTrue(result["failed_sections"])
+        self.assertEqual(result["timing"]["result"], "compared_on_unflagged_rounds")
+        self.assertIn("not accepted", log)
 
     def test_a_copy_target_that_exists_is_refused(self):
         (self.root / "taken").mkdir()

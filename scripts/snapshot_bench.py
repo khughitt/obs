@@ -11,6 +11,10 @@ Benchmark procedure (see docs/dashboard.md):
   the copy is evicted from the page cache (posix_fadvise DONTNEED) just before the run;
 - sha256 of json.dumps(tables, sort_keys=True) compared across every run;
 - host load printed before each run;
+- each worker's user and system CPU seconds (its waited-for children included) recorded
+  beside its process wall seconds; a warm round in which any version's worker spent under
+  0.75 of its wall time on CPU is flagged as contended, and each version's warm median is
+  reported over every round and over the complete unflagged rounds;
 - one extra profiled run per version that times the dashboard step functions;
 - one plans run per version that records, for each statement of each step (bulk
   executemany included), its EXPLAIN QUERY PLAN, its full EXPLAIN listing with every
@@ -24,6 +28,8 @@ Benchmark procedure (see docs/dashboard.md):
 A result is `accepted` only when every run's tables hash the same, no run failed a
 section, and every explained statement stays at or under the 900-cursor view-depth
 ceiling (`int(1000 * 0.9)`); otherwise the JSON is still printed and the exit status is 1.
+Timing evidence is reported separately (`timing`) and never changes the verdict: when every
+warm round is flagged its result is `insufficient_clean_evidence`.
 
     python3 scripts/snapshot_bench.py HEAD 153ff1f --copy-to DIR # back up the live index into DIR
     python3 scripts/snapshot_bench.py HEAD --index-copy DIR # reuse that copy
@@ -37,6 +43,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import resource
 import sqlite3
 import statistics
 import subprocess
@@ -57,6 +64,11 @@ STEPS = ("prepare", "freeze_turn_owners", "freeze_task_turns", "cost_rows", "fac
          "failed_calls", "sessions", "coverage", "task_diagnostics", "tasks", "task_stages",
          "outcome_tables", "attention", "thaw_turn_owners", "thaw_task_turns")
 KEYED = {"facts"}   # timed per view name: facts:usage, facts:tools, ...
+# obs-ea70a1 (the December 1 fixture measurement in the dashboard bottlenecks brief): a warm
+# worker pinned to one CPU spent 0.958-0.986 of its process wall time on CPU alone or beside
+# other-core load, and 0.488-0.501 beside a same-CPU competitor. A share strictly below this
+# flags substantial off-CPU time; cold I/O and milder interference are not calibrated.
+CONTENDED_CPU_SHARE = 0.75
 
 
 def explain_cursors(rows):
@@ -283,17 +295,56 @@ def worker(tree, state, now_ms, days, mode):
 
 
 def launch(tree, state, now_ms, days, core, mode):
-    """Run the worker in a fresh process pinned to `core`; (result, process wall seconds)."""
+    """Run the worker in a fresh process pinned to `core`; (result, timing). Timing holds the
+    process wall seconds, startup and decoder preparation included, and the user and system
+    CPU seconds over the same interval. RUSAGE_CHILDREN counts the children this process has
+    waited for and their waited-for descendants; the bench runs one worker at a time, so the
+    difference across the run is that worker's."""
     command = [sys.executable, str(Path(__file__).resolve()), "_run", "--tree", str(tree),
                "--state", str(state), "--now-ms", str(now_ms), "--days", str(days),
                "--mode", mode]
+    before = resource.getrusage(resource.RUSAGE_CHILDREN)
     started = time.perf_counter()
     done = subprocess.run(command, capture_output=True, text=True,
                           preexec_fn=lambda: os.sched_setaffinity(0, {core}))
     wall = time.perf_counter() - started
+    after = resource.getrusage(resource.RUSAGE_CHILDREN)
     if done.returncode != 0:
         raise RuntimeError(f"run of {tree.name} failed:\n{done.stderr.strip()}")
-    return json.loads(done.stdout), round(wall, 3)
+    return json.loads(done.stdout), {
+        "process_seconds": round(wall, 3),
+        "cpu_user_seconds": round(after.ru_utime - before.ru_utime, 6),
+        "cpu_system_seconds": round(after.ru_stime - before.ru_stime, 6)}
+
+
+def cpu_share(record):
+    """The share of a run's recorded process wall time its worker spent on CPU."""
+    return (record["cpu_user_seconds"] + record["cpu_system_seconds"]) / record["process_seconds"]
+
+
+def contention(records, shas):
+    """The warm rounds judged for contention, and each version's warm seconds over the rounds
+    that compare: (timing, {sha: seconds}). A round is complete when every version ran once in
+    it, and flagged when any member's CPU share is strictly below CONTENDED_CPU_SHARE. Other
+    kinds of run are not judged."""
+    members = {}
+    for record in records:
+        if record["kind"] == "warm":
+            members.setdefault(record["round"], []).append(record)
+    rounds = [{"round": number,
+               "complete": sorted(r["commit"] for r in mine) == sorted(shas),
+               "flagged": any(cpu_share(r) < CONTENDED_CPU_SHARE for r in mine),
+               "cpu_shares": {r["commit"]: cpu_share(r) for r in mine}}
+              for number, mine in sorted(members.items())]
+    clean = {r["round"] for r in rounds if r["complete"] and not r["flagged"]}
+    unflagged = {sha: [r["seconds"] for r in records
+                       if r["commit"] == sha and r["kind"] == "warm" and r["round"] in clean]
+                 for sha in shas}
+    timing = {"threshold": CONTENDED_CPU_SHARE, "total_rounds": len(rounds),
+              "unflagged_rounds": len(clean),
+              "result": "compared_on_unflagged_rounds" if clean else "insufficient_clean_evidence",
+              "rounds": rounds}
+    return timing, unflagged
 
 
 def schedule(shas, runs, cold, analyze):
@@ -355,17 +406,30 @@ def bench(repo, commits, state, now_ms, days, runs, cold, analyze, core, work, l
         log("copying the index for the ANALYZE run")
         analyze_seconds = analyzed_copy(state, analyzed)
         log(f"ANALYZE took {analyze_seconds} s")
-    records = []
+    records, warm_rounds = [], dict.fromkeys(unique, 0)
     for sha, kind in schedule(unique, runs, cold, analyze):
         load = os.getloadavg()
         log(f"{sha[:12]} {kind}: load {load[0]:.2f} {load[1]:.2f} {load[2]:.2f}")
         if kind == "cold":
             evict(state / "index.sqlite")
-        result, wall = launch(trees[sha], analyzed if kind == "analyzed" else state, now_ms, days,
-                              core, MODES[kind])
-        log(f"{sha[:12]} {kind}: {result['seconds']} s snapshot, {wall} s process")
-        records.append({"commit": sha, "kind": kind, "load_before": [round(v, 2) for v in load],
-                        "process_seconds": wall, **result})
+        result, timing = launch(trees[sha], analyzed if kind == "analyzed" else state, now_ms,
+                                days, core, MODES[kind])
+        share = cpu_share(timing)
+        log(f"{sha[:12]} {kind}: {result['seconds']} s snapshot, "
+            f"{timing['process_seconds']} s process, CPU share {share:.3f}")
+        record = {"commit": sha, "kind": kind}
+        if kind == "warm":
+            record["round"] = warm_rounds[sha]
+            warm_rounds[sha] += 1
+        records.append({**record, "load_before": [round(v, 2) for v in load], **timing,
+                        "cpu_share": share, **result})
+    timing, unflagged = contention(records, unique)
+    flagged = [r["round"] for r in timing["rounds"] if r["flagged"]]
+    if flagged:
+        log(f"warm rounds flagged as contended (CPU share < {CONTENDED_CPU_SHARE}): {flagged}")
+    if timing["result"] == "insufficient_clean_evidence":
+        log(f"timing: insufficient clean evidence, none of {timing['total_rounds']} warm rounds "
+            f"is complete and unflagged")
     hashes = {record["sha256"] for record in records}
     failed = sorted({s for record in records for s in record["failed_sections"]})
     versions = []
@@ -378,6 +442,8 @@ def bench(repo, commits, state, now_ms, days, runs, cold, analyze, core, work, l
         versions.append({
             "commit": sha, "names": [c for c, s in shas.items() if s == sha],
             "warm_seconds": warm, "warm_median": statistics.median(warm) if warm else None,
+            "warm_unflagged_seconds": unflagged[sha],
+            "warm_unflagged_median": statistics.median(unflagged[sha]) if unflagged[sha] else None,
             "cold_seconds": [r["seconds"] for r in mine if r["kind"] == "cold"],
             "profile": next(r for r in mine if r["kind"] == "profile")["steps"],
             "plans": plans_by_step(statements),
@@ -397,7 +463,7 @@ def bench(repo, commits, state, now_ms, days, runs, cold, analyze, core, work, l
                        "index_copy": str(state / "index.sqlite"),
                        "index_bytes": (state / "index.sqlite").stat().st_size},
             "accepted": accepted, "tables_identical": len(hashes) == 1,
-            "failed_sections": failed, "versions": versions,
+            "failed_sections": failed, "timing": timing, "versions": versions,
             "runs": [{k: v for k, v in r.items() if k != "statements"} for r in records]}
 
 

@@ -277,7 +277,20 @@ The benchmark uses Linux CPU affinity. It times the snapshot computation,
 excluding the static page write.
 Acceptance requires identical table hashes, no failed section and every explained
 statement at or below the 900-cursor headroom ceiling. A failed verdict exits 1
-and retains its JSON evidence. `test.html` beside the page exercises aggregation;
+and retains its JSON evidence.
+
+Each run also records its worker's user and system CPU seconds, waited-for children
+included, beside process wall seconds over the same interval (startup and decoder
+preparation included), and their ratio as `cpu_share`. Warm runs are numbered into
+interleaved rounds. A round is flagged as contended when any version's worker has a
+share strictly below 0.75, the cutoff obs-ea70a1 measured on warm, pinned fixture
+runs; file-cold, analyzed, profile and plans runs are not judged. Each version keeps
+`warm_median` over every round and adds `warm_unflagged_median` over complete
+unflagged rounds. `timing` gives the total and unflagged round counts, each round's
+shares, and `result`: `compared_on_unflagged_rounds`, or `insufficient_clean_evidence`
+when none remain. Timing never changes acceptance or the exit status. The flag marks
+substantial off-CPU time; I/O waits can also trip it, and frequency, memory or milder
+interference can slow a run whose share stays high. `test.html` beside the page exercises aggregation;
 code changes use the repository's protected focused test route. Neither benchmark
 nor calibration changes a live timer, launches a service or establishes efficacy.
 
