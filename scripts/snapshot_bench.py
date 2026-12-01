@@ -28,8 +28,8 @@ Benchmark procedure (see docs/dashboard.md):
 A result is `accepted` only when every run's tables hash the same, no run failed a
 section, and every explained statement stays at or under the 900-cursor view-depth
 ceiling (`int(1000 * 0.9)`); otherwise the JSON is still printed and the exit status is 1.
-Timing evidence is reported separately (`timing`) and never changes the verdict: when every
-warm round is flagged its result is `insufficient_clean_evidence`.
+Timing evidence is reported separately (`timing`) and never changes the verdict: when no
+complete unflagged warm round remains its result is `insufficient_clean_evidence`.
 
     python3 scripts/snapshot_bench.py HEAD 153ff1f --copy-to DIR # back up the live index into DIR
     python3 scripts/snapshot_bench.py HEAD --index-copy DIR # reuse that copy

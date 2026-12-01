@@ -282,16 +282,20 @@ and retains its JSON evidence.
 Each run also records its worker's user and system CPU seconds, waited-for children
 included, beside process wall seconds over the same interval (startup and decoder
 preparation included), and their ratio as `cpu_share`. Warm runs are numbered into
-interleaved rounds. A round is flagged as contended when any version's worker has a
-share strictly below 0.75, the cutoff obs-ea70a1 measured on warm, pinned fixture
-runs; file-cold, analyzed, profile and plans runs are not judged. Each version keeps
-`warm_median` over every round and adds `warm_unflagged_median` over complete
-unflagged rounds. `timing` gives the total and unflagged round counts, each round's
-shares, and `result`: `compared_on_unflagged_rounds`, or `insufficient_clean_evidence`
-when none remain. Timing never changes acceptance or the exit status. The flag marks
-substantial off-CPU time; I/O waits can also trip it, and frequency, memory or milder
-interference can slow a run whose share stays high. `test.html` beside the page exercises aggregation;
-code changes use the repository's protected focused test route. Neither benchmark
+interleaved rounds. A round is `complete` when every version ran once in it and
+`flagged` as contended when any version's worker has a share strictly below 0.75, the
+cutoff obs-ea70a1 measured on warm, pinned fixture runs; file-cold, analyzed, profile
+and plans runs are not judged. Each version keeps `warm_seconds` and `warm_median`
+over every round and adds `warm_unflagged_seconds` and `warm_unflagged_median` over
+complete unflagged rounds. `timing` gives the total and unflagged round counts, each
+round's `complete`, `flagged` and per-version shares, and `result`:
+`compared_on_unflagged_rounds`, or `insufficient_clean_evidence` when none remain.
+Timing never changes acceptance or the exit status. The flag marks substantial
+off-CPU time; I/O waits can also trip it, and frequency, memory or milder
+interference can slow a run whose share stays high.
+
+`test.html` beside the page exercises aggregation; code changes use the
+repository's protected focused test route. Neither benchmark
 nor calibration changes a live timer, launches a service or establishes efficacy.
 
 The build command loads pinned harness declarations once. Each snapshot derives
