@@ -333,12 +333,13 @@ class PinnedDecoderTests(unittest.TestCase):
                         {"type": "developer_instructions", "from_additional_requirements": False})),
                 rollout(3, "response_item", developer(first_hook, "hooks.additional_context", hook_proof)),
                 rollout(4, "response_item", developer(second_hook, "hooks.additional_context")),
-                rollout(5, "event_msg", {"type": "token_count", "info": {
+                rollout(5, "response_item", developer("unattributed config", "generic.developer_instructions")),
+                rollout(6, "event_msg", {"type": "token_count", "info": {
                     "last_token_usage": {"input_tokens": 5, "output_tokens": 1},
                     "total_token_usage": {"input_tokens": 5, "output_tokens": 1},
                     "model_context_window": 1000}}),
-                rollout(6, "response_item", developer(later_hook, "hooks.additional_context", hook_proof)),
-                rollout(7, "event_msg", {"type": "token_count", "info": {
+                rollout(7, "response_item", developer(later_hook, "hooks.additional_context", hook_proof)),
+                rollout(8, "event_msg", {"type": "token_count", "info": {
                     "last_token_usage": {"input_tokens": 6, "output_tokens": 1},
                     "total_token_usage": {"input_tokens": 11, "output_tokens": 2},
                     "model_context_window": 1000}}),
@@ -355,6 +356,13 @@ class PinnedDecoderTests(unittest.TestCase):
             rows = ld.inventory(conn, since, now)
             with IndexClient(env, ROOT, decoder.pinned_revision(ROOT), roots=roots,
                              harnesses=("claude-code", "codex")) as client:
+                info = codex.stat()
+                source = {"path": str(codex), "size": info.st_size,
+                          "identity": {"device": info.st_dev, "inode": info.st_ino}}
+                unattributed, = [event for event in client.events(source, harness="codex")
+                                 if "unattributed_developer_instructions" in event]
+                self.assertEqual(unattributed["unattributed_developer_instructions"], [0])
+                self.assertEqual(unattributed["injections"], [])
                 records = {r["harness"]: r for r in ld.records(conn, rows, ld.decoder_reader(client),
                                                                lore_roots=[], closed_before_ms=now)}
             conn.close()
