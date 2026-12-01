@@ -175,6 +175,9 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(Path(git("rev-parse", "--show-toplevel")), repo)
         self.assertTrue(Path(git("rev-parse", "--absolute-git-dir")).is_relative_to(repo))
         shutil.copytree(source / "src", repo / "src", ignore=shutil.ignore_patterns("__pycache__"))
+        # Terminal styles read the vendored palette relative to the tree, as git archive exports it.
+        (repo / "tools").mkdir()
+        shutil.copy2(source / "tools/palette.toml", repo / "tools/palette.toml")
         # The exported implementation resolves its own pin offline, including nested fixture exports.
         shutil.copy2(source / "harness-evidence.toml", repo / "harness-evidence.toml")
         pin = decoder.pinned_revision(source)
