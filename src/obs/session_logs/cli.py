@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sys
 import time
 
@@ -19,6 +20,7 @@ from obs.session_logs._place import UnsupportedHome
 from obs.session_logs import _query as sq
 from obs.session_logs import _read as sr
 from obs.session_logs import _show as sw
+from obs.views.table import wrap_lines
 
 PROG = "session-logs"
 USAGE = {None: f"{PROG} {{search,show}} ...",
@@ -401,8 +403,10 @@ def _emit(q, render, env, now, stdout, stderr, client):
         stderr.write(json.dumps({"error": {"kind": failure.kind, "detail": failure.detail}}) + "\n")
         return 1
     try:
+        width = shutil.get_terminal_size((100, 0)).columns if render else None
         for obj in _chain(first, objects):
-            stdout.write((_printable(pretty(obj)) if render else json.dumps(obj)) + "\n")
+            text = '\n'.join(wrap_lines(_printable(pretty(obj)).splitlines(), width)) if render else json.dumps(obj)
+            stdout.write(text + "\n")
         stdout.flush()
     except BrokenPipeError:
         _quiet(stdout)

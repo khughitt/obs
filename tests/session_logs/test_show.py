@@ -453,10 +453,10 @@ class Cli(ShowTest):
         self.assertNotIn("parsed matches", out)
         _code, out, _stderr = run_cli(["show", ref_of("CA:4#0"), "--expect-sha256", "0000",
                                        "--pretty"], env, self.tmp, raw=True)
-        self.assertIn(f"{ref_of('CA:4#0')} tool_call [line_changed, expected 0000]", out)
+        self.assertIn(f"{ref_of('CA:4#0')} tool_call [line_changed, expected 0000]", " ".join(out.split()))
         _code, out, _stderr = run_cli(["show", AG_SESSION, "--links", "--pretty"], env, self.tmp,
                                       raw=True)
-        self.assertIn(f"{ref_of('CA:11#0')} tool_call [binding parent_to_child]", out)
+        self.assertIn(f"{ref_of('CA:11#0')} tool_call [binding parent_to_child]", " ".join(out.split()))
         self.assertIn("linked child_to_parent", out)
 
 

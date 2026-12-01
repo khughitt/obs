@@ -24,7 +24,12 @@ class Policy(unittest.TestCase):
         cases=[(None,{},'never'),(None,{'OBS_COLOR':'auto'},'auto'),
                (None,{'OBS_COLOR':'always','NO_COLOR':'1'},'never'),
                ('always',{'OBS_COLOR':'never','NO_COLOR':'1'},'always'),
-               (None,{'OBS_COLOR':'auto','NO_COLOR':''},'auto')]
+               (None,{'OBS_COLOR':'auto','NO_COLOR':''},'auto'),
+               ('auto',{'OBS_COLOR':'always','NO_COLOR':'0'},'never'),
+               ('auto',{'NO_COLOR':'1'},'never'),
+               ('auto',{'OBS_COLOR':'never','NO_COLOR':''},'auto'),
+               ('auto',{},'auto'),
+               ('never',{'OBS_COLOR':'always'},'never')]
         for choice,env,want in cases:
             self.assertEqual(style.resolve_color(choice,env),want)
         for bad in ('','typo'):
@@ -49,6 +54,20 @@ class Entities(unittest.TestCase):
             self.assertIsNone(painter.harness('opencode'))
             self.assertIsNone(painter.project('unassigned'))
 
+    def test_hq_harness_alias_and_additional_identity(self):
+        painter = style.Painter(enabled=True)
+        self.assertEqual(painter.harness("claude"), "38;5;166")
+        self.assertEqual(painter.harness("pi"), "38;5;99")
+        self.assertIsNone(painter.harness("pi-durable"))
+
+    def test_hq_classifier_corpus(self):
+        for case in style._PALETTE["case"]:
+            with self.subTest(raw=case["raw"]):
+                self.assertEqual(style._model_identity(case["raw"]), (case["expect"], case["match"]))
+        painter = style.Painter(enabled=True)
+        self.assertEqual(painter.model("gpt-6.1-sol"), "38;5;68")
+        self.assertIsNone(painter.model("codex-auto-review"))
+
     def test_disabled_painter_returns_text_unchanged(self):
         self.assertEqual(style.PLAIN.paint('x',style.HEADING),'x')
         self.assertEqual(style.Painter(enabled=True).paint('x',style.HEADING),'\x1b[1mx\x1b[0m')
@@ -70,6 +89,12 @@ class PaintedTable(unittest.TestCase):
         self.assertIn('\x1b[38;5;32mcodex\x1b[0m',lines[2])
         self.assertIn('\x1b[2m-\x1b[0m',lines[1])
         self.assertFalse(any(line.endswith(' ') for line in lines))
+
+    def test_wide_glyphs_align_readings_in_display_cells(self):
+        rows = [{"harness": "漢字", "n": 0}, {"harness": "abc", "n": 12}]
+        header, first, second = table.table(rows).splitlines()
+        self.assertEqual(first.index("0") + 2, second.index("12") + 1)
+        self.assertEqual(header.rindex("n"), second.index("12"))
 
     def test_disabled_painter_keeps_plain_table(self):
         self.assertEqual(table.table(self.rows,painter=style.PLAIN,cell_style=self.cell),

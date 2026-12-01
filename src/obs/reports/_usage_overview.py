@@ -1,11 +1,11 @@
 """Bounded terminal presentation of the existing usage-trend bucket and change aggregates."""
 import collections
 import datetime as dt
-import textwrap
 from zoneinfo import ZoneInfo
 
 from obs.harness.stores import HARNESSES
 from obs.views import style
+from obs.views.table import display_width, wrap_display
 
 
 _METRICS=(('start_context','Start context','tok','start'),
@@ -14,7 +14,7 @@ _METRICS=(('start_context','Start context','tok','start'),
           ('output','Output','tok','out'),
           ('cache_read','Cache read','tok','cache'),
           ('weighted','Weighted','ieq','wt'))
-_HEADERS=('Metric','Raw mean','Raw chg','Med chg','Adj chg','Top chg','obs/adj','Unr %')
+_HEADERS=('Metric','Raw mean (change)','Med chg','Adj chg','Top chg','obs/adj','Unr %')
 _EXCLUDED_REASONS={'unrated_session','illustrative_weighting','weighting_basis_unestablished'}
 _LEGENDS=(
     "[n]: smaller half's raw/adj count; Med chg: raw median.",
@@ -49,9 +49,9 @@ def _number(value):
 def _fmt_pct(pct):
     if pct is None:
         return 'n/a'
-    if abs(pct)<0.05:
-        pct=0.0
-    return f'{pct:+.1f}%'
+    if 0 < abs(pct) < 0.05:
+        return ('+' if pct > 0 else '−') + '<0.1%'
+    return f'{pct if pct else 0.0:+.1f}%'
 
 
 def _fmt_counted_pct(pct, n_before, n_after, comparable):
@@ -68,9 +68,9 @@ def _fmt_share_pct(share, comparable):
         return '>+999%'
     if pct<-999.9:
         return '<-999%'
-    if abs(pct)<0.05:
-        pct=0.0
-    return f'{pct:+.1f}%'
+    if 0 < abs(pct) < 0.05:
+        return ('+' if pct > 0 else '−') + '<0.1%'
+    return f'{pct if pct else 0.0:+.1f}%'
 
 
 def _short_session(session_key):
@@ -114,7 +114,7 @@ def _top_tree_note(changes_by_metric):
     return f"top {short_names[m]}: {_short_session(chg['top_session'])}{suffix}"
 
 
-def _diagnostics(payload, harness):
+def _diagnostics(payload, harness, painter):
     sessions=collections.defaultdict(set)
     scopes=collections.defaultdict(set)
     unknown=set()
@@ -136,7 +136,7 @@ def _diagnostics(payload, harness):
         label='session count unknown' if reason in unknown else f'{count} session'+('s' if count!=1 else '')
         if scopes[reason]:
             label+=' ('+'; '.join(sorted(scopes[reason]))+')'
-        lines.append((f'  {reason}: {label}',[(2,2+len(reason),style.CAUTION)]))
+        lines.append((f'  {reason}: {label}',[(2,2+len(reason),painter.role('caution'))]))
     if len(reasons)>3:
         lines.append(_chrome(f'  {len(reasons)-3} reasons omitted; see full report'))
     return lines
@@ -174,12 +174,26 @@ def _wrap(lines, width, painter):
     for text,spans in lines:
         # textwrap expands tabs and replaces other whitespace; a 1:1 space keeps offsets.
         text=text.translate(_SPACES)
+        if not text:
+            wrapped.append('')
         at=0
-        for part in textwrap.wrap(text,width=width,break_on_hyphens=False):
+        for part in wrap_display(text,width):
             at=text.index(part,at)
             wrapped.append(_paint(part,at,spans,painter))
             at+=len(part)
     return '\n'.join(wrapped)
+
+
+def _pack(fields, width):
+    line = ''
+    for field in (field for field in fields if field):
+        if line and display_width(f'{line} {field}') > width:
+            yield line
+            line = field
+        else:
+            line = f'{line} {field}'.lstrip()
+    if line:
+        yield line
 
 
 def _comparison(changes_by_metric, bucket):
@@ -242,18 +256,25 @@ def render(payload, *, width, painter=style.PLAIN):
                                         chg['n_later_adjusted'],comparable)
             top_share=_fmt_share_pct(chg['top_change_share'],comparable)
             counts=f'{n}/{nadj}'
-            table_rows.append((label,raw,raw_change,med_change,adj_change,top_share,counts,share))
-            narrow_lines.extend((
-                f'{label}: {raw} | obs/adj {counts} | Unr {share}',
-                f'  raw {raw_change} med {med_change} adj {adj_change} top {top_share}',
-            ))
-        if width>=80:
-            widths=[max(len(h),*(len(r[i]) for r in table_rows)) for i,h in enumerate(_HEADERS)]
+            reading = f'{raw} ({raw_change})' if not raw_change.startswith('n/a') else raw
+            missing = f'raw {raw_change}' if reading == raw else ''
+            table_rows.append((label, f'{reading} {missing}'.rstrip(), med_change, adj_change,
+                               top_share, counts, share))
+            inline_change = f'({raw_change})' if reading != raw else ''
+            narrow_lines.extend(_pack(
+                (f'{label}:', raw, inline_change, f'| obs/adj {counts}', f'| Unr {share}'), width))
+            narrow_lines.extend(_pack(
+                (missing, f'med {med_change}', f'adj {adj_change}', f'top {top_share}'), width))
+        widths=[max(display_width(h),*(display_width(r[i]) for r in table_rows))
+                for i,h in enumerate(_HEADERS)]
+        if sum(widths) + len(widths) - 1 <= width:
             fmt=lambda r:f'{r[0]:{widths[0]}} '+' '.join(f'{r[i]:>{widths[i]}}' for i in range(1,len(_HEADERS)))
-            lines.append(_chrome(fmt(_HEADERS)))
+            lines.append(_chrome(' '.join(h.ljust(size) for h, size in zip(_HEADERS, widths)).rstrip()))
             lines.extend((text,_marks(text,'n/a',style.CHROME)) for text in (fmt(r) for r in table_rows))
         else:
             lines.extend((text,_marks(text,'n/a',style.CHROME)) for text in narrow_lines)
-        lines.extend(_diagnostics(payload,harness))
+        lines.extend(_diagnostics(payload,harness,painter))
+        lines.append(('', []))
+    lines.append(_chrome('Key'))
     lines.extend(_chrome(text) for text in _LEGENDS)
     return _wrap(lines,width,painter)

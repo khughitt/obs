@@ -252,7 +252,7 @@ class ReportTests(unittest.TestCase):
 
     def test_filters_and_render(self):
         self.assertEqual(runner.run_view(self.conn, "cache", project="other", declarations=DECLARATIONS), [])
-        text = runner.render(runner.run_view(self.conn, "cache", declarations=DECLARATIONS))
+        text = runner.render(runner.run_view(self.conn, "cache", declarations=DECLARATIONS), width=240)
         self.assertIn("cached_share", text.splitlines()[0])
 
     def test_since_filters_contributing_sessions_before_aggregation(self):
@@ -816,7 +816,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(rows[0]["invocations"], max(r["invocations"] for r in rows))
         self.assertEqual(runner.run_view(c, "skills", harness="claude-code", project="other"), [])
         self.assertEqual(len(runner.run_view(c, "skills", harness="codex")), 2)
-        self.assertIn("model_source", runner.render(rows).splitlines()[0])
+        self.assertIn("model_source", runner.render(rows, width=240).splitlines()[0])
 
     def test_outputs_view_counts_truncation_per_harness_project_and_tool(self):
         c = self.conn
@@ -1001,7 +1001,7 @@ class ReportTests(unittest.TestCase):
             ("demo-unanchored", "done", None), ("demo-later", "done", 10.5), ("other-1", "done", 4.0),
             ("demo-late", "done", 3.0), ("demo-boundary", "done", 1.0)])
         self.assertEqual((rows[0]["last_done"], rows[0]["due"]), (None, None))
-        unanchored, later = runner.render(rows[:2]).splitlines()[1:]
+        unanchored, later = runner.render(rows[:2], width=240).splitlines()[1:]
         self.assertEqual(unanchored.rindex("-"), later.rindex("10.5") + 3)   # right-aligned
         rows = rows[1:]
         self.assertEqual({key: rows[0][key] for key in ("project", "title", "every", "last_done", "due")},
@@ -1016,7 +1016,7 @@ class ReportTests(unittest.TestCase):
     def test_day_counts_render_at_the_precision_their_view_rounds_to(self):
         self.add_recurrence("demo-late", "done", 8.3)
         self.add_recurrence("demo-whole", "done", 4)
-        lines = runner.render(runner.run_view(self.conn, "recurrences", now_ms=self.NOW)).splitlines()
+        lines = runner.render(runner.run_view(self.conn, "recurrences", now_ms=self.NOW), width=240).splitlines()
         self.assertEqual([line.split()[-1] for line in lines[1:3]], ["8.3", "4.0"])
         self.assertEqual(runner.render([{"days_unresolved": 14.0, "share": 0.5}]).splitlines()[-1].split(),
                          ["14.0", "0.50"])

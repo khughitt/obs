@@ -54,8 +54,40 @@ class UsageCli(unittest.TestCase):
         self.assertEqual((rc, err), (0, ''))
         self.assertIsInstance(json.loads(out), list)
 
-    def invoke(self,*args,state=None):
+    def test_named_pretty_report_passes_width_without_changing_json(self):
+        rows = [{'id': 'demo-000001', 'worktree': 'long named workspace for a report', 'sessions': 3}]
+        self.env['COLUMNS'] = '24'
+        with patch('obs.commands.report.runner.run_view', return_value=rows):
+            rc, pretty, err = self.invoke('report', 'skills', '--pretty')
+            self.assertEqual((rc, err), (0, ''))
+            self.assertIn('demo-000001', pretty)
+            self.assertIn('sessions: 3', pretty)
+            self.assertTrue(all(len(line)<=24 for line in pretty.splitlines()))
+            rc, encoded, err = self.invoke('report', 'skills', '--json')
+        self.assertEqual((rc, err), (0, ''))
+        self.assertEqual(json.loads(encoded), rows)
+
+    def test_dashboard_tasks_wraps_titles_but_keeps_json(self):
+        from obs.commands.dashboard import render
+
+        payload = {'recurrences': {'stale_records': 0, 'rows': [{
+            'task_id': 'demo-000001', 'days_overdue': 4, 'every': 'weekly',
+            'due': '2026-11-26', 'title': 'Long task title with several words to wrap',
+        }]}, 'doc_findings': None, 'long_doing': None}
+        with patch('obs.commands.dashboard.snapshot.task_records', return_value=payload), \
+                patch.object(render, 'terminal_size', return_value=(33, None)):
+            rc, pretty, err = self.invoke('dashboard', 'tasks', '--pretty')
+            self.assertEqual((rc, err), (0, ''))
+            self.assertIn('demo-000001', pretty)
+            self.assertIn(payload['recurrences']['rows'][0]['title'], ' '.join(pretty.split()))
+            self.assertTrue(all(len(line)<=33 for line in pretty.splitlines()))
+            rc, encoded, err = self.invoke('dashboard', 'tasks', '--json')
+        self.assertEqual((rc, err), (0, ''))
+        self.assertEqual(json.loads(encoded), payload)
+
+    def invoke(self,*args,state=None,tty=False):
         out=io.StringIO();err=io.StringIO()
+        out.isatty = lambda: tty
         argv=['obs','--state-dir',str(state or self.state),*args]
         with patch.dict(os.environ,self.env,clear=True),patch.object(sys,'argv',argv),\
              patch('obs.commands.report.time.time_ns',return_value=NOW*1_000_000),\
@@ -214,20 +246,29 @@ class UsageColor(unittest.TestCase):
         session(self.conn,2,'codex-root',harness='codex')
 
     def test_color_policy_for_full_and_compact(self):
-        cases=[([],{},False),(['--color','always'],{},True),([],{'OBS_COLOR':'always'},True),
-               ([],{'OBS_COLOR':'always','NO_COLOR':'1'},False),
-               (['--color','always'],{'NO_COLOR':'1'},True),
-               (['--color','auto'],{},False),(['--color','never'],{'OBS_COLOR':'always'},False)]
-        for layout in ([],['--compact']):
-            rc,plain,err=self.invoke('report','usage-trend','--days','14',*layout)
-            self.assertEqual(rc,0,err)
-            for flags,env,colored in cases:
-                with self.subTest(layout=layout,flags=flags,env=env),patch.dict(self.env,env):
-                    rc,out,err=self.invoke('report','usage-trend','--days','14',*layout,*flags)
-                    self.assertEqual(rc,0,err)
-                    self.assertEqual('\x1b[' in out,colored)
-                    self.assertEqual(SGR.sub('',out),plain)
-                    self.assertNotIn('\x1b',err)
+        cases = [
+            ([], {}, (False, False)),
+            ([], {"OBS_COLOR": "always", "NO_COLOR": ""}, (True, True)),
+            ([], {"OBS_COLOR": "always", "NO_COLOR": "0"}, (False, False)),
+            ([], {"OBS_COLOR": "auto"}, (False, True)),
+            (["--color", "always"], {"OBS_COLOR": "never", "NO_COLOR": "0"}, (True, True)),
+            (["--color", "never"], {"OBS_COLOR": "always"}, (False, False)),
+            (["--color", "auto"], {"OBS_COLOR": "always"}, (False, True)),
+            (["--color", "auto"], {"OBS_COLOR": "never", "NO_COLOR": ""}, (False, True)),
+            (["--color", "auto"], {"OBS_COLOR": "always", "NO_COLOR": "0"}, (False, False)),
+            (["--color", "auto"], {"OBS_COLOR": "always", "NO_COLOR": "1"}, (False, False)),
+        ]
+        for layout in ([], ["--compact"]):
+            rc, plain, err = self.invoke("report", "usage-trend", "--days", "14", *layout)
+            self.assertEqual(rc, 0, err)
+            for flags, env, expected in cases:
+                for tty, colored in zip((False, True), expected, strict=True):
+                    with self.subTest(layout=layout, flags=flags, env=env, tty=tty), patch.dict(self.env, env):
+                        rc, out, err = self.invoke("report", "usage-trend", "--days", "14", *layout, *flags, tty=tty)
+                        self.assertEqual(rc, 0, err)
+                        self.assertEqual("\x1b[" in out, colored)
+                        self.assertEqual(SGR.sub("", out), plain)
+                        self.assertNotIn("\x1b", err)
 
     def test_json_never_carries_ansi(self):
         rc,plain,err=self.invoke('report','usage-trend','--days','14','--json')

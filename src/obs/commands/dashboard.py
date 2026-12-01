@@ -48,10 +48,10 @@ def run(args, mode: str) -> int:
                                             truecolor=style.truecolor(os.environ))
         elif command == "tasks":
             payload = snapshot.task_records(out_dir)
-            text = lambda:render.render_tasks(payload)
+            text = lambda:render.render_tasks(payload,width=render.terminal_size(sys.stdout)[0])
         elif command == "attention":
             payload = snapshot.attention_view(state_dir,now)
-            text = lambda:render.render_attention(payload,group=not args.all)
+            text = lambda:render.render_attention(payload,group=not args.all,width=render.terminal_size(sys.stdout)[0])
         else:
             try:
                 health = health_view.health(snapshot.read_snapshot(out_dir),args.window)
@@ -61,7 +61,7 @@ def run(args, mode: str) -> int:
             except FileNotFoundError:
                 payload = {"window":args.window,"markers":None,"commits":None,"diagnostics":[],
                            "missing":["health_markers","health_commits"]}
-            text = lambda:render.render_changes(payload)
+            text = lambda:render.render_changes(payload,width=render.terminal_size(sys.stdout)[0])
     except (OSError, ValueError, KeyError, sqlite3.Error, DecoderError) as error:
         return _output.fail(mode, "dashboard_failed", _output.error_detail(error))
     print(json.dumps(payload) if mode == "json" else text())

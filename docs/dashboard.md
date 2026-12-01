@@ -42,12 +42,13 @@ only and never adds ANSI to JSON.
 
 Summary color defaults to **never**, including outlier colors that older
 versions applied automatically on terminals. Opt in with `OBS_COLOR=auto`
-or the summary-only `--color auto|always|never`. Precedence is explicit flag,
-then nonempty `NO_COLOR` disables color, then `OBS_COLOR`, then never; empty
-`NO_COLOR` has no effect. Known harness labels reuse hq's Claude orange,
-Codex blue and agy green, with truecolor when COLORTERM is truecolor/24bit
-and 256-color otherwise. Models and aggregate graph hues remain neutral
-pending shared palette adoption. Graphs use neutral normal/bold/dim styles.
+or the summary-only `--color auto|always|never`. Explicit `always` and
+`never` take precedence. With no flag, nonempty `NO_COLOR` (including `0`)
+suppresses `OBS_COLOR`, whose default is `never`. Explicit or configured
+`auto` paints only on a terminal with unset or empty `NO_COLOR`. Harness and model labels use HQ palette v1 from `tools/palette.toml`, with
+truecolor when COLORTERM is truecolor/24bit and 256-color otherwise. Caution and
+alert roles accompany the row's visible comparison arrows. Aggregate terminal
+graphs use neutral normal, bold and dim styles.
 
 Only summary and `report usage-trend` read `OBS_COLOR`; other commands ignore it. A supplied invalid
 or empty value is rejected even when outranked by a flag or NO_COLOR. Like
@@ -94,6 +95,9 @@ selection_harness distinguishes its all-harness calculation from a selected harn
 This preserves the context report's model/all/default calibration rules, including
 model-name collisions and all-model fallback. Other series already have separate
 harness baselines. The browser selects these summaries without renormalizing or pooling project means.
+Spend bars, usage-trend lines and dots, and their legends use the same HQ harness
+colours in both themes. The snapshot carries the harness and alias mapping.
+An unknown harness keeps its label and uses the browser's neutral series colour.
 See [usage-trend reporting](reports.md#task-session-usage-trends) for metrics, maximum task ratings,
 size/complexity adjustment, field-presence completeness and coverage rules.
 

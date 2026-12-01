@@ -6,6 +6,7 @@ import os
 from obs.dashboard import _cohorts, _terminal
 from obs.dashboard.health_view import COMPACTION_COLUMNS
 from obs.views import style as terminal_style
+from obs.views.table import clip_display, wrap_lines
 
 COLUMNS = ('turns','tokens','active','tool_err','interr','words')
 
@@ -17,10 +18,6 @@ def terminal_size(stream) -> tuple[int, int | None]:
         return 100,None
     return (size.columns if size.columns>0 else 100,
             size.lines if size.lines>0 else None)
-
-
-def _clip(text, width=100):
-    return text if len(text)<=width else text[:width-1]+'…'
 
 
 MARKER_KINDS = {'harness_version':'v','model':'m','instruction_commit':'l'}
@@ -62,12 +59,27 @@ def _graphs(health, height, width, color):
             maximum = str(max(known))
         series.append((f'{title} max {maximum}',_terminal.spark(values,height),style))
     label_width = max(len(label) for label,_rows,_style in series)
+    markers = health['trend_markers']
+    if label_width + 2 + len(daily) > width:
+        blocks = []
+        stamp = _markers(daily,markers) if markers is not None else None
+        for start in range(0, len(daily), width):
+            end = min(start + width, len(daily))
+            if len(daily)>width:
+                blocks.extend(_terminal.wrap(f"{daily[start]['day'][5:]} to {daily[end-1]['day'][5:]}",width))
+            for label,rows,style in series:
+                blocks.extend(_terminal.wrap(label,width))
+                blocks.extend(terminal_style.paint(row[start:end],style,color) for row in rows)
+            if stamp is not None:
+                blocks.extend(_terminal.wrap('changes',width))
+                blocks.append(stamp[start:end])
+        return blocks
     lines = []
     for label,rows,style in series:
         for i,row in enumerate(rows):
             lines.append(f'{label if i==0 else "":>{label_width}}  '+terminal_style.paint(row,style,color))
-    if health['trend_markers'] is not None:
-        lines.append(f'{"changes":>{label_width}}  '+_markers(daily,health['trend_markers']))
+    if markers is not None:
+        lines.append(f'{"changes":>{label_width}}  '+_markers(daily,markers))
     return lines
 
 
@@ -102,7 +114,7 @@ def render_health(payload, color, *, width=100, terminal_rows=None, graph_height
     warning_title = ' · '.join(['obs', *warnings])
     description = f"last {health['window']} · typical session"
     title = warning_title+' · '+description
-    footer = f"obs · {_clip(snap['host'],16)} · built {snap['age_ms']//60000} min ago{stale} · {index}"
+    footer = f"obs · {clip_display(snap['host'],16)} · built {snap['age_ms']//60000} min ago{stale} · {index}"
     content_width = max(1, width-4)
     painter = terminal_style.Painter(truecolor=truecolor)
     prefix, intro = [], []
@@ -144,7 +156,7 @@ def render_health(payload, color, *, width=100, terminal_rows=None, graph_height
         markers = health['markers'] if health['window']=='30d' else (health['markers'] or [])[-5:]
         if markers or 'health_markers' in health['missing']:
             trend.append(_terminal.Rule('recent changes · versions/instructions/configuration'))
-            trend += [_clip(f"{m['day'][5:]} {m['text']}",content_width) for m in markers or []]
+            trend += [clip_display(f"{m['day'][5:]} {m['text']}",content_width) for m in markers or []]
             trend += missing(['health_markers'])
             if markers:
                 trend += _terminal.wrap('details: obs dashboard changes',content_width)
@@ -187,7 +199,7 @@ def render_health(payload, color, *, width=100, terminal_rows=None, graph_height
 
     def physical(lines):
         # Layout uses unstyled blocks; SGR never contributes terminal cells.
-        return sum(max(1,(len(line)+width-1)//width) for line in lines)
+        return sum(max(1,(_terminal.visible(line)+width-1)//width) for line in lines)
 
     full = compose(set())
     small = [i for i,r in enumerate(health['rows'] or []) if r['sessions']<5]
@@ -218,7 +230,7 @@ def _stale(table):
     return f"; may be incomplete: {count} task record{'s' if count != 1 else ''} indexed before this evidence"
 
 
-def render_tasks(payload):
+def render_tasks(payload, *, width=100):
     lines = []
     missed = payload["recurrences"]
     if missed is None:
@@ -251,10 +263,10 @@ def render_tasks(payload):
                      f"{sum(bool(r['no_start']) for r in rows)} no-start), as of the snapshot's index")
     if any(payload[name] is None for name in ('recurrences','doc_findings','long_doing')):
         lines.append('run obs dashboard build')
-    return "\n".join(lines)
+    return "\n".join(wrap_lines(lines, width))
 
 
-def render_attention(payload, group=True):
+def render_attention(payload, group=True, *, width=100):
     lines = []
     for name, block in payload.items():
         complete = ''
@@ -282,12 +294,12 @@ def render_attention(payload, group=True):
             grouped.append((first,harness or '-',series,str(cause),n))
         for first,harness,series,cause,n in sorted(grouped):
             lines.append(f'  drift {harness} {series} cause={cause} since={first} ({n} categories/models)')
-    return '\n'.join(lines)
+    return '\n'.join(wrap_lines(lines, width))
 
 
-def render_changes(payload):
+def render_changes(payload, *, width=100):
     entries = [(m['day'],m['kind'],'-',m['text']) for m in payload['markers'] or []]
     entries += [(c['day'],c['project'],c['hash'],c['subject']) for c in payload['commits'] or []]
     lines = ['changes:']+[' '.join(e) for e in sorted(entries)]
     lines.extend(_missing(n for n in payload['missing'] if n in ('health_markers','health_commits')))
-    return '\n'.join(lines)
+    return '\n'.join(wrap_lines(lines, width))

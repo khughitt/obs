@@ -85,15 +85,30 @@ class Render(unittest.TestCase):
                 self.assertEqual(re.sub(r'\x1b\[[0-9;]*m','',colored),render.render_health(p,False,width=width))
                 self.assertIn('\x1b[2m╭',colored)
 
-    def test_overflowing_lines_drop_only_their_right_border(self):
+    def test_narrow_panel_keeps_its_right_border_and_all_graph_days(self):
         text=render.render_health(payload(),False,width=45)
         self.assertIn('229k',text)
         content=[line for line in text.splitlines() if line.startswith('│ ')]
         self.assertTrue(content)
-        self.assertTrue(any(not line.endswith('│') for line in content))
-        for line in content:
-            if line.endswith('│'):self.assertEqual(len(line),45)
-            else:self.assertGreater(len(line)-len('│ '),45-4)
+        self.assertTrue(all(line.endswith('│') and len(line)==45 for line in content))
+        graph = render._graphs(payload()['health'], 2, 36, False)
+        self.assertTrue(any(len(line)==30 for line in graph))
+
+    def test_wide_marker_cells_and_graph_lines_count_toward_the_fold(self):
+        from obs.views.table import display_width
+
+        p = self.small_cohorts([3,3,3])
+        p['health']['markers'] = [{'day':'2026-09-25','text':'漢'*42}]
+        width = 40
+        full = render.render_health(p,False,width=width)
+        height = len(full.splitlines())
+        self.assertNotIn('other:', render.render_health(p,False,width=width,terminal_rows=height+1))
+        narrow = render.render_health(p,False,width=width,terminal_rows=height)
+        self.assertIn('other:', narrow)
+        self.assertIn('recorded zero', narrow)
+        self.assertIn('漢', narrow)
+        self.assertTrue(all(display_width(line)<=width for line in narrow.splitlines()))
+        self.assertTrue(all(line.endswith('│') for line in narrow.splitlines() if line.startswith('│')))
 
     def test_viewport_folding_counts_borders_and_two_line_cohorts(self):
         p=self.small_cohorts([3,3,3])
@@ -160,8 +175,8 @@ class Render(unittest.TestCase):
         p['health']['rows'][0]['cells']['turns']['state']='high'
         p['health']['rows'][1]['cells']['active']['state']='dim'
         text=render.render_health(p,True)
-        self.assertIn('\x1b[31m',text)
-        self.assertIn('\x1b[33m',text)
+        self.assertIn('\x1b[1;38;5;160m',text)
+        self.assertIn('\x1b[38;5;138m',text)
         self.assertIn('↑↑',text)
         self.assertEqual(re.sub(r'\x1b\[[0-9;]*m','',text),render.render_health(p,False))
         self.assertIn('\x1b[2m',text.splitlines()[0])
@@ -230,7 +245,7 @@ class Render(unittest.TestCase):
 
     def test_unknown_identities_are_neutral_and_known_hues_select_colour_depth(self):
         p=payload();p['health']['rows']=p['health']['rows'][:1];p['health']['hooks']=[]
-        p['health']['rows'][0]['harness']='unknown'
+        p['health']['rows'][0].update(harness='unknown', model='unidentified')
         self.assertNotIn('\x1b[38;',render.render_health(p,True,width=160))
         p['health']['rows'][0]['harness']='claude-code'
         self.assertIn('\x1b[38;5;166m',render.render_health(p,True,width=160))
@@ -456,7 +471,7 @@ class Render(unittest.TestCase):
            'long_doing':{'rows':[{'done_on_branch':True,'no_start':False},
                                 {'done_on_branch':False,'no_start':True},
                                 {'done_on_branch':False,'no_start':False}]}}
-        text=render.render_tasks(p)
+        text=render.render_tasks(p,width=160)
         self.assertIn('recurrences: 2 missed, as of the snapshot\'s index; may be incomplete: 1 task record '
                       'indexed before this evidence',text)
         self.assertIn('ops-000001     every=14d due=2026-09-23 overdue=3.0d Sweep',text)

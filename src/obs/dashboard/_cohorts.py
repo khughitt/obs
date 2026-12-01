@@ -5,7 +5,7 @@ from obs.dashboard.health_view import COMPACTION_COLUMNS
 from obs.views import style as terminal_style
 
 ARROWS = {'high':'↑','low':'↓','far_high':'↑↑','far_low':'↓↓'}
-COLORS = {'high':'33','low':'33','far_high':'31','far_low':'31','dim':'2'}
+ROLES = {'high':'caution','low':'caution','far_high':'alert','far_low':'alert','dim':'muted'}
 
 def _tokens(value):
     if value>=1000000:
@@ -90,12 +90,13 @@ def table(rows: list[dict], names: list[str], headings: list[str], width: int,
             state = 'dim' if n < 10 and cell['value'] is not None else cell['state']
             comparison = delta(cell, name)
             readings.append((format_value(cell['value'], name), ARROWS.get(state, ''),
-                             COLORS.get(state), f'({comparison})' if comparison else ''))
+                             painter.role(ROLES[state]) if state in ROLES else None,
+                             f'({comparison})' if comparison else ''))
         records.append((identity, n, '–' if recorded is False else str(n), readings,
                         _notes(cells, n, recorded)))
 
     titles = ['harness'] if hooks else ['harness', 'model']
-    identity_widths = [max([len(title)]+[len(r[0][i]) for r in records])
+    identity_widths = [max([len(title)]+[_terminal.visible(r[0][i]) for r in records])
                        for i, title in enumerate(titles)]
     count_width = max([1]+[len(r[2]) for r in records])
     value_widths = [max((len(r[3][i][0]) for r in records), default=0) for i in range(len(names))]
@@ -106,35 +107,62 @@ def table(rows: list[dict], names: list[str], headings: list[str], width: int,
     metric_header = '  '.join(title.ljust(w) for title, w in zip(headings, widths))
     header = '  '.join([*(t.ljust(w) for t, w in zip(titles, identity_widths)),
                         'n'.rjust(count_width), metric_header, 'notes'])
-    plain_rows = ['  '.join([*(t.ljust(w) for t, w in zip(r[0], identity_widths)),
+    plain_rows = ['  '.join([*(t + ' ' * (w - _terminal.visible(t)) for t, w in zip(r[0], identity_widths)),
                              r[2].rjust(count_width), ' '*len(metric_header), r[4]]).rstrip()
                   for r in records]
     # Include full metric widths even when the final row has no notes.
-    one_line = max([len(header)]+[len(line) for line in plain_rows]) <= width
-    lines = [header.rstrip() if one_line else ('    '+metric_header).rstrip()]
+    one_line = max([len(header)]+[_terminal.visible(line) for line in plain_rows]) <= width
+    metric_columns = _terminal.visible(metric_header) + 4 <= width
+    lines = [header.rstrip()] if one_line else [('    '+metric_header).rstrip()] if metric_columns else []
     for identity, n, count, readings, notes in records:
         metrics = []
         for (value, arrow, sgr, comparison), v, slot, w, d in zip(readings, value_widths, slots, widths, comparisons):
-            absolute = value.rjust(v)+arrow.ljust(slot)
-            rendered = terminal_style.paint(absolute, sgr, color)
+            rendered = ' '*(v-len(value)) + terminal_style.paint(value+arrow, sgr, color)
+            rendered += ' '*(slot-len(arrow))
             if d:
-                rendered += ' '+terminal_style.paint(comparison.ljust(d), '2' if n < 10 else None, color)
+                rendered += ' '+terminal_style.paint(comparison, '2' if n < 10 else None, color)
+                rendered += ' '*(d-len(comparison))
             rendered += ' '*(w-v-slot-(1+d if d else 0))
             metrics.append(rendered)
         metric_line = '  '.join(metrics)
-        harness_style = painter.harness(identity[0])
+        styles = [painter.harness(identity[0])]
+        if not hooks:
+            styles.append(painter.model(identity[1]))
         if one_line:
-            labels = [terminal_style.paint(t.ljust(w), harness_style if i == 0 else None, color)
-                      for i, (t, w) in enumerate(zip(identity, identity_widths))]
+            labels = [terminal_style.paint(text, sgr, color) + ' '*(size-_terminal.visible(text))
+                      for text, sgr, size in zip(identity, styles, identity_widths)]
             lines.append('  '.join([*labels, count.rjust(count_width), metric_line, notes]).rstrip())
-        else:
-            label = ' · '.join([*identity, count+(' samples' if hooks else ' sessions')]
-                               + ([notes] if notes else []))
-            offset = 0
-            for line in _terminal.wrap(label, width):
-                start = label.index(line, offset)
-                colored_end = max(0, min(len(line), len(identity[0])-start))
-                lines.append(terminal_style.paint(line[:colored_end], harness_style, color)+line[colored_end:])
-                offset = start+len(line)
+            continue
+
+        label = ' · '.join([*identity, count+(' samples' if hooks else ' sessions')]
+                           + ([notes] if notes else []))
+        spans = []
+        start = 0
+        for text, sgr in zip(identity, styles):
+            spans.append((start, start + len(text), sgr))
+            start += len(text) + len(' · ')
+        offset = 0
+        for line in _terminal.wrap(label, width):
+            start = label.index(line, offset)
+            offset = start + len(line)
+            parts = []
+            at = 0
+            for left, right, sgr in spans:
+                begin, end = max(left-start, at), min(right-start, len(line))
+                if begin < end:
+                    parts.extend((line[at:begin], terminal_style.paint(line[begin:end], sgr, color)))
+                    at = end
+            lines.append(''.join(parts) + line[at:])
+        if metric_columns:
             lines.append(('    '+metric_line).rstrip())
+        else:
+            for title, (value, arrow, sgr, comparison) in zip(headings, readings):
+                reading = terminal_style.paint(value+arrow, sgr, color)
+                if comparison:
+                    reading += ' '+terminal_style.paint(comparison, '2' if n < 10 else None, color)
+                if 6 + len(title) + _terminal.visible(reading) <= width:
+                    lines.append(f'    {title}: {reading}')
+                else:
+                    lines.extend('    '+part for part in _terminal.wrap(title+':', max(1, width-4)))
+                    lines.append('    '+reading)
     return lines

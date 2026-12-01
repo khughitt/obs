@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import statistics
 import time
 
@@ -215,16 +216,20 @@ def run_view(conn, name, project=None, harness=None, since_ms=None, now_ms=None,
     return rows
 
 
-def render(rows):
+def render(rows, *, width=None):
     """A report payload as text, by its shape; rows fall through to the plain table."""
+    width = width if width is not None else shutil.get_terminal_size((100, 0)).columns
+    def aligned(data):
+        return table.table(data, width=width)
+
     if isinstance(rows, dict) and rows.get('view') == 'interruptions':
         return interruptions.render(rows)
     if isinstance(rows, dict) and 'hooks' in rows:
         return _hooks.render(rows)
     if isinstance(rows, dict) and 'coverage' in rows and 'source' in rows:
-        return tt_report.render(rows, table.table)
+        return tt_report.render(rows, aligned)
     if isinstance(rows, dict):
-        body = table.table(rows['rows'])
+        body = aligned(rows['rows'])
         line = 'diagnostics ' + json.dumps(rows['diagnostics'], sort_keys=True,
                                            separators=(',', ':'))
         found = rows['diagnostics'].get('concurrency')
@@ -232,5 +237,6 @@ def render(rows):
             billed = lambda part: part['uncached_tokens'] + part['output_tokens']
             line += (f"\nconcurrency: prompt {found['prompt']['turns']}/{billed(found['prompt'])}, "
                      f"shared {found['shared']['turns']}/{billed(found['shared'])}")
-        return f'{body}\n{line}' if body else line
-    return table.table(rows)
+        details = '\n'.join(table.wrap_lines(line.splitlines(), width))
+        return f'{body}\n{details}' if body else details
+    return aligned(rows)

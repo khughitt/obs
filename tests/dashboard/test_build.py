@@ -1,4 +1,6 @@
 from support.harness_metadata import DECLARATIONS
+import contextlib
+import io
 import json
 import os
 import sqlite3
@@ -13,6 +15,7 @@ from obs.dashboard import snapshot
 from support.dashboard_fixtures import empty_resolve
 from support.dashboard_fixtures import NOW, mixed, open_fixture
 from dashboard.test_snapshot import LIVE
+from support.usage_snapshot_fixture import tables as usage_tables
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -44,6 +47,40 @@ class Build(unittest.TestCase):
             self.assertEqual((self.out / name).read_bytes(), (snapshot.PAGE / name).read_bytes(), name)
         self.assertEqual(sorted(p.name for p in self.out.iterdir()),
                          sorted([*snapshot.ASSETS, "snapshot.js"]))  # no temp files left behind
+
+    def test_browser_keeps_harness_colors_when_filtered_and_restored(self):
+        playwright = os.environ.get("OBS_PLAYWRIGHT_PATH")
+        if not playwright:
+            self.skipTest("Set OBS_PLAYWRIGHT_PATH to the Playwright package with Chromium installed")
+        real_snapshot = snapshot.snapshot
+
+        def synthetic_snapshot(*args, **kwargs):
+            data = real_snapshot(*args, **kwargs)
+            data["tables"].update(usage_tables())
+            trend = data["tables"]["usage_trends"]
+            harness_column = trend["columns"].index("harness")
+            codex = next(row for row in trend["rows"] if row[harness_column] == "codex")
+            for harness in ("agy", "unrecognised"):
+                trend["rows"].append([harness if i == harness_column else value
+                                      for i, value in enumerate(codex)])
+            usage = data["tables"]["usage"]
+            harness_column = usage["columns"].index("harness")
+            codex = next(row for row in usage["rows"] if row[harness_column] == "codex")
+            for harness in ("agy", "unrecognised"):
+                usage["rows"].append([harness if i == harness_column else value
+                                      for i, value in enumerate(codex)])
+            return data
+
+        with patch.object(snapshot, "snapshot", side_effect=synthetic_snapshot):
+            self.build()
+        env = dict(self.env, OBS_PLAYWRIGHT_PATH=playwright)
+        env["PLAYWRIGHT_BROWSERS_PATH"] = os.environ.get(
+            "PLAYWRIGHT_BROWSERS_PATH", str(Path.home() / ".cache" / "ms-playwright"))
+        result = subprocess.run(
+            ["node", str(Path(__file__).with_name("harness-colors.cjs")),
+             (self.out / "index.html").as_uri()],
+            env=env, capture_output=True, text=True, timeout=45)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_lore_context_panel_replays_the_supplied_receipt(self):
         from obs.reports import lore_context
@@ -269,6 +306,38 @@ class Build(unittest.TestCase):
         self.assertEqual((self.out/'snapshot.js').read_bytes(),facts)
         self.assertFalse((self.state/'index.sqlite').exists())
 
+    def test_summary_color_precedence_on_pipe_and_terminal(self):
+        from obs import cli
+
+        self.build()
+        command = ["obs", "--state-dir", str(self.state), "dashboard", "summary", "--out", str(self.out)]
+        cases = [
+            ([], {}, (False, False)),
+            ([], {"OBS_COLOR": "always", "NO_COLOR": ""}, (True, True)),
+            ([], {"OBS_COLOR": "always", "NO_COLOR": "0"}, (False, False)),
+            ([], {"OBS_COLOR": "auto"}, (False, True)),
+            (["--color", "always"], {"NO_COLOR": "0"}, (True, True)),
+            (["--color", "never"], {"OBS_COLOR": "always"}, (False, False)),
+            (["--color", "auto"], {"OBS_COLOR": "always"}, (False, True)),
+            (["--color", "auto"], {"OBS_COLOR": "never", "NO_COLOR": ""}, (False, True)),
+            (["--color", "auto"], {"OBS_COLOR": "always", "NO_COLOR": "0"}, (False, False)),
+            (["--color", "auto"], {"OBS_COLOR": "always", "NO_COLOR": "1"}, (False, False)),
+        ]
+        for flags, env, expected in cases:
+            for tty, colored in zip((False, True), expected, strict=True):
+                out = io.StringIO()
+                out.isatty = lambda: tty
+                with (
+                    self.subTest(flags=flags, env=env, tty=tty),
+                    patch.dict(os.environ, {**self.env, **env}, clear=True),
+                    patch.object(sys, "argv", [*command, *flags]),
+                    contextlib.redirect_stdout(out),
+                    contextlib.redirect_stderr(io.StringIO()) as err,
+                ):
+                    self.assertEqual(cli.main(), 0, err.getvalue())
+                    self.assertEqual("\x1b[" in out.getvalue(), colored)
+                    self.assertNotIn("\x1b", err.getvalue())
+
     def test_cli_build_takes_a_lore_context_receipt(self):
         import contextlib
         import io
@@ -289,8 +358,6 @@ class Build(unittest.TestCase):
         self.assertEqual(snapshot.read_snapshot(self.out)["lore_context"]["cells"][0]["verdict"], "breach")
 
     def test_cli_failure_names_both_the_snapshot_cause_and_a_thaw_failure(self):
-        import contextlib
-        import io
         from obs import cli
         err = io.StringIO()
         with patch.dict(os.environ,self.env,clear=True), \
