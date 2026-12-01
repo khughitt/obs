@@ -159,9 +159,10 @@ def native_facts(events, session_id):
     """Delivery facts by (offset, piece) and the session's tool reads, from validated index events.
 
     `events` are one file's `IndexClient.events` values. Returns `pieces`, `reads` (call id ->
-    (paths, response id the call belongs to)), `results` (call id -> visible bytes) and `decoded`
-    (whether delivery/1 is present)."""
+    (paths, response id the call belongs to)), `results` (call id -> visible bytes), `decoded`
+    (whether delivery/1 is present), and whether any developer instructions are unattributed."""
     pieces, reads, results, decoded = {}, {}, {}, None
+    has_unattributed_developer_instructions = False
     response = None
     for event in events:
         if event.get("object") != "index_event":
@@ -169,6 +170,8 @@ def native_facts(events, session_id):
         identity = event.get("identity") or {}
         if identity.get("index_session", identity.get("session")) != session_id:
             continue
+        if event.get("unattributed_developer_instructions"):
+            has_unattributed_developer_instructions = True
         if event.get("response") is not None:
             response = event["response"].get("id")
         for piece in event["injections"]:
@@ -183,7 +186,8 @@ def native_facts(events, session_id):
         for result in event["results"]:
             if result.get("call_id") is not None:
                 results[result["call_id"]] = result.get("bytes")
-    return {"pieces": pieces, "reads": reads, "results": results, "decoded": bool(decoded)}
+    return {"pieces": pieces, "reads": reads, "results": results, "decoded": bool(decoded),
+            "has_unattributed_developer_instructions": has_unattributed_developer_instructions}
 
 
 def _under(path, roots):
@@ -313,6 +317,9 @@ def session_record(conn, row, native, *, lore_roots, closed_before_ms):
             amounts[b]["exact"] for b in BINS) else "absent_observed"
     if harness == "codex":
         channels.setdefault("developer_instructions", "unknown")
+        if (native or {}).get("has_unattributed_developer_instructions"):
+            channels["developer_instructions"] = "unknown"
+            reasons.append("developer_instructions_unattributed")
     if channels["hooks"] is None:
         channels["hooks"] = "unknown" if harness == "codex" else "bounded"
     skills = _skill_calls(conn, row)

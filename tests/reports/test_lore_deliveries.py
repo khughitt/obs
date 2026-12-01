@@ -227,6 +227,10 @@ class LoreRecordTests(unittest.TestCase):
         record = self.record(native({(10, 0): fact(reason="no_separator")}), sid="c")
         self.assertEqual((record["deliveries"]["initial"], record["channels"]["global_file"]),
                          ({"exact": 0, "mixed": 1_100}, "bounded"))
+        self.index.piece(f, 20, "developer_instructions", "developer_instructions", parts(12), "t1",
+                         sid="c", harness="codex")
+        record = self.record(native({(10, 0): fact(segments=segments)}), sid="c")
+        self.assertEqual(record["channels"]["developer_instructions"], "bounded")
 
     def test_inventory_keeps_exclusions_and_unsupported_harnesses(self):
         self.index.session("cross", end=UNTIL + 1)
@@ -378,8 +382,9 @@ class PinnedDecoderTests(unittest.TestCase):
         self.assertEqual(record["deliveries"]["initial"],
                          {"exact": 300, "mixed": len(config.encode()) + launch_hook_bytes})
         self.assertEqual(record["deliveries"]["later_unknown"], {"exact": 0, "mixed": len(later_hook.encode())})
-        self.assertEqual(record["channels"]["developer_instructions"], "bounded")
-        self.assertEqual(record["classification"], "complete", record["reasons"])
+        self.assertEqual(record["channels"]["developer_instructions"], "unknown")
+        self.assertIn("developer_instructions_unattributed", record["reasons"])
+        self.assertEqual(record["classification"], "partial", record["reasons"])
 
 
 if __name__ == "__main__":

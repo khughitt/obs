@@ -281,7 +281,10 @@ segment and native hook fragments at the first-response boundary. Later Codex ho
 fragments go in the unknown-trigger bin because the transcript omits the event name.
 Configured developer instructions count only toward the whole-session mixed bound.
 A Codex session with no identifiable configured block has unknown coverage for that
-channel. Antigravity and Pi are listed as unobservable.
+channel. An unattributed developer-instructions block also makes this channel
+unknown, even if the session contains attributed blocks. The whole-session record
+is partial, and launch bytes can still be measured from the global file and hooks.
+Antigravity and Pi are listed as unobservable.
 
 A corrected Codex before receipt requires an index refreshed with the new decoder
 pin and the original before-window transcripts. Replay preserves the original
