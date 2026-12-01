@@ -35,7 +35,7 @@ BASELINE_LIMIT = ("the host baseline is the indexing host's samples around the s
 # This build's decoder pin. Its validator requires `text_parts` on every injection piece
 # (decoder 26 onward), so NULL parts in a file read under it are a non-text piece; a file
 # read under any other pin is not known to have been read for parts.
-DECODER = next(token for token in db.EXTRACTORS.split(",") if token.startswith("decoder:"))
+DECODER = db.DECODER_EXTRACTOR
 SIMPLE = ("harness", "harness_version", "model", "effort")
 SESSION_SQL = ("SELECT s.harness, s.session_id, s.file_id, s.start_ms, s.end_ms, s.subagent, "
                "f.read_path, {origin}, {host} FROM sessions s JOIN files f ON f.file_id = s.file_id "

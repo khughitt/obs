@@ -29,10 +29,11 @@ def base_row(**overrides):
     row = {"path": f"/s/rollout-2026-09-01T00-00-00-{THREAD}.jsonl", "harness": "codex",
            "size": 10, "mtime_ms": 5, "device": 1, "inode": 2, "byte_offset": 10,
            "partial_tail": 0, "indexed_schema": db.FILE_SCHEMA,
-           "missing_since_ms": None, "extractors": db.EXTRACTORS, "span_sha256": "ab",
+           "missing_since_ms": None, "span_sha256": "ab",
            "span_stable": 1, "malformed_lines": 0, "unrecognized": 0,
            "identity": json.dumps({"thread_id": THREAD, "ancestors": [], "conflicts": []})}
     row.update(overrides)
+    row.setdefault("extractors", db.extractor_stamp(row["harness"]))
     return row
 
 
@@ -223,6 +224,30 @@ class StateTests(unittest.TestCase):
                          (True, [], None))
         self.assertEqual((files[unknown]["ready"], files[unknown]["not_ready"], files[unknown]["identity"]),
                          (False, ["identity_missing"], None))
+
+    def test_harness_extractor_bump_only_reparses_its_own_files(self):
+        paths = {
+            "claude-code": self.claude("claude.jsonl", line("r1").encode()),
+            "codex": self.codex(f"rollout-a-{THREAD}.jsonl"),
+        }
+        self.assertTrue(all(file["ready"] for file in self.snapshot().values()))
+        versions = {}
+        for changed, token in (("claude-code", "claude-test-v2"), ("codex", "codex-test-v2")):
+            versions[changed] = (token,)
+            with self.subTest(changed=changed), patch.object(db, "_HARNESS_EXTRACTORS", versions):
+                files = self.snapshot()
+                self.assertEqual({harness: files[path]["not_ready"] for harness, path in paths.items()},
+                                 {harness: ["extractors_stale"] if harness == changed else []
+                                  for harness in paths})
+
+                results = {
+                    "claude-code": db.index_file(self.writer, "claude-code", paths["claude-code"], Stub, 2),
+                    "codex": index_harness(self.writer, "codex", paths["codex"], 2),
+                }
+                for harness, result in results.items():
+                    self.assertEqual(result["unchanged"], harness != changed)
+                    self.assertEqual(result["bytes"], paths[harness].stat().st_size if harness == changed else 0)
+                self.assertTrue(all(file["ready"] for file in self.snapshot().values()))
 
     def test_stale_partial_missing_unavailable_replaced_and_truncated_files(self):
         stale_schema = self.codex(f"rollout-a-{THREAD}.jsonl")

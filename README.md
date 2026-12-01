@@ -73,6 +73,9 @@ Periodic collection is operator-managed. See the
 [spend timers](docs/operations.md#live-spend-signals) and
 [optional host sampling timer](docs/operations.md#optional-sampling-timer).
 
+Extractor changes scoped to one harness reparse only that harness's transcripts.
+Shared extractor changes, including pinned decoder updates, reparse all harnesses.
+
 ## Documentation
 
 | If you want to… | Start with |

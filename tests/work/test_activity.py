@@ -109,7 +109,7 @@ class Activity(unittest.TestCase):
         task(self.conn)
         session(self.conn)
         window(self.conn)
-        stale = ','.join(v for v in db.EXTRACTORS.split(',') if v != call_targets.VERSION)
+        stale = ','.join(v for v in db.extractor_stamp('codex').split(',') if v != call_targets.VERSION)
         self.conn.execute('UPDATE files SET extractors = ?', (stale,))
         _, attr = self.attributed()
         self.assertIn(A, attr['coverage']['blocked_task_ids'])

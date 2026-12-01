@@ -93,7 +93,7 @@ tables. Archive bytes keep their original logical identity. A source failure and
 a broken decoder protocol fail visibly rather than silently reducing the selected
 population; complete-file transactions keep an interrupted file's prior checkpoint.
 Each command owns one lazily started pinned decoder process and closes it on success or failure.
-The shared `EXTRACTORS` token `index-mapping-v2` invalidates unchanged native
+The shared extractor token `index-mapping-v2` invalidates unchanged native
 checkpoints through normal file reparsing.
 Supplied decoder dependencies remain a verification seam. The supported index routes
 all use the common IndexClient and IndexAdapter, including postmortem calibration
@@ -681,9 +681,12 @@ decoder revision. Native field names and coverage keys remain opaque data.
 
 The normalized mapping has one production copy in `obs.harness.index`. The default
 constructs its adapter from `index_file`'s held source span after the unchanged-file
-check, reusing it for the bounded restart retry. The validated decoder pin is part of
-`EXTRACTORS`, so changing it reparses indexed files. The database schema and file
-evidence version are separate: database-only migrations preserve `files.indexed_schema`.
+check, reusing it for the bounded restart retry. The extractor stamp combines
+shared tokens with any tokens for the file's harness. Bump a harness-specific
+token for a change confined to that harness. Bump a shared token when the change
+affects all harnesses. The validated decoder pin is a shared token. The database
+schema and file evidence version are separate: database-only migrations preserve
+`files.indexed_schema`.
 Discovery owns every decoded harness's default roots and filename conventions, and Claude
 parent conventions; OBS applies explicit store overrides before enumeration and
 keeps project selection as consumer policy. Both header profiles preserve the

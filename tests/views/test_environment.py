@@ -375,7 +375,7 @@ class InstructionBoundary(Fixture):
         self.conn.execute('UPDATE files SET extractors = ? WHERE file_id = 1', (OLD_DECODER,))
         piece(self.conn, 1, 'old', 10, 'skill_listing')
         add_file(self.conn, 2, 'claude-code')
-        self.conn.execute('UPDATE files SET extractors = ? WHERE file_id = 2', (db.EXTRACTORS,))
+        self.conn.execute('UPDATE files SET extractors = ? WHERE file_id = 2', (db.extractor_stamp("claude-code"),))
         self.claude(2, 'new')
         piece(self.conn, 2, 'new', 10, 'skill_listing')
         piece(self.conn, 2, 'new', 20, 'hook_additional_context', text_parts='[]')
@@ -445,7 +445,7 @@ class Tools(Fixture):
     def test_show_on_an_index_older_than_the_environment_columns(self):
         # An index last written before the environment tables and injections.text_parts.
         self.claude(1, 's')
-        self.conn.execute('UPDATE files SET extractors = ?', (db.EXTRACTORS,))
+        self.conn.execute('UPDATE files SET extractors = ?', (db.extractor_stamp("claude-code"),))
         piece(self.conn, 1, 's', 10, 'skill_listing', text_parts=parts('x'))
         for table in sample.TABLES:
             self.conn.execute(f'DROP TABLE {table}')

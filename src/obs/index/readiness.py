@@ -60,7 +60,7 @@ def evaluate(row, observed, *, filename_claim):
     reasons = []
     if row["indexed_schema"] != db.FILE_SCHEMA:
         reasons.append("index_schema_stale")
-    if row["extractors"] != db.EXTRACTORS:
+    if row["extractors"] != db.extractor_stamp(row["harness"]):
         reasons.append("extractors_stale")
     if row["missing_since_ms"] is not None:
         reasons.append("missing")

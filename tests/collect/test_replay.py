@@ -67,10 +67,11 @@ class IndexFileReplayTests(unittest.TestCase):
     def test_replay_reparses_under_the_same_file_id_and_keeps_the_missing_mark(self):
         self.prune(line("r1") + line("r2"))
         file_id = self.row()[0]
-        with patch.object(db, "EXTRACTORS", "replay-test"):
+        before = self.row()[3]
+        with patch.dict(db._HARNESS_EXTRACTORS, {"claude-code": ("replay-test",)}):
             stats = self.replay()
         self.assertEqual(stats["replay"], "reparsed")
-        self.assertEqual(self.row()[:5], (file_id, 2, str(self.copy), "replay-test",
+        self.assertEqual(self.row()[:5], (file_id, 2, str(self.copy), before + ",replay-test",
                                           self.digest(self.copy)))
         self.assertEqual(self.responses(), ["r1", "r2"])
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM files").fetchone()[0], 1)
@@ -78,7 +79,8 @@ class IndexFileReplayTests(unittest.TestCase):
     def test_a_second_replay_is_unchanged_and_reads_nothing(self):
         self.prune(line("r1"))
         self.replay()
-        with patch.object(db, "read_lines", side_effect=AssertionError("read")), \
+        with patch.dict(db._HARNESS_EXTRACTORS, {"codex": ("codex-test-v2",)}), \
+                patch.object(db, "read_lines", side_effect=AssertionError("read")), \
                 patch.object(db, "_prefix_hasher", side_effect=AssertionError("hashed")):
             stats = self.replay(now=11)
         self.assertEqual((stats["replay"], stats["bytes"]), ("unchanged", 0))
@@ -158,7 +160,7 @@ class IndexFileReplayTests(unittest.TestCase):
 
     def test_a_partial_tail_copy_is_proved_on_its_complete_lines(self):
         self.prune(line("r1") + line("r2")[:-5])
-        with patch.object(db, "EXTRACTORS", "replay-test"):
+        with patch.object(db, "_SHARED_EXTRACTORS", "replay-test"):
             self.assertEqual(self.replay()["replay"], "reparsed")
             offset = len(line("r1"))
             self.assertEqual(self.row()[4:], (self.digest(self.copy, offset), offset, 1))
@@ -186,10 +188,10 @@ class IndexFileReplayTests(unittest.TestCase):
 
     def test_stale_stamps_plus_growth_reparse_from_zero(self):
         self.prune(line("r1") + line("r2"))
-        with patch.object(db, "EXTRACTORS", "extractor-1"):
+        with patch.object(db, "_SHARED_EXTRACTORS", "extractor-1"):
             self.replay()
         self.grow(line("r3"))
-        with patch.object(db, "EXTRACTORS", "extractor-2"):
+        with patch.object(db, "_SHARED_EXTRACTORS", "extractor-2"):
             stats = self.replay(now=11)
         self.assertEqual((stats["replay"], stats["bytes"]),
                          ("reparsed", self.copy.stat().st_size))
@@ -219,7 +221,7 @@ class IndexFileReplayTests(unittest.TestCase):
         self.assertEqual((stats["replay"], stats["restarted"], stats["bytes"]),
                          ("reparsed", True, self.copy.stat().st_size))
         self.assertEqual(self.responses(), ["resp_2"])
-        self.assertEqual(self.row()[1:5], (2, str(self.copy), db.EXTRACTORS,
+        self.assertEqual(self.row()[1:5], (2, str(self.copy), db.extractor_stamp("claude-code"),
                                            self.digest(self.copy)))
 
     def test_a_recaptured_copy_under_a_new_inode_is_reproved(self):
@@ -361,7 +363,7 @@ class RunReplayTests(unittest.TestCase):
         before_sessions = self.sessions(self.connect())
         pruned = [str(self.b), str(self.b_sub), str(self.c)]
         self.assertTrue(all(before[path][1] == 2000 for path in pruned))
-        with patch.object(db, "EXTRACTORS", "replay-acceptance"), \
+        with patch.object(db, "_SHARED_EXTRACTORS", "replay-acceptance"), \
                 patch.object(db, "mark_missing", side_effect=AssertionError("mark_missing")):
             report = self.run_index(3000, replay=self.pairs())
             again = self.run_index(4000, replay=self.pairs())

@@ -206,7 +206,7 @@ def readiness(root, index):
             results[case] = {"consumer_reason": reason, "indexer_unchanged": unchanged,
                              "fully_read": row["byte_offset"] == row["size"], "partial_tail": row["partial_tail"],
                              "inode_matches": row["inode"] == info.st_ino,
-                             "extractors_current": row["extractors"] == db.EXTRACTORS}
+                             "extractors_current": row["extractors"] == db.extractor_stamp(row["harness"])}
             assert reason == ("index-stale" if case == "stale_schema" else None), (case, reason)
             assert results[case]["indexer_unchanged"] == (case in ("current", "partial_tail", "preserved_stat_rewrite"))
             if case == "preserved_stat_rewrite":
@@ -218,7 +218,8 @@ def readiness(root, index):
         try:
             with db.read_snapshot(reader):
                 results["readonly_accepts_stale_files"] = reader.execute(
-                    "SELECT COUNT(*) FROM files WHERE extractors != ?", (db.EXTRACTORS,)).fetchone()[0] == 1
+                    "SELECT COUNT(*) FROM files WHERE extractors != ?",
+                    (db.extractor_stamp("codex"),)).fetchone()[0] == 1
             assert results["readonly_accepts_stale_files"]
         finally:
             reader.close()
@@ -428,7 +429,7 @@ def main():
                               if args.strict_rev else (None, None))
         sys.path.insert(0, str(contract1))
         with codex_index(root / "decoder-home", root) as index:
-            result = {"schema": db.FILE_SCHEMA, "extractors": db.EXTRACTORS,
+            result = {"schema": db.FILE_SCHEMA, "extractors": db.extractor_stamp("codex"),
                       "consumer_commit": subprocess.check_output(
                           ["git", "-C", str(consumer), "rev-parse", "HEAD"], text=True,
                           env=probe_environment(root / "home")).strip(),

@@ -138,7 +138,7 @@ def main():
                    OBS_CODEX_SESSIONS=str(live if harness == "codex" else empty),
                    OBS_AGY_BRAIN=str(empty_brain), OBS_PI_SESSIONS=str(empty_pi))
         pruned_units = chosen[: len(chosen) // 2]
-        with patch.object(db, "EXTRACTORS", STAMP):
+        with patch.dict(db._HARNESS_EXTRACTORS, {harness: (STAMP,)}):
             now = time.time_ns() // 1_000_000
             pipeline.run(state, env, stores.INDEX_HARNESSES, None, False, now, declarations=declarations)
             for unit in pruned_units:
@@ -173,7 +173,7 @@ def main():
             "first_adopted_unchanged_refused_none": (first["adopted"], first["unchanged"],
                                                      first["refused"]) == (0, 0, []),
             "first_live_equals_controls": first["live"] == len(controls),
-            "pruned_stamps_renewed": all(after[p][1:3] == [db.FILE_SCHEMA, db.EXTRACTORS]
+            "pruned_stamps_renewed": all(after[p][1:3] == [db.FILE_SCHEMA, db.extractor_stamp(harness)]
                                          for p in pruned),
             "pruned_digests_match_archive": all(after[p][5] is not None and digest_matches(p)
                                                 for p in pruned),
@@ -193,7 +193,7 @@ def main():
             # Covered by the per-file checks above, but a sample whose pruned half held no
             # subagent would pass them vacuously.
             checks["pruned_subagents_replayed"] = bool(pruned_subagents) and all(
-                after[p][1:3] == [db.FILE_SCHEMA, db.EXTRACTORS]
+                after[p][1:3] == [db.FILE_SCHEMA, db.extractor_stamp(harness)]
                 and after[p][4] == str(archive / Path(p).relative_to(live))
                 for p in pruned_subagents)
         result = {"source": args.source, "harness": harness,

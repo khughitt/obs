@@ -90,8 +90,9 @@ It reads no symlinked transcript file and never modifies a store. Missing files 
 history and a missing timestamp; when a moved project directory re-indexes the
 same session ID from a present file that covers its turns, tool calls, turn ends
 and human turns, the missing row is marked superseded so session reports do not
-count it twice. An older schema/extractor triggers reparse of
-present files; missing files cannot supply newly added evidence.
+count it twice. A stale file schema or extractor stamp triggers a reparse of a
+present file. Each file's stamp combines shared versions with versions for its
+harness. Archive replay uses the same stamp for the original file's harness.
 
 Default transcript roots come from `hq homes --json` schema 1 on `PATH`, including
 declared work homes and Codex archives. A missing command, invalid registry, or missing
@@ -180,8 +181,9 @@ identity retains its independent 50-line window.
 Reasons are `index_schema_stale`, `extractors_stale`, `missing`, `unavailable`,
 `replaced`, `modified`, `fingerprint_missing`, `observation_unstable`, `partial_tail`,
 `unread_bytes`, `identity_missing`, `identity_conflict`, `identity_mismatch`.
-Ready requires current schema/extractors, matching metadata, stable digest-backed
-complete bytes, no unresolved session role (`role_unknown` reports
+`extractors_stale` compares each file's stamp against the current stamp for its
+harness. Ready also requires current schema, matching metadata, stable
+digest-backed complete bytes, no unresolved session role (`role_unknown` reports
 `identity_missing`) and, for Codex, matching unconflicted filename/content thread
 identity.
 A rewrite preserving all checked metadata can still appear ready: before any

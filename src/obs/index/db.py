@@ -49,19 +49,27 @@ TURN_ENDS_SCHEMA = 11
 NOTICE_SCHEMA = 12
 TRUNCATION_SCHEMA = 16
 DAY_MS = 86_400_000
-# The extractor versions a file's evidence rows were parsed with; a change
-# re-parses every file.
-EXTRACTORS = ",".join((shell_clear.VERSION, review_text.VERSION, calls.PLACE_VERSION,
-                       "truncation-v2", "activity-runs-v1", "index-mapping-v2",
-                       call_targets.VERSION, failures.VERSION, f"decoder:{pinned_revision(Path(__file__).resolve().parents[3])}"))
+DECODER_EXTRACTOR = f"decoder:{pinned_revision(Path(__file__).resolve().parents[3])}"
+_SHARED_EXTRACTORS = ",".join((shell_clear.VERSION, review_text.VERSION, calls.PLACE_VERSION,
+                              "truncation-v2", "activity-runs-v1", "index-mapping-v2",
+                              call_targets.VERSION, failures.VERSION, DECODER_EXTRACTOR))
+# Add a token here when an extractor change affects only the named harness.
+_HARNESS_EXTRACTORS: dict[str, tuple[str, ...]] = {}
+
+
+def extractor_stamp(harness: str) -> str:
+    """Current extractor versions for a file written by this harness."""
+    return ",".join((_SHARED_EXTRACTORS, *_HARNESS_EXTRACTORS.get(harness, ())))
+
+
 # Columns added to tables an older index already has, in their fresh order: schema 10's
 # (outcome measures), without a version bump, outcome_tasks.first_start_ms and
 # task_records' recurrence schedule (obs-d0554f; join.EVIDENCE_VERSION 4 refills
 # it), files.mtime_ns (obs-688369) and tt_runs.content (obs-a356b4; tt_runs.PARSER_VERSION 3
 # refills it), schema 14's indexed-span evidence and schema 15's
 # replay source on `files`, and schema 16's output truncation on
-# `tool_calls` (obs-628349), injections.text_parts (obs-baf924; the decoder pin in
-# EXTRACTORS re-parses every file to fill it) and files.store_origin (obs-baf924; written on
+# `tool_calls` (obs-628349), injections.text_parts (obs-baf924; changing the decoder
+# pin reparses every file to fill it) and files.store_origin (obs-baf924; written on
 # every index of a file, so the next `obs index` fills it), files.index_host (the same
 # admission context), and env_records.full_digest (derived from canonically stored bodies).
 # Schema 9
@@ -971,6 +979,7 @@ def index_file(conn, harness, path: Path, adapter, now_ms: int, full=False,
     if store_origin is not None and (read_path is not None) != (store_origin == "replay"):
         raise ValueError("a replay read is store origin 'replay', and only a replay read is")
     index_host = socket.gethostname() if store_origin is not None else None
+    extractors = extractor_stamp(harness)
     expected_side_inputs = json.dumps(side_inputs, sort_keys=True, separators=(',', ':')) if side_inputs is not None else None
     path_text = str(path)
     replay = read_path is not None
@@ -986,7 +995,7 @@ def index_file(conn, harness, path: Path, adapter, now_ms: int, full=False,
                 "SELECT file_id, device, inode, size, mtime_ms, byte_offset, parser_state, "
                 "partial_tail, indexed_schema, extractors, span_sha256, span_stable, read_path, "
                 "missing_since_ms, mtime_ns, side_inputs FROM files WHERE path = ?", (path_text,)).fetchone()
-            current = bool(saved and saved[8] >= FILE_SCHEMA and saved[9] == EXTRACTORS
+            current = bool(saved and saved[8] >= FILE_SCHEMA and saved[9] == extractors
                            and saved[15] == expected_side_inputs)
             same_file = bool(saved and (saved[1], saved[2]) == (info.st_dev, info.st_ino))
             same_source = bool(saved and saved[12] == source_text)
@@ -1099,7 +1108,7 @@ def index_file(conn, harness, path: Path, adapter, now_ms: int, full=False,
                 "read_path = ?, side_inputs = ?, store_origin = ?, index_host = ? WHERE file_id = ?",
                 (harness, info.st_dev, info.st_ino, info.st_size, mtime_ms, mtime_ns, new_offset,
                  now_ms, missing, state.get("usage_source", "none"), json.dumps(state),
-                 int(partial), malformed_total, FILE_SCHEMA, EXTRACTORS, hasher.hexdigest(),
+                 int(partial), malformed_total, FILE_SCHEMA, extractors, hasher.hexdigest(),
                  int(stable), source_text,
                  json.dumps(state['side_inputs'], sort_keys=True, separators=(',', ':'))
                  if state.get('side_inputs') is not None else None, store_origin, index_host, file_id))

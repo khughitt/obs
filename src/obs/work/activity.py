@@ -59,7 +59,7 @@ def load(conn, *, session_keys=None):
             or run[0]['finished_ms'] < run[0]['started_ms']):
         raise ValueError('latest index run must be complete and finished')
     files = {r['file_id']: r for r in rows(
-        conn, "SELECT file_id, indexed_schema, extractors, missing_since_ms, span_stable, "
+        conn, "SELECT file_id, harness, indexed_schema, extractors, missing_since_ms, span_stable, "
         "span_sha256, partial_tail, byte_offset, size, CASE WHEN harness = 'codex' "
         "THEN json_quote(json_extract(parser_state, '$.identity')) END AS identity FROM files")}
     tasks = {r['task_id']: r for r in rows(conn, 'SELECT * FROM task_records')}
@@ -91,7 +91,7 @@ def load(conn, *, session_keys=None):
             failures = []
             if f['indexed_schema'] < db.ACTIVITY_SCHEMA:
                 failures.append('activity_schema_stale')
-            if f['extractors'] != db.EXTRACTORS:
+            if f['extractors'] != db.extractor_stamp(f['harness']):
                 failures.append('activity_extractor_stale')
             if call_targets.VERSION not in f['extractors'].split(','):
                 failures.append('call_targets_unavailable')

@@ -803,7 +803,7 @@ class IndexTests(unittest.TestCase):
                           "truncation_unknown": 0, "history_without_truncation": 1})
 
     def test_a_truncation_pattern_change_reparses_every_file(self):
-        self.assertIn("truncation-v2", db.EXTRACTORS.split(","))
+        self.assertIn("truncation-v2", db.extractor_stamp("claude-code").split(","))
 
     def test_truncation_coverage_counts_each_kind_and_unknown_rows(self):
         self.path.write_text(line("r1"))
@@ -1044,13 +1044,13 @@ class IndexTests(unittest.TestCase):
         self.assertEqual(self.conn.execute("SELECT path, status FROM file_writes").fetchall(), [("/w/a.md", "ok")])
         unchanged = index_sample(self.conn, self.path, 3)
         self.assertEqual(unchanged["rows"], 0)
-        with patch.object(db, "EXTRACTORS", "clear-v0"):
+        with patch.object(db, "_SHARED_EXTRACTORS", "clear-v0"):
             reparsed = index_sample(self.conn, self.path, 4)
         self.assertGreater(reparsed["rows"], 0)
         self.assertEqual(self.conn.execute("SELECT extractors FROM files").fetchall(), [("clear-v0",)])
 
     def test_schema_22_adds_failure_columns_and_keeps_rows(self):
-        self.assertIn(failures.VERSION, db.EXTRACTORS.split(","))
+        self.assertIn(failures.VERSION, db.extractor_stamp("claude-code").split(","))
         old = db.open_index(self.dir / "old")
         old.execute("INSERT INTO files (file_id, harness, path, inode, size, mtime_ms, indexed_at_ms) "
                     "VALUES (1, 'codex', '/r.jsonl', 1, 1, 1, 1)")
@@ -1076,7 +1076,7 @@ class IndexTests(unittest.TestCase):
             self.assertEqual([r[1:3] for r in migrated.execute(f"PRAGMA table_info({table})")], fresh)
 
     def test_place_extractor_reparses_and_an_upgraded_index_equals_a_fresh_one(self):
-        self.assertIn(calls.PLACE_VERSION, db.EXTRACTORS.split(","))
+        self.assertIn(calls.PLACE_VERSION, db.extractor_stamp("claude-code").split(","))
         use = {"type": "assistant", "timestamp": "2026-09-18T10:00:00.000Z", "sessionId": "s1",
                "cwd": "/w/.worktrees/x", "requestId": "r1",
                "message": {"role": "assistant", "model": "m", "usage": {},
@@ -1085,7 +1085,7 @@ class IndexTests(unittest.TestCase):
         self.path.write_text(json.dumps(use) + "\n")
         # A schema-9 index built before place-v1: no shell_calls.places, the older extractors.
         old = db.open_index(self.dir / "old")
-        with patch.object(db, "EXTRACTORS", "clear-v1,review-v1"):
+        with patch.object(db, "_SHARED_EXTRACTORS", "clear-v1,review-v1"):
             index_sample(old, self.path, 1)
         old.execute("ALTER TABLE shell_calls DROP COLUMN places")
         old.close()
@@ -1636,8 +1636,8 @@ class CallCandidateIndexTests(unittest.TestCase):
         path.write_text(''.join(fx.relay_lines('codex')))
         conn = db.open_index(self.root / 'state')
         index_harness(conn, 'codex', path, 1)
-        self.assertIn(call_targets.VERSION, db.EXTRACTORS.split(','))
-        old = ','.join(v for v in db.EXTRACTORS.split(',') if v != call_targets.VERSION)
+        self.assertIn(call_targets.VERSION, db.extractor_stamp('codex').split(','))
+        old = ','.join(v for v in db.extractor_stamp('codex').split(',') if v != call_targets.VERSION)
         conn.execute('DROP TABLE call_candidates')
         conn.execute('UPDATE files SET indexed_schema = 18, extractors = ?', (old,))
         conn.execute('PRAGMA user_version = 18')
@@ -1647,11 +1647,11 @@ class CallCandidateIndexTests(unittest.TestCase):
         self.assertEqual(conn.execute('PRAGMA user_version').fetchone()[0], db.CURRENT_SCHEMA)
         self.assertEqual(self.rows(conn), [])
         schema, extractors = conn.execute('SELECT indexed_schema, extractors FROM files').fetchone()
-        self.assertTrue(schema < db.FILE_SCHEMA or extractors != db.EXTRACTORS)
-        self.assertNotEqual(extractors, db.EXTRACTORS)
+        self.assertTrue(schema < db.FILE_SCHEMA or extractors != db.extractor_stamp('codex'))
+        self.assertNotEqual(extractors, db.extractor_stamp('codex'))
         index_harness(conn, 'codex', path, 2)
         self.assertEqual(len(self.rows(conn)), 5)
-        self.assertEqual(conn.execute('SELECT extractors FROM files').fetchone()[0], db.EXTRACTORS)
+        self.assertEqual(conn.execute('SELECT extractors FROM files').fetchone()[0], db.extractor_stamp('codex'))
 
 
 class ReadonlyOpenTests(unittest.TestCase):

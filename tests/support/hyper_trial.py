@@ -223,7 +223,7 @@ class TrialFixture:
 
     def index(self, conn):
         from datetime import datetime
-        from obs.index.db import EXTRACTORS
+        from obs.index.db import extractor_stamp
         bindings = list(self.data["sessions"])
         for review in self.data["ordinary_reviews"]:
             for member in review["members"]:
@@ -236,7 +236,7 @@ class TrialFixture:
             added.add((harness, sid))
             filed = conn.execute("INSERT INTO files (harness,path,inode,size,mtime_ms,indexed_at_ms,span_sha256,"
                 "span_stable,extractors,usage_source) VALUES (?, ?, 1, 1, 1, 1, ?, 1, ?, 'frame')",
-                (harness, f"/fixture/{harness}/{sid}", binding["source_ref"]["span_sha256"], EXTRACTORS)).lastrowid
+                (harness, f"/fixture/{harness}/{sid}", binding["source_ref"]["span_sha256"], extractor_stamp(harness))).lastrowid
             start = int(datetime.fromisoformat(binding["started_at"]).timestamp() * 1000)
             end = int(datetime.fromisoformat(binding["ended_at"]).timestamp() * 1000)
             model = binding["model_observed"]

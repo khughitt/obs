@@ -32,7 +32,7 @@ def session(conn, file_id=1, sid='s', spans=((0, HOUR),), *, harness='codex',
     conn.execute('UPDATE files SET size = 1000, byte_offset = 1000, indexed_schema = ?, '
                  'extractors = ?, span_stable = 1, span_sha256 = ?, parser_state = ? '
                  'WHERE file_id = ?',
-                 (db.FILE_SCHEMA, db.EXTRACTORS, '0' * 64,
+                 (db.FILE_SCHEMA, db.extractor_stamp(harness), '0' * 64,
                   json.dumps({'identity': {'thread_id': sid, 'ancestors': [], 'conflicts': []}}), file_id))
     add_session(conn, file_id, harness, sid, 'demo', 0, max((b for a, b in spans), default=0),
                 parent=parent, subagent=int(parent is not None), superseded_by=superseded_by,

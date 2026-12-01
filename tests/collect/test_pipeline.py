@@ -728,7 +728,7 @@ class RunTests(unittest.TestCase):
                          {"effort_known": 1, "effort_unknown": 1, "history_without_effort": 0})
         again = pipeline.run(root / "state", env, ["claude-code"], None, False, 2000, declarations=DECLARATIONS)
         self.assertEqual(again["files"]["claude-code"]["unchanged"], 2)
-        with patch.object(db, "EXTRACTORS", "clear-v0"):
+        with patch.object(db, "_SHARED_EXTRACTORS", "clear-v0"):
             upgraded = pipeline.run(root / "state", env, ["claude-code"], None, False, 3000, declarations=DECLARATIONS)
         self.assertEqual((upgraded["files"]["claude-code"]["unchanged"],
                           upgraded["files"]["claude-code"]["indexed"]), (0, 2))
@@ -1631,7 +1631,7 @@ class CandidatePipelineTests(unittest.TestCase):
     def test_default_pin_change_reparses(self):
         pipeline.run(self.new, self.env, list(stores.HARNESSES), None, False, 1000,
                      declarations=DECLARATIONS)
-        with patch.object(db, "EXTRACTORS", db.EXTRACTORS.replace("decoder:", "decoder:previous-")):
+        with patch.object(db, "_SHARED_EXTRACTORS", db._SHARED_EXTRACTORS.replace("decoder:", "decoder:previous-")):
             report = pipeline.run(self.new, self.env, list(stores.HARNESSES), None, False,
                                   2000, declarations=DECLARATIONS)
         self.assertEqual(report["files"]["claude-code"]["indexed"], 4)
@@ -1649,7 +1649,7 @@ class CandidatePipelineTests(unittest.TestCase):
             # old checkpoint is opaque to the new mapper.
             conn.execute("""UPDATE files SET parser_state='{"usage_source":"count"}'
                             WHERE harness='codex'""")
-            previous = ','.join(token for token in db.EXTRACTORS.split(',') if token != 'index-mapping-v2')
+            previous = ','.join(token for token in db._SHARED_EXTRACTORS.split(',') if token != 'index-mapping-v2')
             conn.execute('UPDATE files SET extractors=?', (previous,))
             self.assertTrue(all('decoder' not in json.loads(row[0]) for row in
                                 conn.execute("SELECT parser_state FROM files WHERE harness='codex'")))
