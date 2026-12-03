@@ -43,10 +43,9 @@ label = "Pet themes from picked images"
 access = "private"
 
 [[members]]
-name = "harness-quarters"
+name = "hq"
 prefix = "hq"
-title = "hq"
-url = "https://github.com/khughitt/harness-quarters"
+url = "https://github.com/khughitt/hq"
 label = "Harness homes, links, settings and session hygiene"
 
 [[members]]
