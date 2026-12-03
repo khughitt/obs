@@ -140,6 +140,10 @@ def run(args, mode: str) -> int:
         environment = report['environment']
         print(f"environment status={environment['status']} load={environment['load']['status']}"
               + (f" records={environment['load']['records']}" if environment['load']['status'] == 'loaded' else ''))
+    ambiguous = [item["path"] for entry in report.get("replay", ())
+                 for item in entry["refused"] if item["reason"] == "ambiguous_relocation"]
+    if ambiguous:
+        return _output.fail(mode, "replay_invalid", "Multiple relocated files for: " + ", ".join(ambiguous))
     diverged = [item["path"] for entry in report.get("replay", ())
                 for item in entry["refused"] if item["reason"] == "diverged"]
     if diverged:

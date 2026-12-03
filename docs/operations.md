@@ -104,12 +104,23 @@ lets the index run without HQ store discovery.
 For a full isolated run, set `OBS_CLAUDE_PROJECTS`, `OBS_CODEX_SESSIONS`,
 `OBS_AGY_BRAIN` and `OBS_PI_SESSIONS` to explicit test-owned directories.
 An absent or empty override selects defaults.
-Duplicate Codex files and overlapping live responses are reported, not silently
-treated as independent sessions.
+When a Codex rollout moves from a configured live root to its paired archive
+root, obs can keep its file ID and record the former path in the index's
+relocation history. The original path must be absent. Obs checks the recorded
+thread identity and hashes the entire previously indexed span at the new path.
+An unchanged rollout keeps its existing rows. An extending rollout is decoded
+at its new location and keeps its file ID. For overrides, select both sibling
+roots named `sessions` and `archived_sessions`. Unproved moves and copies
+already indexed separately stay visible in the duplicate-thread count.
+Session-ID lookup can find the archive path. Saved direct record references
+keep their original paths and can report them missing.
 
 Repeatable replay pairs read an archive mirror using original logical paths,
 keeping file identity and missing marks. A live original wins and is skipped.
-Before rewriting an existing indexed span, the archived prefix must hash to the
+Replay of a retired path can find its relocated file. If the archive location
+is still present, replay skips it as live. When it is missing, the mirror must
+prove the relocated file's indexed span. Multiple historical owners cause a
+replay refusal. Before rewriting an existing indexed span, the archived prefix must hash to the
 recorded digest. Divergence is refused; missing old digests remain unverified.
 Archive/store overlap and an unknown original store root are invalid; an
 Antigravity `ARCHIVE_DIR` must be named `brain`. Replay
@@ -193,7 +204,9 @@ digest-backed complete bytes, no unresolved session role (`role_unknown` reports
 identity.
 A rewrite preserving all checked metadata can still appear ready: before any
 external prune, its operator must freshly hash live and archived bytes against
-the recorded indexed span. Obs provides no deletion permission.
+the recorded indexed span. After a proved native Codex move, the readiness
+record follows the current archive path. The retired path and its earlier
+missing mark remain in relocation history. Obs provides no deletion permission.
 
 ## Other local procedures
 
