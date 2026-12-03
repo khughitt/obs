@@ -14,12 +14,15 @@ Member of the guild family (https://github.com/khughitt/tasks/blob/main/INSTALL.
 ## Setup
 
 `just setup` checks Python 3.11+ and sets the repository-wide Git hooks path to
-`.githooks/`. It resolves the decoder pin in `harness-evidence.toml` and the frozen
-cutover test's historical pin from local hq Git objects into
-`.cache/harness-evidence/<commit>/`. Set `OBS_HQ_GIT` to the hq Git checkout if it is
-not registered with tasks. Setup never fetches, so both pins must be available
-locally. No Python packages are installed. `just install` is optional and
-main-checkout only. It links the checkout's launcher under `~/.local/bin`.
+`.githooks/`. It resolves the runtime decoder pin in `harness-evidence.toml`
+from local hq Git objects into `.cache/harness-evidence/<commit>/`. Set
+`OBS_HQ_GIT` to a local hq checkout containing the pin if it is unavailable
+through the registered hq checkout. Setup never fetches. No Python packages are
+installed. `just install` is optional and main-checkout only. It links the
+checkout's launcher under `~/.local/bin`.
+
+The frozen cutover tests resolve their historical decoder when the required
+pre-publication obs commits are available. See [their prerequisites](docs/operations.md#frozen-cutover-tests).
 
 ## Gates
 

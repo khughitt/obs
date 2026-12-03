@@ -400,6 +400,17 @@
         "coverage_keys": [
           "applied:attachment/input:body"
         ],
+        "delivery": {
+          "event": {
+            "*": "none",
+            "hook_*": "attachment.hookEvent"
+          },
+          "projection": "delivery/1",
+          "record": "uuid",
+          "segments": {
+            "*": "none"
+          }
+        },
         "provenance": [
           "attachment",
           "attachment.content",
@@ -1841,13 +1852,34 @@
           "user_injection:<permissions": "utf8_joined_blocks",
           "user_injection:<skills_instruct": "utf8_joined_blocks",
           "user_injection:<turn_aborted>": "utf8_joined_blocks",
-          "user_injection:<user_shell": "utf8_joined_blocks"
+          "user_injection:<user_shell": "utf8_joined_blocks",
+          "developer_instructions": "utf8_string",
+          "hook_additional_context": "utf8_string"
         },
         "coverage_keys": [
           "applied:base_instructions/input:text",
           "applied:text_block/input:text",
           "compacted/input:history"
         ],
+        "delivery": {
+          "event": {
+            "*": "none"
+          },
+          "projection": "delivery/1",
+          "record": "none",
+          "segments": {
+            "*": "none",
+            "user_injection:# AGENTS.md": "codex_agents_layout"
+          },
+          "developer_message_kinds": {
+            "developer_instructions": "generic.developer_instructions with from_additional_requirements=false",
+            "hook_additional_context": "hooks.additional_context",
+            "unattributed_developer_instructions": "index event field with zero-based generic.developer_instructions positions when content_item_metadata is absent"
+          },
+          "event_absence": {
+            "hook_additional_context": "hook fragment metadata carries no originating event"
+          }
+        },
         "provenance": [
           "payload.base_instructions.text",
           "payload.content",
@@ -1863,7 +1895,9 @@
           "user_injection:<permissions": "input_text_blocks",
           "user_injection:<skills_instruct": "input_text_blocks",
           "user_injection:<turn_aborted>": "input_text_blocks",
-          "user_injection:<user_shell": "input_text_blocks"
+          "user_injection:<user_shell": "input_text_blocks",
+          "developer_instructions": "string",
+          "hook_additional_context": "string"
         }
       },
       "interruption": {

@@ -12,9 +12,10 @@ Use Linux with procfs mounted: the index writer opens SQLite through
 `/proc/self/fd`. Use Python 3.11+, Git, `just` and the tasks CLI; Node.js is
 needed for dashboard tests and the relay listing used by reconciliation. There
 are no third-party Python packages. From a checkout, run `just setup` to check
-Python, configure Git hooks and extract the runtime and historical decoder pins
-from hq. The [fixture quick start](../README.md#usage) shows how to
-supply a full hq clone and use a temporary home and state directory.
+Python, configure Git hooks and extract the runtime decoder pinned in
+`harness-evidence.toml` from local hq Git objects. The
+[fixture quick start](../README.md#usage) supplies a public hq clone through
+`OBS_HQ_GIT` and uses a temporary home and state directory.
 `bin/obs --help` works without installation.
 In the main checkout only, `just install` links the `obs` launcher under `~/.local/bin`.
 It refuses worktrees and an existing destination that is not a symlink.
@@ -34,6 +35,16 @@ writer's ownership and permission checks.
 Subcommand `--help` lists its flags; `--state-dir` belongs before the subcommand.
 Task/project reads use the tasks registry. Reports needing tasks or relay require
 those legitimate sources; they do not acquire substitutes from private history.
+
+### Frozen cutover tests
+
+`just test-one pilots.test_index_cutover.PipelineTests` uses two obs commits from
+before the public root. The class skips when either commit is absent, as in a
+public checkout. When both commits are available, the tests read the historical
+decoder pin from the frozen baseline. With a cold cache, set `OBS_HQ_GIT` for the
+test command to a local hq checkout holding that legacy commit. A valid package
+already in `.cache/harness-evidence/<commit>/` also satisfies the tests. If the
+required decoder cannot be resolved, the test fails.
 
 ## Bounded observer collection
 

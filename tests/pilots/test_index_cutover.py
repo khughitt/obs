@@ -886,7 +886,7 @@ class PipelineTests(unittest.TestCase):
         return files, side
 
     def fixture(self, root, *, archive=False, archive_harness='codex'):
-        from obs.decoder import pinned_revision
+        from obs.decoder import DecoderError, pinned_revision, resolve_revision
         from obs.index import db
         from obs.harness import stores
         from harness.test_claude import fixture
@@ -983,7 +983,14 @@ class PipelineTests(unittest.TestCase):
         self.export(ROOT, self.BASELINE, old)
         old_decoder = pinned_revision(old)
         old_cache = '.cache/harness-evidence/' + old_decoder
-        shutil.copytree(ROOT / old_cache, old / old_cache, ignore=shutil.ignore_patterns('__pycache__'))
+        env = {'PATH': os.environ['PATH'], 'HOME': str(root),
+               'OBS_HQ_GIT': os.environ.get('OBS_HQ_GIT', '')}
+        try:
+            package = resolve_revision(env, ROOT, old_decoder)
+        except DecoderError as error:
+            raise RuntimeError(f'Frozen baseline needs hq decoder {old_decoder}; set OBS_HQ_GIT '
+                               'to a local hq checkout holding that commit') from error
+        shutil.copytree(package, old / old_cache, ignore=shutil.ignore_patterns('__pycache__'))
         subprocess.run([sys.executable, '-B', '-S', '-c',
             'from obs.index import db; from pathlib import Path; db.open_index(Path("initial")).close()'],
             env={'PATH': os.defpath, 'HOME': str(root), 'PYTHONPATH': str(old / 'src')},

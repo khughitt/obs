@@ -50,9 +50,8 @@ jobs:
       - name: Checkout pinned harness evidence producer
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: khughitt/harness-quarters
+          repository: khughitt/hq
           ref: ${{ steps.decoder.outputs.commit }}
-          fetch-depth: 0 # The frozen cutover test also needs a historical decoder.
           path: .ci-tools/hq
           persist-credentials: false
       - name: Resolve decoder from pinned Git objects
