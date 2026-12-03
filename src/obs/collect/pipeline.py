@@ -101,6 +101,17 @@ def _location_absent(path):
     return False
 
 
+def _replay_location(path, *, relocated):
+    try:
+        if path.is_file():
+            return "live"
+    except OSError:
+        if not relocated:
+            raise
+        return "unavailable"
+    return "missing" if relocated and _location_absent(path) else "unavailable"
+
+
 def _replay(conn, archive, root, harness, full, now_ms, *, env=None, index_client=None, discovered=None, declarations) -> dict:
     """Read every transcript under `archive` as the file at its relative path under `root` and never marks a file missing; skips any file still on disk."""
     entry = {"archive": str(archive), "as": str(root), "harness": harness, "scanned": 0,
@@ -110,28 +121,30 @@ def _replay(conn, archive, root, harness, full, now_ms, *, env=None, index_clien
     for physical in sorted(files):
         entry["scanned"] += 1
         logical = root / physical.relative_to(archive)
-        if logical.is_file():
-            entry["live"] += 1
-            continue
-        current = logical
-        if harness == "codex" and not conn.execute(
-                "SELECT 1 FROM files WHERE path = ?", (str(logical),)).fetchone():
+        owners = ()
+        if harness == "codex":
             owners = conn.execute("""
                 SELECT DISTINCT f.path FROM file_relocations r JOIN files f USING (file_id)
                 WHERE r.old_path = ? AND f.harness = 'codex'
+                AND NOT EXISTS (SELECT 1 FROM files WHERE path = r.old_path)
             """, (str(logical),)).fetchall()
-            if len(owners) > 1:
-                entry["refused"].append({"path": str(logical), "reason": "ambiguous_relocation"})
+        location = _replay_location(logical, relocated=bool(owners))
+        if location == "live":
+            entry["live"] += 1
+            continue
+        if len(owners) > 1:
+            entry["refused"].append({"path": str(logical), "reason": "ambiguous_relocation"})
+            continue
+        current = logical
+        if owners:
+            current = Path(owners[0][0])
+            destination = _replay_location(current, relocated=True) if location == "missing" else "unavailable"
+            if destination == "live":
+                entry["live"] += 1
                 continue
-            if owners:
-                current = Path(owners[0][0])
-                logical_absent = _location_absent(logical)
-                if logical_absent and current.is_file():
-                    entry["live"] += 1
-                    continue
-                if not logical_absent or not _location_absent(current):
-                    entry["refused"].append({"path": str(logical), "reason": "relocation_path_unavailable"})
-                    continue
+            if destination != "missing":
+                entry["refused"].append({"path": str(logical), "reason": "relocation_path_unavailable"})
+                continue
         side_inputs = (decoder.logical_side_inputs(env or {}, CHECKOUT, logical, harness=harness, root=root)
                        if files[physical].get("side_inputs") is not None else None)
         stats = db.index_file(conn, harness, current, None,

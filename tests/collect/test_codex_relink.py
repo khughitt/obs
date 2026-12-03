@@ -1,16 +1,20 @@
 """Native Codex moves through discovery, the index, and its read-side consumers."""
-from contextlib import closing
+from contextlib import closing, redirect_stderr, redirect_stdout
 import hashlib
+from io import StringIO
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import time
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from index.test_db import codex_fixture, codex_rec, codex_usage_record
 from obs.collect import pipeline
+from obs.commands import index as index_command
 from obs.harness import stores
 from obs.index import db
 from support.harness_metadata import DECLARATIONS
@@ -264,6 +268,50 @@ class CodexArchiveRelinkTests(unittest.TestCase):
                         self.assertEqual(store.rows("SELECT response_id FROM turns"), [("r1",)])
                     finally:
                         path.unlink() if kind == "symlink" else path.rmdir()
+
+    def test_historical_replay_reports_denied_lookups_and_indexes_other_files(self):
+        for inaccessible in ("retired", "current"):
+            with self.subTest(inaccessible=inaccessible):
+                store = StoreFixture(self, override=True)
+                mirror = store.root / "mirror"
+                shutil.copytree(store.live_root, mirror)
+                adopted = mirror / NAME.replace(THREAD, OTHER)
+                adopted.write_text(TRANSCRIPT.replace(THREAD, OTHER))
+                store.run()
+                store.live.rename(store.archive)
+                store.run()
+                store.archive.unlink()
+                store.run()
+                store.roots(store.live_root)
+                blocked = store.live if inaccessible == "retired" else store.archive
+                path_stat, path_is_file = Path.stat, Path.is_file
+
+                def denied_stat(path, *args, **kwargs):
+                    if path == blocked:
+                        raise PermissionError(13, "fixture denies traversal", str(path))
+                    return path_stat(path, *args, **kwargs)
+
+                def denied_is_file(path, *args, **kwargs):
+                    if path == blocked:
+                        # Python 3.11 propagates this error from Path.is_file().
+                        denied_stat(path)
+                    return path_is_file(path, *args, **kwargs)
+
+                args = SimpleNamespace(state_dir=store.state, command="index", harness=None,
+                                       project=None, replay=[(mirror, store.live_root)], full=False)
+                stdout, stderr = StringIO(), StringIO()
+                with (patch.dict(os.environ, store.env, clear=True),
+                      patch.object(Path, "stat", denied_stat), patch.object(Path, "is_file", denied_is_file),
+                      redirect_stdout(stdout), redirect_stderr(stderr)):
+                    code = index_command.run(args, "json")
+                self.assertEqual(code, 1, stdout.getvalue() + stderr.getvalue())
+                self.assertTrue(stdout.getvalue(), stderr.getvalue())
+                report = json.loads(stdout.getvalue())["replay"][0]
+                self.assertEqual(report["adopted"], 1)
+                self.assertEqual(report["refused"],
+                                 [{"path": str(store.live), "reason": "relocation_path_unavailable"}])
+                self.assertEqual(json.loads(stderr.getvalue().splitlines()[-1])["error"]["kind"],
+                                 "replay_unresolved")
 
     def test_archive_path_remains_readable_to_consumers(self):
         store = StoreFixture(self)
