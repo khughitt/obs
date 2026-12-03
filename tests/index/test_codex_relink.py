@@ -141,6 +141,30 @@ class CodexRelinkTests(unittest.TestCase):
                 self.assertEqual((self.evidence(conn), conn.execute("SELECT * FROM files").fetchall()), before)
                 self.assertEqual(conn.execute("SELECT * FROM file_relocations").fetchall(), [])
 
+    def test_rechecks_locations_after_writing_coverage(self):
+        for change in ("original reappeared", "archive replaced"):
+            with self.subTest(change=change):
+                conn, _, live, archive = self.fixture()
+                with archive.open("a") as handle:
+                    handle.write(codex_usage_record("r2"))
+                before = (self.evidence(conn), conn.execute("SELECT * FROM files").fetchall())
+                insert_coverage = db._insert_coverage
+
+                def write_coverage(*args):
+                    insert_coverage(*args)
+                    if change == "original reappeared":
+                        shutil.copyfile(archive, live)
+                    else:
+                        replacement = archive.with_name("replacement.jsonl")
+                        shutil.copyfile(archive, replacement)
+                        replacement.replace(archive)
+
+                with patch.object(db, "_insert_coverage", side_effect=write_coverage):
+                    with self.assertRaises(db.RelinkUnproven):
+                        self.relink(conn, live, archive)
+                self.assertEqual((self.evidence(conn), conn.execute("SELECT * FROM files").fetchall()), before)
+                self.assertEqual(conn.execute("SELECT * FROM file_relocations").fetchall(), [])
+
     def test_open_index_adds_history_without_rewriting_evidence(self):
         conn, state, _, _ = self.fixture()
         before = (self.evidence(conn), conn.execute("SELECT * FROM files").fetchall())

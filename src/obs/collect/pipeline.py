@@ -88,6 +88,19 @@ def _candidate_headers(env, discovered, files, vanished):
     return peeked
 
 
+def _location_absent(path):
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        try:
+            return path.parent.resolve() == path.parent
+        except (OSError, RuntimeError):
+            return False
+    except OSError:
+        return False
+    return False
+
+
 def _replay(conn, archive, root, harness, full, now_ms, *, env=None, index_client=None, discovered=None, declarations) -> dict:
     """Read every transcript under `archive` as the file at its relative path under `root` and never marks a file missing; skips any file still on disk."""
     entry = {"archive": str(archive), "as": str(root), "harness": harness, "scanned": 0,
@@ -112,8 +125,12 @@ def _replay(conn, archive, root, harness, full, now_ms, *, env=None, index_clien
                 continue
             if owners:
                 current = Path(owners[0][0])
-                if current.is_file():
+                logical_absent = _location_absent(logical)
+                if logical_absent and current.is_file():
                     entry["live"] += 1
+                    continue
+                if not logical_absent or not _location_absent(current):
+                    entry["refused"].append({"path": str(logical), "reason": "relocation_path_unavailable"})
                     continue
         side_inputs = (decoder.logical_side_inputs(env or {}, CHECKOUT, logical, harness=harness, root=root)
                        if files[physical].get("side_inputs") is not None else None)

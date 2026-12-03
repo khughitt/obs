@@ -44,9 +44,9 @@ def candidates(conn, env, checkout, discovered, found, selected):
     selected = set(selected) - indexed
     if not selected:
         return {}
-    paths = indexed | set(found) | aliases
-    archive_names = _group_paths(paths, pairs)
-    live_names = _group_paths(paths, {live: live for live in pairs.values()})
+    observed = set(found) | aliases
+    archive_names = _group_paths(observed, pairs)
+    live_names = _group_paths(indexed | observed, {live: live for live in pairs.values()})
     originals = {}
     for key, destinations in archive_names.items():
         sources = live_names.get(key, ())

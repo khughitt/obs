@@ -939,10 +939,13 @@ def _codex_identity_matches(state, thread):
             and identity.get("thread_id") == thread and identity.get("conflicts") == [])
 
 
-def _record_relocation(conn, saved, original, path, handle, info, now_ms):
+def _recheck_relocation(original, path, handle, info):
     _check_relink_locations(original, path, info)
     if not _stable(handle, path, info) or os.fstat(handle.fileno()).st_ctime_ns != info.st_ctime_ns:
         raise RelinkUnproven("archive changed while proving the move")
+
+
+def _record_relocation(conn, saved, original, path, now_ms):
     conn.execute(
         "INSERT INTO file_relocations (file_id, old_path, new_path, old_missing_since_ms, relinked_at_ms) "
         "VALUES (?, ?, ?, ?, ?)", (saved[0], str(original), str(path), saved[13], now_ms))
@@ -1084,7 +1087,7 @@ def index_file(conn, harness, path: Path, adapter, now_ms: int, full=False,
                          and saved[3] == info.st_size and same_mtime)
             if exact_move or (original is None and unchanged):
                 if exact_move:
-                    _record_relocation(conn, saved, original, path, handle, info, now_ms)
+                    _record_relocation(conn, saved, original, path, now_ms)
                     conn.execute("UPDATE files SET device = ?, inode = ?, mtime_ms = ?, "
                                  "mtime_ns = ?, indexed_at_ms = ? WHERE file_id = ?",
                                  (info.st_dev, info.st_ino, mtime_ms, mtime_ns, now_ms, saved[0]))
@@ -1097,6 +1100,8 @@ def index_file(conn, harness, path: Path, adapter, now_ms: int, full=False,
                 unowned = conn.execute(
                     "SELECT COUNT(*) FROM injections WHERE file_id = ? AND response_id IS NULL",
                     (saved[0],)).fetchone()[0]
+                if exact_move:
+                    _recheck_relocation(original, path, handle, info)
                 conn.execute("COMMIT")
                 return _stats(partial_tail=saved[7], unowned_injections=unowned, unchanged=True,
                               replay="unchanged" if replay else None)
@@ -1184,7 +1189,7 @@ def index_file(conn, harness, path: Path, adapter, now_ms: int, full=False,
             if original is not None:
                 if not _codex_identity_matches(state, claimed_thread):
                     raise RelinkUnproven("archive decoder metadata has a different or conflicting identity")
-                _record_relocation(conn, saved, original, path, handle, info, now_ms)
+                _record_relocation(conn, saved, original, path, now_ms)
                 stable = True
             else:
                 stable = _stable(handle, source, info)
@@ -1206,6 +1211,8 @@ def index_file(conn, harness, path: Path, adapter, now_ms: int, full=False,
             unowned = conn.execute(
                 "SELECT COUNT(*) FROM injections WHERE file_id = ? AND response_id IS NULL",
                 (file_id,)).fetchone()[0]
+            if original is not None:
+                _recheck_relocation(original, path, handle, info)
             conn.execute("COMMIT")
             return _stats(row_count, new_offset - (0 if restarted or fresh or replaced else offset),
                           partial, malformed_total - malformed_before, restarted, unowned,

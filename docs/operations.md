@@ -111,16 +111,16 @@ thread identity and hashes the entire previously indexed span at the new path.
 An unchanged rollout keeps its existing rows. An extending rollout is decoded
 at its new location and keeps its file ID. For overrides, select both sibling
 roots named `sessions` and `archived_sessions`. Unproved moves and copies
-already indexed separately stay visible in the duplicate-thread count.
-Session-ID lookup can find the archive path. Saved direct record references
+already indexed separately stay visible in the duplicate-thread count. The
+index summary also reports overlapping live responses. Session-ID lookup can find the archive path. Saved direct record references
 keep their original paths and can report them missing.
 
 Repeatable replay pairs read an archive mirror using original logical paths,
 keeping file identity and missing marks. A live original wins and is skipped.
 Replay of a retired path can find its relocated file. If the archive location
 is still present, replay skips it as live. When it is missing, the mirror must
-prove the relocated file's indexed span. Multiple historical owners cause a
-replay refusal. Before rewriting an existing indexed span, the archived prefix must hash to the
+prove the relocated file's indexed span. Multiple historical owners or a path
+whose absence cannot be established cause a replay refusal. Before rewriting an existing indexed span, the archived prefix must hash to the
 recorded digest. Divergence is refused; missing old digests remain unverified.
 Archive/store overlap and an unknown original store root are invalid; an
 Antigravity `ARCHIVE_DIR` must be named `brain`. Replay
@@ -128,7 +128,9 @@ excludes `--harness` and `--project`. Try it against a copy with `--state-dir`.
 
 Only one index writer holds `<state dir>/index.lock`. `busy` names a competing holder;
 `index_failed` covers a failed index read/write; `replay_invalid` rejects a pair
-before indexing, and `replay_diverged` reports differing archive bytes. Inspect
+before indexing, `replay_diverged` reports differing archive bytes, and
+`replay_unresolved` reports paths with unresolved relocation evidence. The latter
+two report per-file refusals after indexing other eligible files. Inspect
 partial tails, malformed records, missing usage, attribution and stale-extractor
 counts before relying on totals. A failed source is not zero activity. Broken decoder
 transport is also an index failure; it cannot finish the run as an empty success.

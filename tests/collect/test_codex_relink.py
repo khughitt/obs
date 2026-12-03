@@ -190,24 +190,80 @@ class CodexArchiveRelinkTests(unittest.TestCase):
                          [{"path": str(store.live), "reason": "diverged"}])
         self.assertEqual(store.history(), history)
 
-        store.live.write_text(TRANSCRIPT)
+        replacement = TRANSCRIPT.replace("do x", "do q")
+        store.live.write_text(replacement)
         store.run()
         new_id = next(row[0] for row in store.files() if row[1] == str(store.live))
         self.assertNotEqual(new_id, file_id)
         store.live.unlink()
         store.run()
-        self.assertEqual(store.run(replay=pairs)["replay"][0]["refused"],
-                         [{"path": str(store.live), "reason": "diverged"}])
+        mirror_file.write_text(replacement)
+        self.assertEqual(store.run(replay=pairs)["replay"][0]["reparsed"], 1)
+        self.assertEqual(store.history(), history)
 
-        # The reused path has itself been retired, leaving two historical owners.
+        store.roots(store.live_root, store.archive_root)
+        store.live.write_text(replacement)
+        store.run()
         second_archive = store.archive_root / "other" / NAME
+        second_archive.parent.mkdir()
+        store.live.rename(second_archive)
+        store.run()
+        self.assertCountEqual(store.files(),
+                              [(file_id, str(store.archive), missing_mark), (new_id, str(second_archive), None)])
+        self.assertEqual(len(store.history()), 2)
+
+    def test_replay_unresolved_reports_partial_success(self):
+        store = StoreFixture(self, override=True)
+        mirror = store.root / "mirror"
+        shutil.copytree(store.live_root, mirror)
+        store.live.unlink()
+        # Seed two retired owners and leave the original path without a current row.
         with closing(db.open_index(store.state)) as conn:
-            conn.execute("UPDATE files SET path = ? WHERE file_id = ?", (str(second_archive), new_id))
-            conn.execute("INSERT INTO file_relocations SELECT ?, ?, ?, ?, ?",
-                         (new_id, str(store.live), str(second_archive), store.now, store.now))
+            for number in (1, 2):
+                owner = store.archive_root / str(number) / NAME
+                conn.execute("""
+                    INSERT INTO files (file_id, harness, path, inode, size, mtime_ms, indexed_at_ms)
+                    VALUES (?, 'codex', ?, 1, 0, 1, 1)
+                """, (number, str(owner)))
+                conn.execute("INSERT INTO file_relocations VALUES (?, ?, ?, ?, ?)",
+                             (number, str(store.live), str(owner), None, number))
+        adopted = mirror / NAME.replace(THREAD, OTHER)
+        adopted.write_text(TRANSCRIPT.replace(THREAD, OTHER))
         result = store.index_cli("index", "--replay", str(mirror), str(store.live_root))
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("ambiguous_relocation", result.stdout)
+        self.assertEqual(json.loads(result.stderr.splitlines()[-1])["error"]["kind"], "replay_unresolved")
+        report = json.loads(result.stdout)["replay"][0]
+        self.assertEqual(report["adopted"], 1)
+        self.assertEqual(report["refused"], [{"path": str(store.live), "reason": "ambiguous_relocation"}])
+        self.assertIn(str(store.live_root / adopted.name), [row[1] for row in store.files()])
+
+    def test_historical_replay_requires_both_locations_missing(self):
+        store = StoreFixture(self, override=True)
+        mirror = store.root / "mirror"
+        shutil.copytree(store.live_root, mirror)
+        with (mirror / store.live.relative_to(store.live_root)).open("a") as handle:
+            handle.write(codex_usage_record("r2"))
+        store.run()
+        store.live.rename(store.archive)
+        store.run()
+        store.archive.unlink()
+        store.run()
+        before = store.rows("SELECT * FROM files")
+        for path in (store.live, store.archive):
+            for kind in ("symlink", "directory"):
+                with self.subTest(path=path, kind=kind):
+                    if kind == "symlink":
+                        path.symlink_to(path.with_name("absent"))
+                    else:
+                        path.mkdir()
+                    try:
+                        result = store.run(replay=[(mirror, store.live_root)])["replay"][0]
+                        self.assertEqual(result["refused"],
+                                         [{"path": str(store.live), "reason": "relocation_path_unavailable"}])
+                        self.assertEqual(store.rows("SELECT * FROM files"), before)
+                        self.assertEqual(store.rows("SELECT response_id FROM turns"), [("r1",)])
+                    finally:
+                        path.unlink() if kind == "symlink" else path.rmdir()
 
     def test_archive_path_remains_readable_to_consumers(self):
         store = StoreFixture(self)
