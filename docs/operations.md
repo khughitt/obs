@@ -157,7 +157,8 @@ own schema after a database-only migration), `observed_at_ms` and ordered `files
 | byte_offset, partial_tail | Parsed byte position and whether the final record is incomplete. |
 | indexed_schema, missing_since_ms | Schema used to parse the file and missing timestamp or null. |
 | indexed_span | `{length, sha256}` of parsed bytes, or null without a fingerprint. |
-| observed, observed_error | Fresh `{device, inode, size, mtime_ms}`, or null plus errno name when stat fails. |
+| observed, observed_error | Fresh `{device, inode, size, mtime_ms}` from stat following symlinks, or null plus errno name when stat fails. |
+| symlink | Whether the recorded path is a symlink, or null when lstat fails. |
 | malformed_lines, unrecognized_records | Parser coverage counts; these are reported separately from readiness. |
 | identity | Codex `{thread_id, filename_id, ancestors, conflicts}`; null for other adapters. |
 | ready, not_ready | Boolean conjunction of readiness checks and ordered reason-code list. |
@@ -182,7 +183,11 @@ Reasons are `index_schema_stale`, `extractors_stale`, `missing`, `unavailable`,
 `replaced`, `modified`, `fingerprint_missing`, `observation_unstable`, `partial_tail`,
 `unread_bytes`, `identity_missing`, `identity_conflict`, `identity_mismatch`.
 `extractors_stale` compares each file's stamp against the current stamp for its
-harness. Ready also requires current schema, matching metadata, stable
+harness. A row marked `missing` is outside the indexer's selected population.
+Its stale reasons persist while it remains excluded. A row with `missing` and
+`symlink: true` identifies an excluded historical alias, even when the link's
+target contributes fresh `observed` metadata. The symlink fact is diagnostic.
+Ready also requires current schema, matching metadata, stable
 digest-backed complete bytes, no unresolved session role (`role_unknown` reports
 `identity_missing`) and, for Codex, matching unconflicted filename/content thread
 identity.
