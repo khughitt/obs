@@ -365,7 +365,7 @@ absolute hq history handoff. Source coverage and index age qualify every result.
 | M4 | Tasks with post-close defects and their linked defect counts, without task-to-commit exposure adjustment. |
 | M5 | Post-close changes and extensions, kept separate. |
 | M6 | Reopened tasks and reopen counts in the observation window. |
-| M7 | Claimed important/minor addressed/deferred dispositions at flow closure, with missing/unparsed verdict coverage and `review_deferred` planned children, whose verified gate defers their review to the parent's whole-branch review (counted apart: no review, so no dispositions). |
+| M7 | Claimed important/minor addressed/deferred dispositions at flow closure, with missing/unparsed verdict coverage and `review_deferred` planned children, whose verified gate defers their review to the parent's whole-branch review (counted apart: no review, so no dispositions). A gate counts as `review_deferred` only when flows' parser reads it as a deferral (exactly `review: deferred to <task-id>`, `reviewer: none`, fields `checks`, `review` and `reviewer` once each); any other deferral attempt is `unparsed`. |
 
 Claim attribution is an inferred execution proxy, cross-checked against write
 attribution. Authorship-v4 screens placed/active sessions and unresolved writes;

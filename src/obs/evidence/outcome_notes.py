@@ -33,8 +33,13 @@ DOC_RESOLVED_RE = re.compile(rf"(.+?) -> ({TASK}) \((reused|filed)\)", re.S)
 DOC_DECISIONS_RE = re.compile(r"decision: (\d+) awaiting the human")
 DOC_CONFIRMS_RE = re.compile(rf"curate-docs: ({TASK}) at ([0-9a-f]{{7,40}}) confirms: \S.*", re.S)
 # A planned step child's verified gate whose review its parent's whole-branch review covers
-# (flows flow/gate-notes.md, "A deferred review"): no review, so no dispositions.
-DEFERRAL_RE = re.compile(rf"deferred to ({TASK})")
+# (flows flow/gate-notes.md, "A deferred review"): no review, so no dispositions. Read by
+# flows' own rules (bin/flow-state _parse_verdict, _parse_fields): a tree token, when present,
+# of 40 lowercase hex; fields checks, review and reviewer, each exactly once and non-empty;
+# review exactly `deferred to <task-id>` with single spaces; reviewer exactly `none`.
+TREE_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9])tree:([0-9A-Za-z]*)")
+VERDICT_FIELDS = ("checks", "review", "reviewer")
+DEFERRAL_RE = re.compile(r"deferred to ([a-z][a-z0-9]*-[0-9a-f]{6})")
 TOOL_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
 
 
@@ -106,10 +111,23 @@ def review_field(detail: str | None) -> str | None:
 
 
 def review_deferral(detail: str | None) -> str | None:
-    """The task a verified gate's `review: deferred to <task>` names, or None when its review
-    field is anything else (or absent)."""
-    review = review_field(detail)
-    match = DEFERRAL_RE.fullmatch(review.strip()) if review is not None else None
+    """The task a verified gate's `review: deferred to <task>` names when flows reads the gate
+    as a deferral, or None for any other gate (one flows calls malformed included)."""
+    if not detail:
+        return None
+    token = TREE_TOKEN_RE.search(detail)
+    if token and not re.fullmatch(r"[0-9a-f]{40}", token.group(1)):
+        return None
+    fields = {}
+    for part in TREE_TOKEN_RE.sub("", detail, count=1).strip().lstrip("—-").strip().split(";"):
+        name, sep, value = part.strip().partition(":")
+        name = name.strip()
+        if not sep or name not in VERDICT_FIELDS or name in fields:
+            return None
+        fields[name] = value.strip()
+    if not all(fields.get(name) for name in VERDICT_FIELDS) or fields["reviewer"] != "none":
+        return None
+    match = DEFERRAL_RE.fullmatch(fields["review"])
     return match.group(1) if match else None
 
 
