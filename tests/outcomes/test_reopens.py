@@ -74,6 +74,12 @@ class Reopens(unittest.TestCase):
                               e(3, "close", "done")])
         self.assertEqual(found["dispositions"], "unparsed")
 
+    def test_a_verified_gate_whose_review_is_deferred_is_its_own_state(self):
+        deferred = ("tree:" + "a" * 40 + " — checks: just test-one tests 3 passed; "
+                    "review: deferred to flows-0a0b0c; reviewer: none")
+        found = task_outcome([e(1, "start"), e(2, "gate", "verified", deferred), e(3, "close", "done")])
+        self.assertEqual(found["dispositions"], "review_deferred")
+
     def test_a_verified_gate_without_a_review_field_has_no_verdict(self):
         for detail in (None, "tree:" + "a" * 40, "tree:" + "a" * 40 + " — checks: ok; reviewer: codex/x"):
             found = task_outcome([e(1, "gate", "verified", detail), e(2, "close", "done")])

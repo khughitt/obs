@@ -11,13 +11,16 @@ from obs.evidence import outcome_notes
 RECOVERY = ("— reopened: commit", "— reopened: verified gate recorded commit ")
 UNPARSED = "unparsed"   # a verified gate whose review field does not parse: counted, never dropped
 NO_VERDICT = "no_verdict"   # a verified gate with no review field at all
+REVIEW_DEFERRED = "review_deferred"   # a planned child's gate deferring its review to the parent's
 
 
 def task_outcome(events):
     """`events`: the task's events in note order, each with `at_ms`, `kind`, `state` and
     `detail`. The dispositions are those of the last verified gate before the first
     eligible close: None when there is none, `NO_VERDICT` when it has no `review:` field,
-    `UNPARSED` when that field does not parse."""
+    `REVIEW_DEFERRED` when that field defers the review to the task's planned parent (no
+    review, so no dispositions, and never a review without findings), `UNPARSED` when that
+    field does not parse."""
     first_close, last_close, pending, found, verified = None, None, None, [], None
     for event in events:
         if event["kind"] == "close" and event["state"] is not None:   # an ambiguous close is none
@@ -40,6 +43,8 @@ def task_outcome(events):
     if verified is not None:
         if outcome_notes.review_field(verified) is None:
             dispositions = NO_VERDICT
+        elif outcome_notes.review_deferral(verified) is not None:
+            dispositions = REVIEW_DEFERRED
         else:
             dispositions = outcome_notes.parse_dispositions(verified) or UNPARSED
     return {"first_close_ms": first_close, "reopens": found, "dispositions": dispositions}

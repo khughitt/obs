@@ -32,6 +32,9 @@ DOC_POINTED_RE = re.compile(rf"(?:(?:stale|proposed|refined|mechanical): )?(.+?)
 DOC_RESOLVED_RE = re.compile(rf"(.+?) -> ({TASK}) \((reused|filed)\)", re.S)
 DOC_DECISIONS_RE = re.compile(r"decision: (\d+) awaiting the human")
 DOC_CONFIRMS_RE = re.compile(rf"curate-docs: ({TASK}) at ([0-9a-f]{{7,40}}) confirms: \S.*", re.S)
+# A planned step child's verified gate whose review its parent's whole-branch review covers
+# (flows flow/gate-notes.md, "A deferred review"): no review, so no dispositions.
+DEFERRAL_RE = re.compile(rf"deferred to ({TASK})")
 TOOL_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
 
 
@@ -100,6 +103,14 @@ def review_field(detail: str | None) -> str | None:
     if not detail or " — " not in detail:
         return None
     return dict(FIELD_RE.findall(detail.split(" — ", 1)[1])).get("review")
+
+
+def review_deferral(detail: str | None) -> str | None:
+    """The task a verified gate's `review: deferred to <task>` names, or None when its review
+    field is anything else (or absent)."""
+    review = review_field(detail)
+    match = DEFERRAL_RE.fullmatch(review.strip()) if review is not None else None
+    return match.group(1) if match else None
 
 
 def parse_dispositions(detail: str | None) -> dict | None:

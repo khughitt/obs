@@ -1,7 +1,7 @@
 import unittest
 
 from obs.evidence.outcome_notes import (parse_concerns, parse_dispositions, parse_doc_review, parse_review,
-                                        parse_tools)
+                                        parse_tools, review_deferral)
 
 
 class Review(unittest.TestCase):
@@ -72,6 +72,24 @@ class Dispositions(unittest.TestCase):
         self.assertIsNone(parse_dispositions("tree:" + "a" * 40 + " — free text"))
         self.assertIsNone(parse_dispositions(
             "tree:" + "a" * 40 + " — checks: ok; review: important addressedness x; reviewer: none"))
+
+
+class Deferral(unittest.TestCase):
+    # flows flow/gate-notes.md, "A deferred review": a planned step child's verified gate
+    # whose review is deferred to its parent's whole-branch review.
+    DEFERRED = ("tree:" + "a" * 40 + " — checks: just test-one tests 12 passed; "
+                "review: deferred to flows-0a0b0c; reviewer: none")
+
+    def test_names_the_task_the_review_is_deferred_to(self):
+        self.assertEqual(review_deferral(self.DEFERRED), "flows-0a0b0c")
+
+    def test_a_deferral_is_neither_dispositions_nor_a_review_without_findings(self):
+        self.assertIsNone(parse_dispositions(self.DEFERRED))
+        for detail in ("tree:" + "a" * 40 + " — checks: ok; review: none; reviewer: none",
+                       "tree:" + "a" * 40 + " — checks: ok; review: minor deferred flows-0a0b0c x; reviewer: codex",
+                       "tree:" + "a" * 40 + " — checks: ok; review: deferred to the parent; reviewer: none",
+                       "tree:" + "a" * 40, None):
+            self.assertIsNone(review_deferral(detail), detail)
 
 
 class DocReview(unittest.TestCase):
