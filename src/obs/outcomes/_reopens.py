@@ -41,10 +41,10 @@ def task_outcome(events):
         found.append(pending)
     dispositions = None
     if verified is not None:
-        if outcome_notes.review_field(verified) is None:
-            dispositions = NO_VERDICT
-        elif outcome_notes.review_deferral(verified) is not None:
+        if outcome_notes.review_deferral(verified) is not None:
             dispositions = REVIEW_DEFERRED
+        elif outcome_notes.review_field(verified) is None:
+            dispositions = NO_VERDICT
         else:
             dispositions = outcome_notes.parse_dispositions(verified) or UNPARSED
     return {"first_close_ms": first_close, "reopens": found, "dispositions": dispositions}

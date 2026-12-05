@@ -98,6 +98,9 @@ class Reopens(unittest.TestCase):
              "unparsed"),
         ]
         rules = [
+            (tree + " - checks: x; review: deferred to fl-0a0b0c; reviewer: none", "review_deferred"),
+            (tree + " checks: x; review: deferred to fl-0a0b0c; reviewer: none", "review_deferred"),
+            (tree + " — checks: x; review: deferred to fl-0a0b0c; reviewer: none; review: none", "unparsed"),
             (tree + " — checks: x; review: deferred  to fl-0a0b0c; reviewer: none", "unparsed"),
             (tree + " — checks: x; review: deferred to 1a-0a0b0c; reviewer: none", "unparsed"),
             (tree + " — checks: x; review: deferred to fl-0a0b0c,; reviewer: none", "unparsed"),
@@ -114,9 +117,14 @@ class Reopens(unittest.TestCase):
                 self.assertEqual(found["dispositions"], state)
 
     def test_a_verified_gate_without_a_review_field_has_no_verdict(self):
-        for detail in (None, "tree:" + "a" * 40, "tree:" + "a" * 40 + " — checks: ok; reviewer: codex/x"):
+        for detail in (None, "— checks: preview: ok", "tree:" + "a" * 40, "tree:" + "a" * 40 + " — checks: ok; reviewer: codex/x"):
             found = task_outcome([e(1, "gate", "verified", detail), e(2, "close", "done")])
             self.assertEqual(found["dispositions"], "no_verdict", detail)
+
+    def test_historical_dispositions_need_only_the_review_field(self):
+        detail = "tree:" + "a" * 40 + " — review: minor addressed wording"
+        found = task_outcome([e(1, "gate", "verified", detail), e(2, "close", "done")])
+        self.assertEqual(found["dispositions"]["minor_addressed"], 1)
 
     def test_an_ambiguous_close_is_not_eligible(self):
         found = task_outcome([e(1, "start"), e(2, "close", None, "ambiguous"), e(3, "start")])
