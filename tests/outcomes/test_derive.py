@@ -523,6 +523,14 @@ class Derive(unittest.TestCase):
         self.assertEqual(json.loads(self.conn.execute("SELECT dispositions FROM outcome_tasks").fetchone()[0]),
                          "no_verdict")
 
+    def test_a_verified_gate_deferring_its_review_is_stored_as_review_deferred(self):
+        add_event(self.conn, "demo-000001", 3, 5000, "gate", state="verified",
+                  detail="tree:" + "a" * 40 + " — checks: ok; review: deferred to demo-0a0b0c; reviewer: none")
+        add_event(self.conn, "demo-000001", 4, 6000, "close", key="claude-code:a", state="done")
+        derive.derive(self.conn, RESOLVER, 10_000)
+        self.assertEqual(json.loads(self.conn.execute("SELECT dispositions FROM outcome_tasks").fetchone()[0]),
+                         "review_deferred")
+
     def test_links_recorded_beats_judged_and_counts_defects(self):
         add_event(self.conn, "demo-000001", 3, 6000, "close", key="claude-code:a", state="done")
         _insert(self.conn, "task_records", project="demo", task_id="demo-000002", status="todo", title="f",

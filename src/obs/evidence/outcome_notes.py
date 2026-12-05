@@ -16,7 +16,6 @@ REGIME_RE = re.compile(
     r"process: (direct|planned); rubric: ((?:early|supported)-[1-9][0-9]*)")
 FINDING_RE = re.compile(r"([A-Za-z][A-Za-z0-9]*)\s+(\d+)")
 CONCERNS_RE = re.compile(r"concerns:\s*([a-z0-9]+-[0-9a-f]{6})\s+(defect|change|extension)\s+—\s*\S.*", re.S)
-FIELD_RE = re.compile(r"(\w+):\s*([^;]*)")
 DISPOSITION_RE = re.compile(r"(important|minor)\s+(addressed|deferred)\s+\S[^,;]*")
 DISPOSITIONS = ("important_addressed", "important_deferred", "minor_addressed", "minor_deferred")
 # curate-docs notes (lore skills/curate-docs): a pass's review note, its resolution note
@@ -32,6 +31,14 @@ DOC_POINTED_RE = re.compile(rf"(?:(?:stale|proposed|refined|mechanical): )?(.+?)
 DOC_RESOLVED_RE = re.compile(rf"(.+?) -> ({TASK}) \((reused|filed)\)", re.S)
 DOC_DECISIONS_RE = re.compile(r"decision: (\d+) awaiting the human")
 DOC_CONFIRMS_RE = re.compile(rf"curate-docs: ({TASK}) at ([0-9a-f]{{7,40}}) confirms: \S.*", re.S)
+# A planned step child's verified gate whose review its parent's whole-branch review covers
+# (flows flow/gate-notes.md, "A deferred review"): no review, so no dispositions. Read by
+# flows' own rules (bin/flow-state _parse_verdict, _parse_fields): a tree token, when present,
+# of 40 lowercase hex; fields checks, review and reviewer, each exactly once and non-empty;
+# review exactly `deferred to <task-id>` with single spaces; reviewer exactly `none`.
+TREE_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9])tree:([0-9A-Za-z]*)")
+VERDICT_FIELDS = ("checks", "review", "reviewer")
+DEFERRAL_RE = re.compile(r"deferred to ([a-z][a-z0-9]*-[0-9a-f]{6})")
 TOOL_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
 
 
@@ -95,11 +102,37 @@ def parse_tools(text: str) -> dict | None:
     return {"names": sorted(set(names))}
 
 
+def _verdict_items(detail: str):
+    body = TREE_TOKEN_RE.sub("", detail, count=1).strip().lstrip("—-").strip()
+    for part in body.split(";"):
+        name, sep, value = part.strip().partition(":")
+        yield name.strip() if sep else "", value.strip()
+
+
 def review_field(detail: str | None) -> str | None:
-    """A verified gate's `review:` field as written, or None when the gate has none."""
-    if not detail or " — " not in detail:
+    """The review value, None for an absent field, or empty for an ambiguous value."""
+    values = [value for name, value in _verdict_items(detail or "") if name == "review"]
+    if len(values) > 1:
+        return ""
+    return values[0] if values else None
+
+
+def review_deferral(detail: str | None) -> str | None:
+    """The parent named by a valid deferral, or None for other verdicts."""
+    if not detail or "review:" not in detail:
         return None
-    return dict(FIELD_RE.findall(detail.split(" — ", 1)[1])).get("review")
+    token = TREE_TOKEN_RE.search(detail)
+    if token and not re.fullmatch(r"[0-9a-f]{40}", token.group(1)):
+        return None
+    fields = {}
+    for name, value in _verdict_items(detail):
+        if name not in VERDICT_FIELDS or name in fields or not value:
+            return None
+        fields[name] = value
+    if len(fields) != len(VERDICT_FIELDS) or fields["reviewer"] != "none":
+        return None
+    match = DEFERRAL_RE.fullmatch(fields["review"])
+    return match.group(1) if match else None
 
 
 def parse_dispositions(detail: str | None) -> dict | None:
