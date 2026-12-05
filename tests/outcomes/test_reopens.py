@@ -74,10 +74,57 @@ class Reopens(unittest.TestCase):
                               e(3, "close", "done")])
         self.assertEqual(found["dispositions"], "unparsed")
 
+    def test_a_verified_gate_whose_review_is_deferred_is_its_own_state(self):
+        deferred = ("tree:" + "a" * 40 + " — checks: just test-one tests 3 passed; "
+                    "review: deferred to flows-0a0b0c; reviewer: none")
+        found = task_outcome([e(1, "start"), e(2, "gate", "verified", deferred), e(3, "close", "done")])
+        self.assertEqual(found["dispositions"], "review_deferred")
+
+    def test_m7_reads_a_deferral_by_flows_grammar_exactly(self):
+        # Texts: flows flow/gate-notes.jsonl at d007f9bf696ba1995247257b1d7755140645c2c6 (its
+        # deferral lines, verbatim), then flows' parser rules (bin/flow-state _parse_verdict and
+        # _parse_fields): fields checks, review and reviewer each once and non-empty, a tree
+        # token of 40 lowercase hex, exactly `deferred to <task-id>`, reviewer exactly `none`.
+        # Only the note flows accepts as a deferral is review_deferred; the rest are unparsed.
+        tree = "tree:" + "a" * 40
+        corpus = [
+            ("gate: verified " + tree + " — checks: just test-one bin 12 passed; review: deferred to fl-0a0b0c; "
+             "reviewer: none", "review_deferred"),
+            ("gate: verified " + tree + " — checks: x; review: deferred to the parent; reviewer: none", "unparsed"),
+            ("gate: verified " + tree + " — checks: x; review: deferred to fl-0a0b0c; reviewer: codex/gpt-6.1-sol",
+             "unparsed"),
+            ("gate: verified " + tree + " — checks: x; review: deferred to  fl-0a0b0c; reviewer: none", "unparsed"),
+            ("gate: verified " + tree + " — checks: x; review: deferred to fl-0a0b0c; reviewer: none session:codex:abc",
+             "unparsed"),
+        ]
+        rules = [
+            (tree + " - checks: x; review: deferred to fl-0a0b0c; reviewer: none", "review_deferred"),
+            (tree + " checks: x; review: deferred to fl-0a0b0c; reviewer: none", "review_deferred"),
+            (tree + " — checks: x; review: deferred to fl-0a0b0c; reviewer: none; review: none", "unparsed"),
+            (tree + " — checks: x; review: deferred  to fl-0a0b0c; reviewer: none", "unparsed"),
+            (tree + " — checks: x; review: deferred to 1a-0a0b0c; reviewer: none", "unparsed"),
+            (tree + " — checks: x; review: deferred to fl-0a0b0c,; reviewer: none", "unparsed"),
+            (tree + " — review: deferred to fl-0a0b0c; reviewer: none", "unparsed"),
+            (tree + " — checks: ; review: deferred to fl-0a0b0c; reviewer: none", "unparsed"),
+            (tree + " — checks: x; review: deferred to fl-0a0b0c; reviewer: none; reviewer: none", "unparsed"),
+            (tree + " — checks: x; review: deferred to fl-0a0b0c; reviewer: none; note: y", "unparsed"),
+            ("tree:abc — checks: x; review: deferred to fl-0a0b0c; reviewer: none", "unparsed"),
+        ]
+        cases = [(text.removeprefix("gate: verified "), state) for text, state in corpus] + rules
+        for detail, state in cases:
+            with self.subTest(detail=detail):
+                found = task_outcome([e(1, "start"), e(2, "gate", "verified", detail), e(3, "close", "done")])
+                self.assertEqual(found["dispositions"], state)
+
     def test_a_verified_gate_without_a_review_field_has_no_verdict(self):
-        for detail in (None, "tree:" + "a" * 40, "tree:" + "a" * 40 + " — checks: ok; reviewer: codex/x"):
+        for detail in (None, "— checks: preview: ok", "tree:" + "a" * 40, "tree:" + "a" * 40 + " — checks: ok; reviewer: codex/x"):
             found = task_outcome([e(1, "gate", "verified", detail), e(2, "close", "done")])
             self.assertEqual(found["dispositions"], "no_verdict", detail)
+
+    def test_historical_dispositions_need_only_the_review_field(self):
+        detail = "tree:" + "a" * 40 + " — review: minor addressed wording"
+        found = task_outcome([e(1, "gate", "verified", detail), e(2, "close", "done")])
+        self.assertEqual(found["dispositions"]["minor_addressed"], 1)
 
     def test_an_ambiguous_close_is_not_eligible(self):
         found = task_outcome([e(1, "start"), e(2, "close", None, "ambiguous"), e(3, "start")])
