@@ -16,9 +16,10 @@ LABELS = {'tool_calls': failures.CALL_COLUMNS, 'tool_commands': failures.COMMAND
           'injections': ('text_parts',), 'files': ('store_origin', 'index_host'),
           'sessions': ('intent', 'outcome')}
 
-# Tables an older schema lacks: loaded from the environment ledger, not from transcripts. A
-# table one side lacks is left out; two builds that both have it compare it in full.
-NEW_TABLES = ('env_records', 'env_entries', 'env_reflog', 'env_cursor')
+# Tables an older schema lacks: the environment ledger's, and the relocation proofs a
+# newer build writes when it relinks a proved archive move. A table one side lacks is
+# left out; two builds that both have it compare it in full.
+NEW_TABLES = ('env_records', 'env_entries', 'env_reflog', 'env_cursor', 'file_relocations')
 
 # A newer build stamps a higher derivation version into these columns. The column is
 # projected out only for an exact bump: one distinct value per side, read from the rows

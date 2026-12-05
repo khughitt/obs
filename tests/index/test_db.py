@@ -805,6 +805,17 @@ class IndexTests(unittest.TestCase):
     def test_a_truncation_pattern_change_reparses_every_file(self):
         self.assertIn("truncation-v2", db.extractor_stamp("claude-code").split(","))
 
+    def test_pinned_harness_extractors_scopes_one_harness_and_restores(self):
+        live = db.extractor_stamp("codex")
+        with db.pinned_harness_extractors("codex", ("rehearsal-baseline",)):
+            self.assertEqual(db.extractor_stamp("codex"), live + ",rehearsal-baseline")
+            self.assertEqual(db.extractor_stamp("claude-code"), db.extractor_stamp("agy"))
+        self.assertEqual(db.extractor_stamp("codex"), live)
+        with self.assertRaises(RuntimeError):
+            with db.pinned_harness_extractors("codex", ("rehearsal-baseline",)):
+                raise RuntimeError
+        self.assertEqual(db.extractor_stamp("codex"), live)
+
     def test_truncation_coverage_counts_each_kind_and_unknown_rows(self):
         self.path.write_text(line("r1"))
         self.run_index()

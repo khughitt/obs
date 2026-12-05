@@ -64,6 +64,22 @@ def extractor_stamp(harness: str) -> str:
     return ",".join((_SHARED_EXTRACTORS, *_HARNESS_EXTRACTORS.get(harness, ())))
 
 
+@contextlib.contextmanager
+def pinned_harness_extractors(harness: str, versions: tuple[str, ...]):
+    """Temporarily pin a harness's extractor tokens, restoring them afterwards.
+
+    Rehearsal scripts pin a stable stamp so their baseline differs from the live one
+    for exactly the named harness.
+    """
+    saved = dict(_HARNESS_EXTRACTORS)
+    _HARNESS_EXTRACTORS[harness] = versions
+    try:
+        yield
+    finally:
+        _HARNESS_EXTRACTORS.clear()
+        _HARNESS_EXTRACTORS.update(saved)
+
+
 # Columns added to tables an older index already has, in their fresh order: schema 10's
 # (outcome measures), without a version bump, outcome_tasks.first_start_ms and
 # task_records' recurrence schedule (obs-d0554f; join.EVIDENCE_VERSION 4 refills

@@ -19,7 +19,6 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -138,7 +137,7 @@ def main():
                    OBS_CODEX_SESSIONS=str(live if harness == "codex" else empty),
                    OBS_AGY_BRAIN=str(empty_brain), OBS_PI_SESSIONS=str(empty_pi))
         pruned_units = chosen[: len(chosen) // 2]
-        with patch.dict(db._HARNESS_EXTRACTORS, {harness: (STAMP,)}):
+        with db.pinned_harness_extractors(harness, (STAMP,)):
             now = time.time_ns() // 1_000_000
             pipeline.run(state, env, stores.INDEX_HARNESSES, None, False, now, declarations=declarations)
             for unit in pruned_units:
