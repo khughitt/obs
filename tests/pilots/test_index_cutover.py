@@ -75,6 +75,26 @@ class ComparisonTests(unittest.TestCase):
             self.assertEqual(_index_compare.summarize(root / 'old', root / 'new')['different_tables'],
                              ['env_cursor'])
 
+    def test_relocation_proofs_an_older_schema_lacks_are_left_out(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            for side in ('old', 'new'):
+                with closing(sqlite3.connect(root / side)) as conn, conn:
+                    conn.executescript('CREATE TABLE files(file_id INTEGER, path TEXT, indexed_at_ms INTEGER, '
+                                       'extractors TEXT, parser_state TEXT);'
+                                       "INSERT INTO files VALUES(1,'logical',1,'e','{}');")
+            relocations = ('CREATE TABLE file_relocations(file_id INTEGER, old_path TEXT, new_path TEXT, '
+                           'old_missing_since_ms INTEGER, relinked_at_ms INTEGER);'
+                           "INSERT INTO file_relocations VALUES(1,'a','b',1,2);")
+            with closing(sqlite3.connect(root / 'new')) as conn, conn:
+                conn.executescript(relocations)
+            self.assertTrue(_index_compare.summarize(root / 'old', root / 'new')['equal'])
+            self.assertTrue(_index_compare.summarize(root / 'new', root / 'old')['equal'])
+            with closing(sqlite3.connect(root / 'old')) as conn, conn:
+                conn.executescript(relocations.replace("VALUES(1,'a','b',1,2)", "VALUES(1,'a','c',1,2)"))
+            self.assertEqual(_index_compare.summarize(root / 'old', root / 'new')['different_tables'],
+                             ['file_relocations'])
+
     def test_a_label_column_both_builds_have_is_compared_beside_one_only_new_has(self):
         # store_origin predates index_host: a build between them still compares store_origin.
         with tempfile.TemporaryDirectory() as name:
@@ -1007,7 +1027,8 @@ def run(*args, **kwargs):
 ''')
         shutil.copytree(ROOT / 'vendor', new / 'vendor')
         (new / 'bin').mkdir()
-        for relative in ('bin/obs', 'metrics.toml', 'harness-evidence.toml'):
+        (new / 'tools').mkdir()
+        for relative in ('bin/obs', 'metrics.toml', 'harness-evidence.toml', 'tools/palette.toml'):
             shutil.copyfile(ROOT / relative, new / relative)
         new_revision = repo.commit('test: freeze current candidate source', '2026-11-14T00:00:00Z')
         # Import-only source completeness check contains no outcome/index read.
