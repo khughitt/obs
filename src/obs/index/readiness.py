@@ -1,11 +1,12 @@
 """obs index-state: each indexed transcript's retention readiness under contract 2
 (docs/operations.md). Reads one snapshot of the index
-and a fresh stat per path; never writes, migrates, reindexes or backfills."""
+and fresh path metadata; never writes, migrates, reindexes or backfills."""
 
 from contextlib import nullcontext
 import errno
 import json
 import os
+import stat
 
 from obs.index import db
 
@@ -38,11 +39,18 @@ def read(conn):
 
 
 def observe(path):
-    """A fresh stat of `path`, following symlinks as the indexer does, or its OSError."""
+    """A fresh stat of `path`, following symlinks, or its OSError."""
     try:
         return os.stat(path)
     except OSError as error:
         return error
+
+
+def _symlink(path):
+    try:
+        return stat.S_ISLNK(os.lstat(path).st_mode)
+    except OSError:
+        return None
 
 
 def _identity(row, filename_claim):
@@ -54,7 +62,7 @@ def _identity(row, filename_claim):
 
 
 def evaluate(row, observed, *, filename_claim):
-    """One contract-2 record: the recorded evidence, the fresh stat, and the ready rule with reason codes in REASONS order."""
+    """Evaluate retention readiness with reason codes in REASONS order."""
     failed = isinstance(observed, OSError)
     identity = _identity(row, filename_claim)
     reasons = []
@@ -108,11 +116,15 @@ def state(conn, now_ms, *, filename_claims):
     """The whole contract-2 object. Paths are stat'ed after the snapshot, so a file indexed
     in between reads as modified: the error falls on the side of not ready."""
     rows = read(conn)
+    files = []
+    for row in rows:
+        path = row["path"]
+        claim = filename_claims[path] if row["harness"] == "codex" else None
+        record = evaluate(row, observe(path), filename_claim=claim)
+        record["symlink"] = _symlink(path)
+        files.append(record)
     # `schema` is the stamp a current file carries, the value `index_schema_stale` compares.
-    return {"contract": CONTRACT, "schema": db.FILE_SCHEMA, "observed_at_ms": now_ms,
-            # Only a Codex row carries a filename identity (`_identity`); agy has no reader claim.
-            "files": [evaluate(row, observe(row["path"]), filename_claim=filename_claims[row["path"]]
-                               if row["harness"] == "codex" else None) for row in rows]}
+    return {"contract": CONTRACT, "schema": db.FILE_SCHEMA, "observed_at_ms": now_ms, "files": files}
 
 
 def render(payload):

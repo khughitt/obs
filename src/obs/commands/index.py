@@ -140,6 +140,12 @@ def run(args, mode: str) -> int:
         environment = report['environment']
         print(f"environment status={environment['status']} load={environment['load']['status']}"
               + (f" records={environment['load']['records']}" if environment['load']['status'] == 'loaded' else ''))
+    unresolved = [item["path"] for entry in report.get("replay", ())
+                  for item in entry["refused"]
+                  if item["reason"] in ("ambiguous_relocation", "relocation_path_unavailable")]
+    if unresolved:
+        return _output.fail(mode, "replay_unresolved", "Could not resolve relocated files for: "
+                            + ", ".join(unresolved))
     diverged = [item["path"] for entry in report.get("replay", ())
                 for item in entry["refused"] if item["reason"] == "diverged"]
     if diverged:

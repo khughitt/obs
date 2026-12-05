@@ -104,12 +104,23 @@ lets the index run without HQ store discovery.
 For a full isolated run, set `OBS_CLAUDE_PROJECTS`, `OBS_CODEX_SESSIONS`,
 `OBS_AGY_BRAIN` and `OBS_PI_SESSIONS` to explicit test-owned directories.
 An absent or empty override selects defaults.
-Duplicate Codex files and overlapping live responses are reported, not silently
-treated as independent sessions.
+When a Codex rollout moves from a configured live root to its paired archive
+root, obs can keep its file ID and record the former path in the index's
+relocation history. The original path must be absent. Obs checks the recorded
+thread identity and hashes the entire previously indexed span at the new path.
+An unchanged rollout keeps its existing rows. An extending rollout is decoded
+at its new location and keeps its file ID. For overrides, select both sibling
+roots named `sessions` and `archived_sessions`. Unproved moves and copies
+already indexed separately stay visible in the duplicate-thread count. The
+index summary also reports overlapping live responses. Session-ID lookup can find the archive path. Saved direct record references
+keep their original paths and can report them missing.
 
 Repeatable replay pairs read an archive mirror using original logical paths,
 keeping file identity and missing marks. A live original wins and is skipped.
-Before rewriting an existing indexed span, the archived prefix must hash to the
+Replay of a retired path can find its relocated file. If the archive location
+is still present, replay skips it as live. When it is missing, the mirror must
+prove the relocated file's indexed span. Multiple historical owners or a path
+whose absence cannot be established cause a replay refusal. Before rewriting an existing indexed span, the archived prefix must hash to the
 recorded digest. Divergence is refused; missing old digests remain unverified.
 Archive/store overlap and an unknown original store root are invalid; an
 Antigravity `ARCHIVE_DIR` must be named `brain`. Replay
@@ -117,7 +128,9 @@ excludes `--harness` and `--project`. Try it against a copy with `--state-dir`.
 
 Only one index writer holds `<state dir>/index.lock`. `busy` names a competing holder;
 `index_failed` covers a failed index read/write; `replay_invalid` rejects a pair
-before indexing, and `replay_diverged` reports differing archive bytes. Inspect
+before indexing, `replay_diverged` reports differing archive bytes, and
+`replay_unresolved` reports paths with unresolved relocation evidence. The latter
+two report per-file refusals after indexing other eligible files. Inspect
 partial tails, malformed records, missing usage, attribution and stale-extractor
 counts before relying on totals. A failed source is not zero activity. Broken decoder
 transport is also an index failure; it cannot finish the run as an empty success.
@@ -157,7 +170,8 @@ own schema after a database-only migration), `observed_at_ms` and ordered `files
 | byte_offset, partial_tail | Parsed byte position and whether the final record is incomplete. |
 | indexed_schema, missing_since_ms | Schema used to parse the file and missing timestamp or null. |
 | indexed_span | `{length, sha256}` of parsed bytes, or null without a fingerprint. |
-| observed, observed_error | Fresh `{device, inode, size, mtime_ms}`, or null plus errno name when stat fails. |
+| observed, observed_error | Fresh `{device, inode, size, mtime_ms}` from stat following symlinks, or null plus errno name when stat fails. |
+| symlink | Whether the recorded path is a symlink, or null when lstat fails. |
 | malformed_lines, unrecognized_records | Parser coverage counts; these are reported separately from readiness. |
 | identity | Codex `{thread_id, filename_id, ancestors, conflicts}`; null for other adapters. |
 | ready, not_ready | Boolean conjunction of readiness checks and ordered reason-code list. |
@@ -182,13 +196,19 @@ Reasons are `index_schema_stale`, `extractors_stale`, `missing`, `unavailable`,
 `replaced`, `modified`, `fingerprint_missing`, `observation_unstable`, `partial_tail`,
 `unread_bytes`, `identity_missing`, `identity_conflict`, `identity_mismatch`.
 `extractors_stale` compares each file's stamp against the current stamp for its
-harness. Ready also requires current schema, matching metadata, stable
+harness. A row marked `missing` is outside the indexer's selected population.
+Its stale reasons persist while it remains excluded. A row with `missing` and
+`symlink: true` identifies an excluded historical alias, even when the link's
+target contributes fresh `observed` metadata. The symlink fact is diagnostic.
+Ready also requires current schema, matching metadata, stable
 digest-backed complete bytes, no unresolved session role (`role_unknown` reports
 `identity_missing`) and, for Codex, matching unconflicted filename/content thread
 identity.
 A rewrite preserving all checked metadata can still appear ready: before any
 external prune, its operator must freshly hash live and archived bytes against
-the recorded indexed span. Obs provides no deletion permission.
+the recorded indexed span. After a proved native Codex move, the readiness
+record follows the current archive path. The retired path and its earlier
+missing mark remain in relocation history. Obs provides no deletion permission.
 
 ## Other local procedures
 

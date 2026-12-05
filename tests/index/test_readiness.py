@@ -210,6 +210,27 @@ class StateTests(unittest.TestCase):
         self.assertEqual(record["indexed_span"]["sha256"],
                          hashlib.sha256(path.read_bytes()).hexdigest())
 
+    def test_symlink_fact_for_regular_alias_and_vanished_paths(self):
+        regular = self.claude("regular.jsonl", line("r1").encode())
+        alias = self.claude("alias.jsonl", line("r2").encode())
+        vanished = self.claude("vanished.jsonl", line("r3").encode())
+        target = self.dir / "archived.jsonl"
+        alias.rename(target)
+        alias.symlink_to(target)
+        vanished.unlink()
+        db.mark_missing(self.writer, "claude-code", {str(regular)}, 9)
+
+        found = self.snapshot()
+        for path, expected in ((regular, False), (alias, True), (vanished, None)):
+            with self.subTest(path=path):
+                self.assertIn("symlink", found[path])
+                self.assertIs(found[path]["symlink"], expected)
+        self.assertTrue(found[regular]["ready"])
+        self.assertEqual(found[alias]["not_ready"], ["missing"])
+        self.assertFalse(found[alias]["ready"])
+        self.assertEqual(found[alias]["observed"]["inode"], target.stat().st_ino)
+        self.assertEqual(found[vanished]["observed_error"], "ENOENT")
+
     def test_state_marks_role_unknown_agy_file_not_ready_with_identity_missing(self):
         known = self.store / "known.jsonl"
         known.write_bytes(line("r1").encode())

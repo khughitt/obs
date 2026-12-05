@@ -2,6 +2,7 @@
 
 import contextlib
 import datetime
+import errno
 import hashlib
 import json
 import os
@@ -121,6 +122,11 @@ CREATE TABLE IF NOT EXISTS files (
   extractors TEXT NOT NULL DEFAULT '', device INTEGER, span_sha256 TEXT,
   span_stable INTEGER NOT NULL DEFAULT 0, read_path TEXT, mtime_ns INTEGER, side_inputs TEXT,
   store_origin TEXT, index_host TEXT);
+CREATE TABLE IF NOT EXISTS file_relocations (
+  file_id INTEGER NOT NULL REFERENCES files(file_id),
+  old_path TEXT NOT NULL, new_path TEXT NOT NULL,
+  old_missing_since_ms INTEGER, relinked_at_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS file_relocations_by_old_path ON file_relocations(old_path);
 CREATE TABLE IF NOT EXISTS sessions (
   file_id INTEGER NOT NULL REFERENCES files(file_id), harness TEXT NOT NULL,
   session_id TEXT NOT NULL, project TEXT, worktree TEXT, cwd TEXT, entrypoint TEXT,
@@ -484,6 +490,10 @@ class Restart(Exception):
     def __init__(self, reason, state=None):
         super().__init__(reason)
         self.state = dict(state or {})
+
+
+class RelinkUnproven(Exception):
+    """The proposed location lacks proof of a native move."""
 
 
 def open_index(state_dir: Path) -> sqlite3.Connection:
@@ -899,6 +909,55 @@ def _stable(handle, path, before):
             and (named.st_dev, named.st_ino) == (before.st_dev, before.st_ino))
 
 
+def _open_relink_source(path, flags):
+    try:
+        return os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise RelinkUnproven("archive path is a symlink") from error
+        raise
+
+
+def _check_relink_locations(original, path, info):
+    """Require unaliased parents, an absent original and a directly named archive."""
+    try:
+        for parent in (original.parent, path.parent):
+            if parent.resolve(strict=True) != parent or not parent.is_dir():
+                raise RelinkUnproven("relocation parent is not a directly named directory")
+        named = path.lstat()
+    except (OSError, RuntimeError) as error:
+        raise RelinkUnproven("could not establish relocation locations") from error
+    if not stat.S_ISREG(named.st_mode) or (named.st_dev, named.st_ino) != (info.st_dev, info.st_ino):
+        raise RelinkUnproven("archive path does not name the held file directly")
+    try:
+        original.lstat()
+    except FileNotFoundError:
+        return
+    except OSError as error:
+        raise RelinkUnproven("could not establish absence of original path") from error
+    raise RelinkUnproven("original path still exists")
+
+
+def _codex_identity_matches(state, thread):
+    identity = state.get("identity")
+    return (bool(thread) and isinstance(identity, dict)
+            and identity.get("thread_id") == thread and identity.get("conflicts") == [])
+
+
+def _recheck_relocation(original, path, handle, info):
+    _check_relink_locations(original, path, info)
+    if not _stable(handle, path, info) or os.fstat(handle.fileno()).st_ctime_ns != info.st_ctime_ns:
+        raise RelinkUnproven("archive changed while proving the move")
+
+
+def _record_relocation(conn, saved, original, path, now_ms):
+    conn.execute(
+        "INSERT INTO file_relocations (file_id, old_path, new_path, old_missing_since_ms, relinked_at_ms) "
+        "VALUES (?, ?, ?, ?, ?)", (saved[0], str(original), str(path), saved[13], now_ms))
+    conn.execute("UPDATE files SET path = ?, missing_since_ms = NULL WHERE file_id = ?",
+                 (str(path), saved[0]))
+
+
 def _delete_file_rows(conn, file_id):
     for table in ("turns", "tool_calls", "injections", "skill_calls", "tool_runs", "tool_commands",
                   "file_writes", "shell_calls", "task_commands", "review_candidates", "turn_ends",
@@ -968,7 +1027,8 @@ STORE_ORIGINS = ("default", "override", "replay")
 
 def index_file(conn, harness, path: Path, adapter, now_ms: int, full=False,
                initial_state=None, read_path: Path | None = None, *, adapter_factory=None, side_inputs=None,
-               store_origin: str | None = None) -> dict:
+               store_origin: str | None = None,
+               relink_from: tuple[Path, str] | None = None) -> dict:
     """Index one transcript through a single held handle: the
     version recorded is the handle's stat before reading, and the digest covers exactly the
     bytes parsed. With `read_path`, replay: read the archive copy
@@ -976,13 +1036,18 @@ def index_file(conn, harness, path: Path, adapter, now_ms: int, full=False,
     existing row, and keep the row's missing mark. A factory is called once for a changed
     file with this held source's fixed span; its adapter survives the bounded retry.
     `store_origin` (one of STORE_ORIGINS, or None for unrecorded) and its indexing host
-    are written on every call, the unchanged path included."""
+    are written on every call, the unchanged path included. A proposed native move
+    reuses an old file ID only after full indexed-span and current identity proof."""
     if (adapter is None) == (adapter_factory is None):
         raise ValueError("Supply exactly one adapter or adapter_factory")
     if store_origin is not None and store_origin not in STORE_ORIGINS:
         raise ValueError(f"unknown store origin {store_origin!r}")
     if store_origin is not None and (read_path is not None) != (store_origin == "replay"):
         raise ValueError("a replay read is store origin 'replay', and only a replay read is")
+    if relink_from is not None and (harness != "codex" or read_path is not None
+                                    or store_origin not in ("default", "override")):
+        raise ValueError("a native relink requires ordinary Codex indexing")
+    original, claimed_thread = relink_from if relink_from is not None else (None, None)
     index_host = socket.gethostname() if store_origin is not None else None
     extractors = extractor_stamp(harness)
     expected_side_inputs = json.dumps(side_inputs, sort_keys=True, separators=(',', ':')) if side_inputs is not None else None
@@ -990,7 +1055,8 @@ def index_file(conn, harness, path: Path, adapter, now_ms: int, full=False,
     replay = read_path is not None
     source = read_path if replay else path
     source_text = str(read_path) if replay else None
-    with open(source, "rb") as handle:
+    opener = _open_relink_source if original is not None else None
+    with open(source, "rb", opener=opener) as handle:
         info = os.fstat(handle.fileno())
         mtime_ns = info.st_mtime_ns
         mtime_ms = mtime_ns // 1_000_000
@@ -999,7 +1065,8 @@ def index_file(conn, harness, path: Path, adapter, now_ms: int, full=False,
             saved = conn.execute(
                 "SELECT file_id, device, inode, size, mtime_ms, byte_offset, parser_state, "
                 "partial_tail, indexed_schema, extractors, span_sha256, span_stable, read_path, "
-                "missing_since_ms, mtime_ns, side_inputs FROM files WHERE path = ?", (path_text,)).fetchone()
+                "missing_since_ms, mtime_ns, side_inputs, store_origin, index_host, harness "
+                "FROM files WHERE path = ?", (str(original) if original is not None else path_text,)).fetchone()
             current = bool(saved and saved[8] >= FILE_SCHEMA and saved[9] == extractors
                            and saved[15] == expected_side_inputs)
             same_file = bool(saved and (saved[1], saved[2]) == (info.st_dev, info.st_ino))
@@ -1007,9 +1074,29 @@ def index_file(conn, harness, path: Path, adapter, now_ms: int, full=False,
             proven = bool(saved and saved[10] is not None and saved[11])
             same_mtime = bool(saved and (saved[14] == mtime_ns if saved[14] is not None
                                          else saved[4] == mtime_ms))
-            if (saved and not full and current and proven and same_file and same_source
-                    and saved[3] == info.st_size and same_mtime):
-                if saved[14] is None:
+            if original is not None:
+                if (not proven or not same_source or saved[16:] != (store_origin, index_host, harness)
+                        or original.name != path.name
+                        or not 0 < saved[5] <= min(saved[3], info.st_size)
+                        or not _codex_identity_matches(json.loads(saved[6]), claimed_thread)):
+                    raise RelinkUnproven("original row lacks a matching stable span or identity")
+                _check_relink_locations(original, path, info)
+                if conn.execute("SELECT 1 FROM files WHERE path = ?", (path_text,)).fetchone():
+                    raise RelinkUnproven("archive path already has an indexed row")
+                if _prefix_hasher(handle, saved[5], saved[10]) is None:
+                    raise RelinkUnproven("archive does not match the entire indexed span")
+
+            exact_move = (original is not None and current and not full and not saved[7]
+                          and saved[3] == saved[5] == info.st_size)
+            unchanged = (saved and not full and current and proven and same_file and same_source
+                         and saved[3] == info.st_size and same_mtime)
+            if exact_move or (original is None and unchanged):
+                if exact_move:
+                    _record_relocation(conn, saved, original, path, now_ms)
+                    conn.execute("UPDATE files SET device = ?, inode = ?, mtime_ms = ?, "
+                                 "mtime_ns = ?, indexed_at_ms = ? WHERE file_id = ?",
+                                 (info.st_dev, info.st_ino, mtime_ms, mtime_ns, now_ms, saved[0]))
+                elif saved[14] is None:
                     conn.execute("UPDATE files SET mtime_ns = ? WHERE file_id = ?",
                                  (mtime_ns, saved[0]))
                 # An unchanged file still records the context it was admitted from this time.
@@ -1018,6 +1105,8 @@ def index_file(conn, harness, path: Path, adapter, now_ms: int, full=False,
                 unowned = conn.execute(
                     "SELECT COUNT(*) FROM injections WHERE file_id = ? AND response_id IS NULL",
                     (saved[0],)).fetchone()[0]
+                if exact_move:
+                    _recheck_relocation(original, path, handle, info)
                 conn.execute("COMMIT")
                 return _stats(partial_tail=saved[7], unowned_injections=unowned, unchanged=True,
                               replay="unchanged" if replay else None)
@@ -1045,7 +1134,8 @@ def index_file(conn, harness, path: Path, adapter, now_ms: int, full=False,
                 hasher = proof if appending else None
                 outcome = "appended" if appending else "reparsed"
             else:
-                replaced = bool(saved and (full or not current or not same_file
+                # A native move changes the decoder's path binding even when the inode matches.
+                replaced = bool(saved and (original is not None or full or not current or not same_file
                                            or not same_source or saved[3] >= info.st_size
                                            or saved[10] is None))
                 if saved and not replaced:
@@ -1101,7 +1191,13 @@ def index_file(conn, harness, path: Path, adapter, now_ms: int, full=False,
                     _insert_adapter_row(conn, file_id, harness, row)
                     row_count += 1
 
-            stable = _stable(handle, source, info)
+            if original is not None:
+                if not _codex_identity_matches(state, claimed_thread):
+                    raise RelinkUnproven("archive decoder metadata has a different or conflicting identity")
+                _record_relocation(conn, saved, original, path, now_ms)
+                stable = True
+            else:
+                stable = _stable(handle, source, info)
             _insert_sessions(conn, file_id, harness, adapter.session_rows(state))
             _insert_coverage(conn, file_id, harness, state)
             malformed_total = int(state.get("malformed", 0))
@@ -1120,6 +1216,8 @@ def index_file(conn, harness, path: Path, adapter, now_ms: int, full=False,
             unowned = conn.execute(
                 "SELECT COUNT(*) FROM injections WHERE file_id = ? AND response_id IS NULL",
                 (file_id,)).fetchone()[0]
+            if original is not None:
+                _recheck_relocation(original, path, handle, info)
             conn.execute("COMMIT")
             return _stats(row_count, new_offset - (0 if restarted or fresh or replaced else offset),
                           partial, malformed_total - malformed_before, restarted, unowned,

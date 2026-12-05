@@ -96,8 +96,8 @@ Each command owns one lazily started pinned decoder process and closes it on suc
 The shared extractor token `index-mapping-v2` invalidates unchanged native
 checkpoints through normal file reparsing.
 Supplied decoder dependencies remain a verification seam. The supported index routes
-all use the common IndexClient and IndexAdapter, including postmortem calibration
-and the retention-readiness probes. A caller that names a harness refuses a file
+all use the common IndexClient and IndexAdapter, including postmortem calibration.
+A caller that names a harness refuses a file
 the decoder places elsewhere. The calibration roots an external Codex input at its
 parent directory so the decoder can place it. Spend reads normalized Codex index
 events and historical meters. The inventory in `tests/fixtures/codex_test_inventory.json`

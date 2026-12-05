@@ -8,6 +8,7 @@ import sys
 import time
 
 from obs import decoder
+from obs.collect import _codex_relink
 from obs.harness import stores
 from obs.harness.index import IndexAdapter
 from obs.decoder.index import IndexClient
@@ -87,6 +88,30 @@ def _candidate_headers(env, discovered, files, vanished):
     return peeked
 
 
+def _location_absent(path):
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        try:
+            return path.parent.resolve() == path.parent
+        except (OSError, RuntimeError):
+            return False
+    except OSError:
+        return False
+    return False
+
+
+def _replay_location(path, *, relocated):
+    try:
+        if path.is_file():
+            return "live"
+    except OSError:
+        if not relocated:
+            raise
+        return "unavailable"
+    return "missing" if relocated and _location_absent(path) else "unavailable"
+
+
 def _replay(conn, archive, root, harness, full, now_ms, *, env=None, index_client=None, discovered=None, declarations) -> dict:
     """Read every transcript under `archive` as the file at its relative path under `root` and never marks a file missing; skips any file still on disk."""
     entry = {"archive": str(archive), "as": str(root), "harness": harness, "scanned": 0,
@@ -96,15 +121,38 @@ def _replay(conn, archive, root, harness, full, now_ms, *, env=None, index_clien
     for physical in sorted(files):
         entry["scanned"] += 1
         logical = root / physical.relative_to(archive)
-        if logical.is_file():
+        owners = ()
+        if harness == "codex":
+            owners = conn.execute("""
+                SELECT DISTINCT f.path FROM file_relocations r JOIN files f USING (file_id)
+                WHERE r.old_path = ? AND f.harness = 'codex'
+                AND NOT EXISTS (SELECT 1 FROM files WHERE path = r.old_path)
+            """, (str(logical),)).fetchall()
+        location = _replay_location(logical, relocated=bool(owners))
+        if location == "live":
             entry["live"] += 1
             continue
+        if len(owners) > 1:
+            entry["refused"].append({"path": str(logical), "reason": "ambiguous_relocation"})
+            continue
+        current = logical
+        if owners:
+            current = Path(owners[0][0])
+            destination = _replay_location(current, relocated=True) if location == "missing" else "unavailable"
+            if destination == "live":
+                entry["live"] += 1
+                continue
+            if destination != "missing":
+                entry["refused"].append({"path": str(logical), "reason": "relocation_path_unavailable"})
+                continue
         side_inputs = (decoder.logical_side_inputs(env or {}, CHECKOUT, logical, harness=harness, root=root)
                        if files[physical].get("side_inputs") is not None else None)
-        stats = db.index_file(conn, harness, logical, None,
+        stats = db.index_file(conn, harness, current, None,
                               now_ms, full=full, read_path=physical,
                               side_inputs=side_inputs, store_origin="replay",
-                              adapter_factory=lambda source, h=harness: IndexAdapter(index_client, source, declaration=declarations[h], harness=h))
+                              adapter_factory=lambda source: IndexAdapter(
+                                  index_client, {**source, "path": str(logical)},
+                                  declaration=declarations[harness], harness=harness))
         if stats["replay"] in ("diverged", "unverified"):
             entry["refused"].append({"path": str(logical), "reason": stats["replay"]})
         else:
@@ -395,6 +443,8 @@ def _run(state_dir, env, harnesses, project, full, now_ms, clock, pairs, *,
                     selected = {harness: [path for path in paths if path in peeked
                                           and chosen.resolve(peeked[path])[0] == project]
                                 for harness, paths in found.items()}
+                relinks = _codex_relink.candidates(
+                    conn, env, CHECKOUT, discovered, found.get("codex", ()), selected.get("codex", ()))
                 if pairs:
                     report["replay"] = []
                     for archive, root, harness in pairs:
@@ -417,11 +467,17 @@ def _run(state_dir, env, harnesses, project, full, now_ms, clock, pairs, *,
                         if path in vanished:
                             continue
                         try:
-                            file_stats = db.index_file(conn, harness, path, None,
-                                                       now_ms, full=full,
-                                                       side_inputs=candidate_files[path].get("side_inputs"),
-                                                       store_origin=stores.store_origin(env, harness),
-                                                       adapter_factory=lambda source, h=harness: IndexAdapter(index_client, source, declaration=declarations[h], harness=h))
+                            options = {
+                                "full": full, "side_inputs": candidate_files[path].get("side_inputs"),
+                                "store_origin": stores.store_origin(env, harness),
+                                "adapter_factory": lambda source, h=harness: IndexAdapter(
+                                    index_client, source, declaration=declarations[h], harness=h),
+                            }
+                            try:
+                                file_stats = db.index_file(
+                                    conn, harness, path, None, now_ms, relink_from=relinks.get(path), **options)
+                            except db.RelinkUnproven:
+                                file_stats = db.index_file(conn, harness, path, None, now_ms, **options)
                         except FileNotFoundError:
                             # Only the transcript itself going is a vanish; any other
                             # missing file is an error.
