@@ -86,6 +86,7 @@ Shared extractor changes, including pinned decoder updates, reparse all harnesse
 | Diagnose changes in measured values or extractor coverage | [Metric drift](docs/drift.md) |
 | Inspect worktrees, recorded custody and integration evidence | [Cleanup evidence](docs/cleanup.md) |
 | Build the static page or read CLI health | [Dashboard](docs/dashboard.md) |
+| Run a quick review of what obs is showing, as an agent | [The `/obs` skill](skills/obs/SKILL.md) |
 | Consume live or drift findings safely | [Findings model](docs/findings.md) |
 | Record or compare the tools, instructions and harness a session ran with | [Execution environment](docs/evidence.md#execution-environment) and [its commands](docs/operations.md#execution-environment) |
 | Detect runaway agent spend or read the live spend signals | [Spend signals](docs/spend.md) and [operations](docs/operations.md#live-spend-signals) |
