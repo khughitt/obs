@@ -25,13 +25,15 @@ that host's earlier reviews.
 
 names the review log, a recurring task. When the list is empty, create it:
 
-    tasks add "Weekly obs review" --every 7d -p 2 --size xs --complexity low --process direct --source skill:obs --origin agent -b "Follow the obs skill; close each occurrence with its one-line 'obs review:' result."
+    tasks add "Weekly obs review" --project obs --every 7d -p 2 --size xs --complexity low --process direct --source skill:obs --origin agent -b "Follow the obs skill; close each occurrence with its one-line 'obs review:' result."
 
 Each review closes the log with one `obs review:` line (step 6), which `tasks` keeps as
 a note. Read the log with `tasks show <id>` and take the latest such note for this
 host: the window `<from>` is the `<to>` date of that line, and its numbers are the
 baseline. With no such note this is the first review: `<from>` is seven days ago and
-every delta is written `?`. `<to>` is today. Then `tasks start <id>`.
+every delta is written `?`. `<to>` is today. The two windows share the day `<from>`,
+so an entry detected that day can appear in both reviews; that overlap is accepted.
+Then `tasks start <id>`.
 
 ## 2. Collect
 
@@ -60,60 +62,68 @@ the counts of missed recurrences, aged doc findings and long-doing tasks.
 
 Resolved since the last review is `last open + new - open`.
 
-**Changes.** Markers only, without the commit list (`--window 30d` when the window is
-longer than seven days):
+**Changes.** Markers only, without the commit list, for the view's whole window
+(`--window 30d` when a drift group's day is more than seven days back):
 
     obs dashboard changes --json | python3 -c '
     import json, sys
-    for m in json.load(sys.stdin)["markers"]:
-        if m["day"] >= sys.argv[1]: print(m["day"], m["kind"], m["harness"] or "-", m["text"][:80])' <from>
+    for m in json.load(sys.stdin)["markers"] or []:
+        print(m["day"], m["kind"], m["harness"] or "-", m["text"][:80])'
 
-**Spend.** `cat <state dir>/spend-signals.json`, where the state directory is
-`$XDG_STATE_HOME/obs`, or `~/.local/state/obs`. Run `cat` alone in its own call with
-the path written out in full: the turn-pause hook protects that file and refuses a
-call that composes it with anything else. Take `status`, `trees`, and from `credits`
+No output means the snapshot holds no markers: treat it as a stale index.
+
+**Spend.** The file is `spend-signals.json` in the state directory, which is
+`$XDG_STATE_HOME/obs`, or `.local/state/obs` under the home directory. Work out its
+absolute path first, then read it with `cat <absolute path>` alone in its own call, or
+with the harness's file-read tool. The turn-pause hook protects that file: it refuses
+a path written with `~`, a variable or a glob, and any call that composes the read
+with something else. Take `status`, `trees`, and from `credits`
 the account with the highest `weekly_used_percent`, with its `weekly_used_change_24h`.
 The values read here stand for the review; the file is rewritten every two minutes.
 
 **Timers and failed runs.**
 
     systemctl --user list-timers 'obs-*' --no-pager
-    journalctl --user -u obs-index.service --since "<from>" -o short-iso --no-pager | python3 -c '
+    set -o pipefail; journalctl --user -u obs-index.service --since "<from>" -o short-iso --no-pager | python3 -c '
     import sys
     n = cur = best = 0
     for line in sys.stdin:
         if "Failed with result" in line: n += 1; cur += 1; best = max(best, cur)
         elif ": Finished " in line: cur = 0
-    print("failed", n, "longest streak", best)'
+    print("failed", n, "longest streak", best)'; echo "exit $?"
 
 Three timers are expected: `obs-index` hourly, `obs-spend` every two minutes,
 `obs-spend-baseline` daily. A streak is failed runs with no finished run between them.
+`exit` other than 0 means the journal could not be read: the counts are unknown, not
+zero.
 
 ## 3. Sort each signal
 
-The signals, and the term to search obs's open tasks with
-(`tasks search "<term>" --project obs`):
+The signals, and the term to search obs's open tasks with:
+
+    tasks search "<term>" --project obs --status idea --status todo --status doing --status blocked
 
 | Signal | When | Search term |
 | --- | --- | --- |
-| Stale index | summary footer shows the index older than 3 hours, or the build older than 3 hours | `hourly` |
+| Stale index | the summary reports the snapshot missing, or its footer shows the index or the build older than 3 hours | `hourly` |
+| Missing timer | an expected timer is absent from the list | `timer` |
 | Stale drift | `drift stale True` | `obs drift` |
 | Live view | `live` is not `ok` | `live findings` |
 | Spend status | `status` is not `ok`, or the spend timer last ran more than 10 minutes ago | `spend` |
 | Spend tree | `trees` is not empty | the tree's session id |
 | Credits | highest `weekly_used_percent` is 80 or more, or it plus `weekly_used_change_24h` is 100 or more | `weekly usage` |
 | Failed runs | longest streak is 3 or more | `hourly` |
-| Drift loss | each `loss` group (harness and day) | each category in the group, then each series name |
+| Drift loss | each `loss` group (harness and day) | each category in the group that is not `None`, then each series name |
 | Drift shifts | all `shift` groups together, as one signal | none: it gets no task |
 | Mark | each `↑↑` or `↓↓`, in any panel | the panel's subject (`compaction`, `hooks`), then the column name |
-| Task health | a count more than a fifth above the last review's | none: its rows already are tasks |
+| Task health | a count more than a fifth above the last review's; never on a first review | none: its rows already are tasks |
 | Failed command | a collection command failed | the command name |
 
 Give each signal one verdict, testing in this order:
 
 | Verdict | Test |
 | --- | --- |
-| `explained` | a `shift` group or a mark, and a change marker for the same harness falls within one day of it. A `loss` group is never `explained`: a harness change that removes input is the finding. |
+| `explained` | a `shift` group or a mark, and a harness version or model marker for the same harness falls within one day of it. Instruction commits land most days and explain nothing here. A `loss` group is never `explained`: a harness change that removes input is the finding. |
 | `known` | the search returns an open task whose title or tldr names this signal. A task that triages a backlog of many entries does not cover a new one. |
 | `new` | neither |
 
@@ -125,11 +135,12 @@ Drift detected before the window is backlog: it appears only in the open total.
 - **`new`, with a task-worthy cause** (everything except drift shifts and task
   health): file one idea in obs.
 
-      tasks add "<outcome in 2-5 words>" --status idea --tldr "<what the view shows, one line>" --tag obs --origin agent -b "<the command; the value and its baseline; since when; what would settle it>"
+      tasks add "<outcome in 2-5 words>" --project obs --status idea --tldr "<what the view shows, one line>" --tag obs --origin agent -b "<the command; the value and its baseline; since when; what would settle it>"
 
   When the evidence already shows another project's tool at fault, file it there
   with `tasks feedback --project <owner>` instead.
-- **`known`**: when the signal's number is higher than in the last review's line, add
+- **`known`**: when the last review's line carries this signal's number (failed
+  runs, spend trees, credits) and it is higher now, add
   `tasks note <id> "<date>: <signal> now <value>, was <value>"`. Otherwise write
   nothing.
 - **Drift shifts and task health**: reported, never filed.
