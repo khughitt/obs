@@ -31,11 +31,22 @@ OPEN_STATUSES = {"idea", "todo", "doing", "blocked", "shelved"}
 CLOSED_STATUSES = {"done", "dropped"}
 CLOSE_TEXTS = {"done", "dropped"}
 RECURRING_RE = re.compile(r"completed; next due \d{4}-\d{2}-\d{2}")
-PARK_RE = re.compile(r"parked \(waiting on (user|agent)(?:, ([a-z]+))?(?:; ([^)]*))?\): (.*)", re.S)
+# The recipe runs to the first `): `: a pin summary may hold `)` in a watched path, but
+# neither a ref, a path nor a project prefix can hold a colon followed by a space.
+PARK_RE = re.compile(r"parked \(waiting on (user|agent)(?:, ([a-z]+))?(?:; (.*?))?\): (.*)", re.S)
 NOT_BEFORE_RE = re.compile(
     r"(?:on or after|not before|>=)\s*(\d{4}-\d{2}-\d{2}"
     r"(?:T[0-9:.]+(?:Z|[+-]\d{2}:\d{2}))?)(?![\w:+-])", re.I)
-RECIPE_RE = re.compile(r"(?:(idle|headless)(?:, (\d+) min)?|(\d+) min)")
+# A park recipe is the declared requirements, then the optional minutes, then optional
+# `; pin ...` text (tasks docs/specs/2026-12-06-park-run-conditions-design.md section 7.2):
+# `idle, tty, 40 min; pin main@e5feb249[src/a.rs]`. A requirement is one `compact_badges`
+# badge; `headless` is the historical form of idle plus tty and stands alone.
+REQUIREMENT_RE = re.compile(
+    r"idle|tty|tty-preferred|wayland|user-present|records-exclusive"
+    r"|sessions-(?:exited|idle)=[^,\s]+(?:,[^,\s]+)*|stop:[^,\s]+|host:[^,\s]+")
+MINUTES_RE = re.compile(r"(\d+) min")
+# The legacy `needs` a requirement list is equivalent to; any other list has none.
+LEGACY_NEEDS = {("idle",): "idle", ("idle", "tty"): "headless", ("headless",): "headless"}
 NUMBER = r"\d+(?:\.\d+)?"
 RUN_RE = re.compile(
     rf"run: ({NUMBER}) min \(est ({NUMBER})(?:, (idle|headless))?\); ([^;]+); "
@@ -122,17 +133,29 @@ def _close_kind(text: str) -> str:
 
 
 def parse_recipe(text: str) -> dict | None:
-    """`needs` and `minutes` from a park recipe (`idle, 40 min`, `headless`, `5 min`)."""
-    match = RECIPE_RE.fullmatch(text)
-    if match is None:
+    """`needs` and `minutes` from a park recipe: historical (`idle, 40 min`, `headless`,
+    `5 min`) or typed (`idle, tty, 40 min`, `records-exclusive, 10 min`), either followed by
+    `; pin <summary>`. The pin summary is opaque text. `needs` is set only where the
+    requirements equal a historical `idle` or `headless`. None when the text is none of these."""
+    requirements, pin = text, None
+    if text.startswith("pin "):
+        requirements, pin = "", text[len("pin "):]
+    elif "; pin " in text:
+        requirements, _, pin = text.partition("; pin ")
+    if pin == "":
         return None
-    needs, with_needs, alone = match.groups()
-    minutes = with_needs or alone
+    tokens = requirements.split(", ") if requirements else []
+    minutes = MINUTES_RE.fullmatch(tokens[-1]) if tokens else None
+    badges = tuple(tokens[:-1] if minutes else tokens)
+    if not (badges or minutes or pin is not None):
+        return None
+    if badges != ("headless",) and not all(REQUIREMENT_RE.fullmatch(badge) for badge in badges):
+        return None
     recipe = {}
-    if needs is not None:
-        recipe["needs"] = needs
-    if minutes is not None:
-        recipe["minutes"] = int(minutes)
+    if badges in LEGACY_NEEDS:
+        recipe["needs"] = LEGACY_NEEDS[badges]
+    if minutes:
+        recipe["minutes"] = int(minutes.group(1))
     return recipe
 
 

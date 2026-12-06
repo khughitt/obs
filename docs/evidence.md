@@ -67,6 +67,33 @@ Unknown model or effort stays unknown: the current host's settings are not histo
 Task joins use the producer's canonical lifecycle evidence and current parks;
 resume supersedes an old park. Ambiguous or incomplete relationships remain explicit.
 
+### Park notes
+
+The importer reads the parenthetical of a `parked (waiting on <who>[, <reason>][; <recipe>]): <next step>`
+note the task tracker writes. The recipe is the declared run requirements, then the
+estimate, then optional pin text, comma-separated and ending at the first `): `:
+
+```text
+parked (waiting on user, quiet; idle, tty, 40 min): <next step>
+parked (waiting on user, quiet; idle, 35 min; pin main@e5feb249[src/(b).rs,src/a.rs]): <next step>
+parked (waiting on agent, dependency; pin main@e5feb249): <next step>
+```
+
+- Requirements are the tracker's badges: `idle`, one of `tty`, `tty-preferred` or `wayland`,
+  `user-present`, `records-exclusive`, `sessions-exited=<harnesses>`, `sessions-idle=<harnesses>`,
+  `stop:<service>` and `host:<name>`. An unknown requirement, or a duration that is not last,
+  makes the recipe `unrecognized_recipe`, as before, and leaves the estimate empty.
+- `minutes` is the trailing `<n> min`. `needs` is set only where the requirements equal a
+  historical recipe: `idle` gives `idle`, and `idle, tty` or the historical `headless` give
+  `headless`. Any other requirement list reports no `needs`; the estimate is kept.
+- Pin text follows the first `; pin ` (or is the whole recipe when the park has no
+  requirements) and is read as opaque text. It is never parsed, stored or reported, and a
+  watched path may hold `)`. A pin on a non-quiet park has no estimate and is not
+  `unrecognized_recipe`.
+- The lifecycle command reader treats `--require` and `--pin` (repeatable) as value-taking
+  options of `park`, like the historical `--needs`, so the task id after them still
+  associates the command with the park.
+
 ## Transcripts, calls and responses
 
 `obs index --help` describes incremental indexing, replay and source selection.

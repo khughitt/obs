@@ -854,6 +854,7 @@ else:
 
 
 from obs.work.join import parse_recipe, parse_run
+from support import park_notes
 
 
 class QuietEvidenceTests(unittest.TestCase):
@@ -886,6 +887,71 @@ class QuietEvidenceTests(unittest.TestCase):
                          {"reason": "quiet", "unrecognized_recipe": True, "waiting_on": "user"})
         self.assertEqual(diagnostics, [{"kind": "unrecognized_recipe",
                                         "source": "task:demo-000001:note:2"}])
+
+    def test_typed_requirement_recipes(self):
+        self.assertEqual(parse_recipe("idle, tty, 40 min"), {"needs": "headless", "minutes": 40})
+        self.assertEqual(parse_recipe("idle, user-present, 50 min"), {"minutes": 50})
+        self.assertEqual(parse_recipe("records-exclusive, 10 min"), {"minutes": 10})
+        self.assertEqual(parse_recipe("idle, sessions-exited=claude-code,codex, stop:dropbox, host:all, 5 min"),
+                         {"minutes": 5})
+        self.assertEqual(parse_recipe("idle, tty"), {"needs": "headless"})
+        for bad in ("idle, tty, 40 min, wayland", "idle, monitors-off, 40 min", "headless, tty, 5 min",
+                    "idle, sessions-exited=, 5 min", "idle,, 5 min", ""):
+            self.assertIsNone(parse_recipe(bad), bad)
+
+    def test_pin_text_is_opaque_after_the_requirements(self):
+        self.assertEqual(parse_recipe("idle, 35 min; pin main@e5feb249[src/(b).rs,src/a.rs]"),
+                         {"needs": "idle", "minutes": 35})
+        self.assertEqual(parse_recipe("pin main@e5feb249, decision 85f5a1c0"), {})
+        self.assertEqual(parse_recipe("tty, 7 min; pin a@b; pin c"), {"minutes": 7})
+        self.assertIsNone(parse_recipe("monitors off; pin main@e5feb249"))
+        self.assertIsNone(parse_recipe("idle, 35 min; pin"))
+        self.assertIsNone(parse_recipe("idle, 35 min;pin main@e5feb249"))
+
+    def test_candidate_quiet_parks_keep_their_estimate(self):
+        legacy = {"waiting_on": "user", "reason": "quiet"}
+        for text, expected in (
+                (park_notes.QUIET_DEFAULT, {"needs": "idle", "minutes": 30}),
+                (park_notes.QUIET_IDLE_TTY, {"needs": "headless", "minutes": 40}),
+                (park_notes.QUIET_RICH, {"minutes": 50}),
+                (park_notes.QUIET_RECORDS, {"minutes": 10}),
+                (park_notes.QUIET_WAYLAND, {"minutes": 15}),
+                (park_notes.QUIET_UNATTENDED, {"minutes": 20}),
+                (park_notes.QUIET_TTY_PRESENT_ALL, {"minutes": 25}),
+                (park_notes.QUIET_PINNED_PAREN, {"needs": "idle", "minutes": 35}),
+                (park_notes.QUIET_IDLE_SESSIONS_PINNED, {"minutes": 45})):
+            with self.subTest(text=text):
+                events, diagnostics = self.events(text)
+                self.assertEqual((events[0]["kind"], json.loads(events[0]["detail"])),
+                                 ("park", {**legacy, **expected}))
+                self.assertEqual(diagnostics, [])
+                self.assertEqual(events[0]["session_key"], "codex:s1")
+
+    def test_candidate_pins_on_other_reasons_are_not_unrecognized(self):
+        for text, waiting_on, reason in (
+                (park_notes.REVIEW_PINNED_DECISION, "user", "review"),
+                (park_notes.DEPENDENCY_TWO_PINS, "agent", "dependency")):
+            with self.subTest(text=text):
+                events, diagnostics = self.events(text)
+                self.assertEqual(json.loads(events[0]["detail"]),
+                                 {"waiting_on": waiting_on, "reason": reason})
+                self.assertEqual(diagnostics, [])
+
+    def test_pin_text_does_not_leak_into_the_next_step_or_event(self):
+        events, _ = self.events(park_notes.QUIET_PINNED_PAREN)
+        self.assertNotIn("src/a.rs", json.dumps(events))
+        self.assertNotIn("e5feb249", json.dumps(events))
+
+    def test_historical_notes_still_parse_beside_the_typed_ones(self):
+        events, diagnostics = self.events(
+            "parked (waiting on user, quiet; headless, 25 min): old",
+            "parked (waiting on user, quiet; 5 min): old",
+            "parked (waiting on user, quiet; idle): old",
+            park_notes.QUIET_DEFAULT)
+        self.assertEqual([json.loads(e["detail"]).get("needs") for e in events],
+                         ["headless", None, "idle", "idle"])
+        self.assertEqual([json.loads(e["detail"]).get("minutes") for e in events], [25, 5, None, 30])
+        self.assertEqual(diagnostics, [])
 
     def test_run_note_forms(self):
         readme = "run: 69 min (est 40, idle); preflight 1, build 4, smoke 64; hung: tracy-csvexport export"

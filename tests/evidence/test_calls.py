@@ -59,6 +59,29 @@ class Lifecycle(unittest.TestCase):
             ce.lifecycle('tasks --color never park --waiting-on user --reason review demo-000001 "next"'),
             [{"verb": "park", "task_id": "demo-000001", "certain": True}])
 
+    def test_repeatable_require_and_pin_values_leave_the_park_association_intact(self):
+        expected = [{"verb": "park", "task_id": "demo-abcdef", "certain": True}]
+        for command in (
+                'tasks park --waiting-on user --reason quiet --minutes 35 --require tty demo-abcdef "next"',
+                'tasks park --reason quiet --minutes 35 --require idle --require user-present '
+                '--require sessions-exited=claude-code,codex --require stop-service=dropbox demo-abcdef "next"',
+                'tasks park --reason quiet --minutes 35 --pin main@01234567 demo-abcdef "next"',
+                "tasks park --reason quiet --minutes 35 --require idle "
+                "--pin 'main@e5feb249:src/a.rs,src/(b).rs' --pin zz:dev@e5feb249 demo-abcdef 'next'",
+                'tasks --color never park --waiting-on user --reason dependency --pin main@01234567 demo-abcdef "next"'):
+            with self.subTest(command=command):
+                self.assertEqual(ce.lifecycle(command), expected)
+
+    def test_historical_needs_value_is_still_skipped(self):
+        self.assertEqual(ce.lifecycle('tasks park --reason quiet --needs idle --minutes 40 demo-abcdef "next"'),
+                         [{"verb": "park", "task_id": "demo-abcdef", "certain": True}])
+
+    def test_require_and_pin_take_values_for_park_only(self):
+        # `start` has no such options, so a following task id is its positional
+        for flag in ("--require", "--pin"):
+            self.assertEqual(ce.lifecycle(f"tasks start {flag} demo-abcdef"),
+                             [{"verb": "start", "task_id": "demo-abcdef", "certain": True}])
+
 
 class Places(unittest.TestCase):
     def test_brief_cases(self):

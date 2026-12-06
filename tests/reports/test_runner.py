@@ -14,7 +14,9 @@ from obs.index import db
 from obs.reports import runner
 from obs.collect import pipeline
 from obs.views import apply
+from support import park_notes
 from support.tasks_stubs import tasks_stub
+from obs.work.join import task_index_rows
 
 INSERT_TOOL_CALL = (
     "INSERT INTO tool_calls (file_id, harness, session_id, response_id, call_id, "
@@ -1229,6 +1231,31 @@ class ReportTests(unittest.TestCase):
         result = runner.run_view(self.conn, "quiet")
         rows = {(row["task_id"], row["park_note"]): row for row in result["rows"]}
         self.assertEqual(rows[("demo-round", 0)]["claimed_min"], 3.6)
+
+    def test_candidate_park_notes_keep_their_estimate_in_the_quiet_report(self):
+        # notes the tasks park candidate wrote, through the importer and the quiet view
+        cases = {"demo-d00001": (park_notes.QUIET_PINNED_PAREN, "idle", 35),
+                 "demo-d00002": (park_notes.QUIET_IDLE_TTY, "headless", 40),
+                 "demo-d00003": (park_notes.QUIET_RICH, None, 50),
+                 "demo-d00004": (park_notes.QUIET_RECORDS, None, 10)}
+        stamp = {"harness_session": "claude-code:s", "harness_session_source": "CLAUDE_CODE_SESSION_ID"}
+        for task_id, (text, _, _) in cases.items():
+            notes = [{"at": "2026-09-17T10:00:00Z", "by": "w", "text": "started", **stamp},
+                     {"at": "2026-09-17T10:30:00Z", "by": "w", "text": text, **stamp},
+                     {"at": "2026-09-17T11:00:00Z", "by": "w", "text": "resumed", **stamp}]
+            show = {"task": {"id": task_id, "title": "Demo", "status": "doing", "priority": 2,
+                             "created": "2026-09-17T09:00:00Z", "updated": "2026-09-17T11:00:00Z",
+                             "body": "scope", "notes": notes}, "warnings": []}
+            _, events, diagnostics = task_index_rows(show, 1, "/c")
+            self.assertEqual(diagnostics, [])
+            self.add_task(task_id)
+            for event in events:
+                self.add_task_event(task_id, event["note_index"], event["at_ms"], event["kind"],
+                                    event["session_key"], event["state"], event["detail"])
+        rows = {row["task_id"]: row for row in runner.run_view(self.conn, "quiet")["rows"]}
+        self.assertEqual({task_id: (rows[task_id]["needs"], rows[task_id]["est_min"])
+                          for task_id in cases},
+                         {task_id: (needs, est) for task_id, (_, needs, est) in cases.items()})
 
     def test_quiet_report_filters_and_render(self):
         self.quiet_fixture()

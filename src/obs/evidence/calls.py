@@ -21,7 +21,7 @@ TASKS_VERB_VALUED = {
     "start": frozenset({"-C", "--color"}),
     "note": frozenset({"-C", "--color"}),
     "park": frozenset({"-C", "--color", "--waiting-on", "--reason", "--complexity",
-                       "--needs", "--minutes"}),
+                       "--needs", "--require", "--pin", "--minutes"}),
     "done": frozenset({"-C", "--color"}),
     "drop": frozenset({"-C", "--color"}),
 }
