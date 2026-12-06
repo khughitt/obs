@@ -62,15 +62,21 @@ the counts of missed recurrences, aged doc findings and long-doing tasks.
 
 Resolved since the last review is `last open + new - open`.
 
-**Changes.** Markers only, without the commit list, for the view's whole window
-(`--window 30d` when a drift group's day is more than seven days back):
+**Changes.** Markers only, without the commit list. Always use the 30-day window: the
+7-day view holds the build day and the six days before it, so a drift group six or
+seven days back could not be matched to a marker from the day before it. Instruction
+commits land most days and explain nothing, so they are skipped:
 
-    obs dashboard changes --json | python3 -c '
+    obs dashboard changes --window 30d --json | python3 -c '
     import json, sys
-    for m in json.load(sys.stdin)["markers"] or []:
-        print(m["day"], m["kind"], m["harness"] or "-", m["text"][:80])'
+    d = json.load(sys.stdin)
+    print("missing", d["missing"])
+    for m in d["markers"] or []:
+        if m["kind"] != "instruction_commit":
+            print(m["day"], m["kind"], m["harness"] or "-", m["text"][:80])'
 
-No output means the snapshot holds no markers: treat it as a stale index.
+A non-empty `missing` list means the view could not read some input: treat it as a
+stale index. No marker lines with an empty `missing` list is a quiet window.
 
 **Spend.** The file is `spend-signals.json` in the state directory, which is
 `$XDG_STATE_HOME/obs`, or `.local/state/obs` under the home directory. Work out its
@@ -95,7 +101,11 @@ The values read here stand for the review; the file is rewritten every two minut
 Three timers are expected: `obs-index` hourly, `obs-spend` every two minutes,
 `obs-spend-baseline` daily. A streak is failed runs with no finished run between them.
 `exit` other than 0 means the journal could not be read: the counts are unknown, not
-zero.
+zero. So is a journal that prints "No journal files were found." or `-- No entries --`
+(journalctl exits 0 for both) while the timer list shows `obs-index` ran since
+`<from>`: a run that cannot be seen is not a run that did not fail. When the counts are
+unknown, record a `Failed command` signal for `journalctl`, write `?/?` in the log line
+and `?` in the stats line, and raise no `Failed runs` signal.
 
 ## 3. Sort each signal
 
@@ -159,7 +169,8 @@ Two questions about the tooling, answered before the report:
    to be?
 
 Report at most two issues in total, the ones that cost this review the most. For
-each, `tasks search "<term>" --project obs` first: on a hit, add a `tasks note` to
+each, `tasks search "<term>" --project obs --status idea --status todo --status doing --status blocked`
+first: on a hit, add a `tasks note` to
 that task; otherwise
 `tasks feedback --project obs "<one line about the tool>" --category <gap|friction|idea|positive>`.
 
