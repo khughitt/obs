@@ -696,11 +696,13 @@
       }
       const day = (ms) => new Date(ms).toISOString().slice(0, 10);
       const mean = (v) => (v === null ? "–" : num(Math.round(v)));
+      const projectionLabel = (p) => (p.status === "unsupported" && p.decision
+        ? `unsupported (user-authorized: ${p.decision})` : p.status);
       const parts = [
         el("p", null, `${view.role} window ${day(view.window.since_ms)} to ${day(view.window.until_ms - 1)} UTC, ` +
           `receipt ${view.receipt_sha256.slice(0, 12)} captured ${day(view.captured_at_ms)}; threshold ` +
           `${num(view.threshold.bytes)} bytes per measured launch (${view.threshold.status}); projection ` +
-          `${view.projection.status}.`),
+          `${projectionLabel(view.projection)}.`),
         el("p", {class: "note"}, "Launch U is the global file F plus all initial hook text H, in bytes. " +
           "Whole-session means cover complete sessions only, as exact Lore bytes (lower) and with mixed text (upper)."),
         table(["project", "harness", "role", "exposure", "K/N", "mean F", "mean H", "mean U", "verdict", "complete",

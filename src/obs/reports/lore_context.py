@@ -208,6 +208,7 @@ def validate(receipt):
         _check(receipt["input"]["role"] == "after", "only an after receipt carries a before receipt")
         _check(digest(before["receipt"]) == before["sha256"], "embedded before receipt does not match its digest")
         _check(before["seal"]["receipt_sha256"] == before["sha256"], "the seal binds a different before receipt")
+        _check_seal_projection(before["seal"].get("projection"))
         validate(before["receipt"])
         _check(before["receipt"]["window"]["until_ms"] <= window["since_ms"], "the before window overlaps the after")
     return receipt
@@ -240,12 +241,29 @@ def load(path):
     return validate(_read(path, "receipt"))
 
 
+def _check_seal_projection(projection):
+    _check(isinstance(projection, dict), "a seal needs a projection object")
+    status = projection.get("status")
+    if status == "supported":
+        return projection
+    if status == "unsupported":
+        decision = projection.get("decision")
+        reason = projection.get("reason")
+        _check(isinstance(decision, str) and bool(decision.strip())
+               and isinstance(reason, str) and bool(reason.strip()),
+               "an unsupported projection seal needs a user decision and reason")
+        return projection
+    raise ReceiptError("a seal needs a supported projection or a user-authorized unsupported projection")
+
+
 def load_seal(path, receipt):
     value = _read(path, "seal")
     _check(value.get("schema") == SEAL, f"not a {SEAL} seal")
     _check(value.get("receipt_sha256") == digest(receipt), "the seal binds a different receipt")
     _check(value.get("measure") == receipt["measure"] and value.get("revision") == receipt["revision"],
            "the seal's measure revision differs from the receipt")
+    _check(isinstance(value.get("routes"), list) and value["routes"], "a seal names its routes")
+    _check_seal_projection(value.get("projection"))
     _check(type(value.get("threshold_bytes")) is int and value["threshold_bytes"] > 0, "invalid sealed threshold")
     return value
 
@@ -253,9 +271,7 @@ def load_seal(path, receipt):
 def seal(receipt, seal_input, now_ms):
     """Bind a verified before receipt's threshold, routes and projection, by digest."""
     _check(receipt["input"]["role"] == "before", "only a before receipt is sealed")
-    projection = (seal_input or {}).get("projection") or {}
-    _check(projection.get("status") == "supported",
-           "a seal needs a supported projection; an inconclusive crossing leaves the seal pending")
+    projection = _check_seal_projection((seal_input or {}).get("projection"))
     _check(isinstance(seal_input.get("routes"), list) and seal_input["routes"], "a seal names its routes")
     threshold = seal_input.get("threshold_bytes")
     _check(type(threshold) is int and threshold > 0, "threshold_bytes must be a positive integer")
@@ -404,6 +420,14 @@ def _day(ms):
     return dt.datetime.fromtimestamp(ms / 1000, dt.timezone.utc).date().isoformat()
 
 
+def _projection_label(projection):
+    status = projection["status"]
+    decision = projection.get("decision")
+    if status == "unsupported" and decision:
+        return f"unsupported (user-authorized: {decision})"
+    return status
+
+
 def render(view):
     """Plain text for one replayed receipt."""
     window = view["window"]
@@ -411,7 +435,7 @@ def render(view):
              f"{_day(window['until_ms'] - 1)} UTC (receipt {view['receipt_sha256'][:12]}, captured "
              f"{_day(view['captured_at_ms'])})",
              f"threshold {view['threshold']['bytes']} bytes per measured launch ({view['threshold']['status']}); "
-             f"projection {view['projection']['status']}",
+             f"projection {_projection_label(view['projection'])}",
              "launch U = global file F + all initial hook text H (bytes); tokens = bytes / 4 (comparison estimate)",
              ""]
     header = ("project", "harness", "role", "exposure", "K/N", "mean F", "mean H", "mean U", "verdict", "complete",

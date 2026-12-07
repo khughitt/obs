@@ -258,9 +258,11 @@ Replay reads only the receipt. Receipts and seals are canonical JSON published
 atomically to a new path; a different document at that path is refused, an edited
 file no longer matches its digest, and a correction names its predecessor's digest.
 A seal binds a verified before receipt's digest, route set, a supported projection
-and the final threshold. An after capture requires that seal and embeds the exact
-before receipt, so one receipt reproduces both windows on the report and the
-dashboard panel. Without a seal the threshold is shown as provisional.
+(or an `unsupported` projection carrying an explicit user `decision` and `reason`,
+while `unknown` and `inconclusive` remain refused) and the final threshold. An
+after capture requires that seal and embeds the exact before receipt, so one receipt
+reproduces both windows on the report and the dashboard panel. Without a seal the
+threshold is shown as provisional.
 
 Per named project, harness and role the launch verdict uses integers: K measured
 of N eligible launches; evaluable with a fresh, complete inventory, K ≥ 5 and

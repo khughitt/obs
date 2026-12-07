@@ -223,6 +223,44 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(view["threshold"], {"bytes": 80_000, "status": "sealed"})
         self.assertEqual(lc.report(before)["threshold"]["status"], "provisional")
 
+    def test_unsupported_projection_seal_requires_user_decision_and_reason(self):
+        before = receipt([row(n) for n in range(5)])
+        invalid = (
+            {"status": "unsupported"},
+            {"status": "unsupported", "decision": "13e6aca2"},
+            {"status": "unsupported", "reason": "expected still firing"},
+            {"status": "unsupported", "decision": "   ", "reason": "expected still firing"},
+            {"status": "unsupported", "decision": "13e6aca2", "reason": "  "},
+            {"status": "inconclusive", "decision": "13e6aca2", "reason": "cannot bypass"},
+            {"status": "unknown", "decision": "13e6aca2", "reason": "cannot bypass"},
+        )
+        for projection in invalid:
+            with self.subTest(projection=projection), self.assertRaises(lc.ReceiptError):
+                lc.seal(before, {"routes": ["r"], "projection": projection, "threshold_bytes": 90_000}, 0)
+        authorized = {"status": "unsupported", "decision": "13e6aca2-abea-4b01-8d9c-04e2516dea4e",
+                      "reason": "expected still firing through milestone 3"}
+        seal = lc.seal(before, {"routes": ["r"], "projection": authorized, "threshold_bytes": 90_000}, 0)
+        lc.write(self.dir / "seal.json", seal)
+        loaded = lc.load_seal(self.dir / "seal.json", before)
+        self.assertEqual(loaded["projection"], authorized)
+        view = lc.report(before, seal_value=loaded)
+        self.assertEqual(view["threshold"], {"bytes": 90_000, "status": "sealed"})
+        self.assertIn("projection unsupported (user-authorized: 13e6aca2-abea-4b01-8d9c-04e2516dea4e)", lc.render(view))
+        # A paired after receipt preserves the authorized unsupported seal.
+        after = receipt([row(n, exposure="selected") for n in range(5)], role="after", window=AFTER, routes=["r"],
+                        cutovers=[CUTOVER], before={"sha256": lc.digest(before), "seal": loaded, "receipt": before})
+        self.assertEqual(lc.report(after)["projection"], authorized)
+        # Loading or validating a seal with an unauthorized unsupported projection fails early.
+        bad_seal = copy.deepcopy(seal)
+        bad_seal["projection"] = {"status": "unsupported"}
+        lc.write(self.dir / "bad-seal.json", bad_seal)
+        with self.assertRaises(lc.ReceiptError):
+            lc.load_seal(self.dir / "bad-seal.json", before)
+        bad_after = copy.deepcopy(after)
+        bad_after["before"]["seal"] = bad_seal
+        with self.assertRaises(lc.ReceiptError):
+            lc.validate(bad_after)
+
     def test_an_after_receipt_needs_its_sealed_before_receipt(self):
         before, _, after = sealed_pair([row(n) for n in range(5)], [row(n) for n in range(5)])
         self.assertEqual(lc.report(after)["before_receipt_sha256"], lc.digest(before))

@@ -287,6 +287,20 @@ const unavailable = main.findAll((n) => n.tag === "section" && n.attrs.id === "u
 assert.ok(unavailable.text().includes("No observed values"));
 assert.equal(unavailable.findAll((n) => n.tag === "svg").length, 0);
 assert.ok(unavailable.text().includes("weighting_basis_unestablished"));
+
+// Lore context panel renders user-authorized unsupported projection label.
+snapshot.sections.lore_context = {status: "ok", waiting_on: [], evidence: {bytes: "observed", verdict: "inferred"}};
+snapshot.lore_context = {
+  status: "ok", role: "before", receipt_sha256: "306d3e1a12f7576b", captured_at_ms: 1796075000000,
+  window: {since_ms: 1794787200000, until_ms: 1795996800000},
+  threshold: {bytes: 90000, status: "sealed"},
+  projection: {status: "unsupported", decision: "13e6aca2-abea-4b01-8d9c-04e2516dea4e", reason: "expected still firing"},
+  cells: [], comparison: null,
+};
+listeners.hashchange();
+const loreSection = main.findAll((n) => n.tag === "section" && n.attrs.id === "lore_context")[0];
+assert.ok(loreSection.text().includes("projection unsupported (user-authorized: 13e6aca2-abea-4b01-8d9c-04e2516dea4e)"),
+          loreSection.text());
 """
         with tempfile.TemporaryDirectory() as home:
             env = {"PATH": os.environ["PATH"], "HOME": home}
