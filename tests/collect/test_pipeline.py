@@ -106,7 +106,7 @@ class RunTests(unittest.TestCase):
         state, conn = self.postparse_fixture("fail")
         before = self.name_phase_rows(conn)
         with patch.object(derive, "derive", wraps=derive.derive) as derived:
-            report = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 1000, declarations=DECLARATIONS)
+            report = pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 1000, declarations=DECLARATIONS)
         self.assertEqual(report["names"]["status"], "error")
         self.assertEqual(self.name_phase_rows(conn), before)
         self.assertEqual(conn.execute("SELECT project, worktree FROM sessions WHERE session_id = 'agent-ab12'").fetchone(),
@@ -120,7 +120,7 @@ class RunTests(unittest.TestCase):
     def test_late_outcome_resolution_failure_rolls_back_successful_name_phases(self):
         state, conn = self.postparse_fixture("/uncached/docs/specs/x.md")
         before = self.name_phase_rows(conn)
-        report = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 1000, declarations=DECLARATIONS)
+        report = pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 1000, declarations=DECLARATIONS)
         self.assertEqual(report["names"]["status"], "error")
         self.assertEqual(self.name_phase_rows(conn), before)
         self.assertEqual(conn.execute("SELECT project, worktree FROM sessions WHERE session_id = 'agent-ab12'").fetchone(),
@@ -131,7 +131,7 @@ class RunTests(unittest.TestCase):
 
     def test_successful_name_phase_combines_judgment_and_stored_prefixes(self):
         state, conn = self.postparse_fixture("")
-        report = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 1000, declarations=DECLARATIONS)
+        report = pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 1000, declarations=DECLARATIONS)
         self.assertEqual(report["names"]["status"], "ok")
         batches = [json.loads(line) for line in (self.root / "resolve-calls.jsonl").read_text().splitlines()]
         self.assertEqual(batches[0], ["fail", "old", "past"])
@@ -154,7 +154,7 @@ class RunTests(unittest.TestCase):
                  "rubric": followups.RUBRIC, "judge": "j"}]
         followups.append_judgments(state, rows)
         before = (state / followups.FILE).read_bytes()
-        report = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 1000, declarations=DECLARATIONS)
+        report = pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 1000, declarations=DECLARATIONS)
         self.assertEqual(report["names"]["status"], "ok")
         self.assertEqual(report["names"]["resolved_now"], 3)  # session cwd and two judgment prefixes
         conn = db.open_index(state); self.addCleanup(conn.close)
@@ -164,7 +164,7 @@ class RunTests(unittest.TestCase):
 
     def test_judgment_resolver_failure_skips_derive_and_marks_run_incomplete(self):
         state = self.names_fixture()
-        pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 1000, declarations=DECLARATIONS)
+        pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 1000, declarations=DECLARATIONS)
         followups.append_judgments(state, [{"followup": "old-000002", "concerned": "old-000001",
             "kind": "defect", "rubric": followups.RUBRIC, "judge": "j"}])
         before = (state / followups.FILE).read_bytes()
@@ -174,7 +174,7 @@ class RunTests(unittest.TestCase):
         failing.write_text("#!/bin/sh\necho boom >&2\nexit 1\n"); failing.chmod(0o755)
         (self.root / "bin" / "tasks").write_text(INGEST_STUB.replace(
             repr(str(Path(__file__).resolve().parents[1] / "support" / "fake_tasks_resolve.py")), repr(str(failing))))
-        report = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 2000, declarations=DECLARATIONS)
+        report = pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 2000, declarations=DECLARATIONS)
         self.assertEqual(report["names"]["status"], "error")
         self.assertIn("boom", report["names"]["error"])
         self.assertEqual(report["outcomes"], {"skipped": "names unavailable"})
@@ -238,7 +238,7 @@ class RunTests(unittest.TestCase):
             return real(conn)
 
         with patch.object(db, "supersede_sessions", supersede):
-            report = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 1000, declarations=DECLARATIONS)
+            report = pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 1000, declarations=DECLARATIONS)
         self.assertEqual(report["names"]["prefixes"], {"old": "a"})
         self.assertEqual(report["names"]["rewritten"], {"context_files": 1})
         self.assertGreaterEqual(report["names"]["warnings"], 1)
@@ -250,7 +250,7 @@ class RunTests(unittest.TestCase):
         conn.execute("INSERT INTO context_files (harness, project, scope, path, bytes, swept_at_ms, source) "
                      "VALUES ('claude-code', 'old', 'p', '/x', 10, 100, '')")
         before = conn.execute("SELECT * FROM context_files").fetchall()
-        report = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 1000, declarations=DECLARATIONS)
+        report = pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 1000, declarations=DECLARATIONS)
         self.assertEqual(report["names"]["status"], "error")
         self.assertIn("boom", report["names"]["error"])
         self.assertEqual(report["outcomes"], {"skipped": "names unavailable"})
@@ -261,7 +261,7 @@ class RunTests(unittest.TestCase):
 
     def test_a_resolver_failure_after_parsing_fails_the_run_loudly(self):
         state = self.names_fixture(failing=True)
-        report = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 1000, declarations=DECLARATIONS)
+        report = pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 1000, declarations=DECLARATIONS)
         self.assertEqual(report["names"]["status"], "error")
         self.assertIn("boom", report["names"]["error"])
         self.assertEqual(report["outcomes"], {"skipped": "names unavailable"})
@@ -272,7 +272,7 @@ class RunTests(unittest.TestCase):
 
     def test_a_resolver_failure_in_the_partial_filter_fails_the_run_loudly(self):
         state = self.names_fixture(failing=True)
-        report = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), "a", False, 1000, declarations=DECLARATIONS)
+        report = pipeline.run(state, self.env, list(stores.HARNESSES), "a", False, 1000, declarations=DECLARATIONS)
         self.assertEqual(report["names"]["status"], "error")
         self.assertIn("boom", report["names"]["error"])
         self.assertEqual(report["outcomes"], {"skipped": "names unavailable"})
@@ -283,11 +283,11 @@ class RunTests(unittest.TestCase):
 
     def test_run_places_unchanged_sessions_with_the_current_resolver_answer(self):
         state = self.names_fixture()
-        first = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 1000, declarations=DECLARATIONS)
+        first = pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 1000, declarations=DECLARATIONS)
         self.assertEqual((first["names"]["status"], first["names"]["sessions_placed"]), ("ok", 1))
         conn = db.open_index(state); self.addCleanup(conn.close)
         conn.execute("UPDATE sessions SET project = 'stale', worktree = 'old'")
-        again = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 2000, declarations=DECLARATIONS)
+        again = pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 2000, declarations=DECLARATIONS)
         self.assertEqual((again["files"]["claude-code"]["unchanged"], again["names"]["sessions_placed"]), (1, 1))
         self.assertEqual(conn.execute("SELECT project, worktree FROM sessions").fetchall(), [("a", "main")])
         self.assertEqual(conn.execute("SELECT complete FROM index_runs ORDER BY started_ms DESC").fetchone()[0], 1)
@@ -300,8 +300,8 @@ class RunTests(unittest.TestCase):
         path.with_name("agent-ab34.jsonl").write_text(json.dumps(other) + "\n")
         registry = self.root / "cfg" / "tasks" / "projects.toml"
         registry.write_text(registry.read_text() + f'b = "{self.root / "projects" / "b"}"\n')
-        pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 1000, declarations=DECLARATIONS)
-        report = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), "a", False, 2000, declarations=DECLARATIONS)
+        pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 1000, declarations=DECLARATIONS)
+        report = pipeline.run(state, self.env, list(stores.HARNESSES), "a", False, 2000, declarations=DECLARATIONS)
         self.assertEqual(report["names"]["status"], "ok")
         self.assertEqual((report["files"]["claude-code"]["unchanged"], report["files"]["claude-code"]["missing"]), (1, 0))
         conn = db.open_index(state); self.addCleanup(conn.close)
@@ -318,7 +318,7 @@ class RunTests(unittest.TestCase):
         record.update(agentId="ab34", uuid="u4", requestId="req_10")
         second = first.with_name("agent-ab34.jsonl")
         second.write_text(json.dumps(record) + "\n")
-        pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 1000, declarations=DECLARATIONS)
+        pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 1000, declarations=DECLARATIONS)
         record.update(uuid="u5", requestId="req_11")
         with second.open("a") as handle:
             handle.write(json.dumps(record) + "\n")
@@ -341,7 +341,7 @@ class RunTests(unittest.TestCase):
             link = self.root / "claude" / "-x" / session / "subagents" / target.name
             link.parent.mkdir(parents=True)
             link.symlink_to(points_to)
-        report = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 1000, declarations=DECLARATIONS)
+        report = pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 1000, declarations=DECLARATIONS)
         self.assertEqual(report["names"]["status"], "ok")
         self.assertEqual((report["files"]["claude-code"]["indexed"], report["files"]["claude-code"]["unchanged"]), (1, 0))
         conn = db.open_index(state); self.addCleanup(conn.close)
@@ -350,7 +350,7 @@ class RunTests(unittest.TestCase):
     def test_a_path_vanishing_before_it_is_read_is_marked_missing_and_the_run_continues(self):
         state, first, second = self.two_transcripts()
         with self.vanishing_after_discovery(first):
-            report = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 2000, declarations=DECLARATIONS)
+            report = pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 2000, declarations=DECLARATIONS)
         self.assertEqual(report["names"]["status"], "ok")
         counts = report["files"]["claude-code"]
         self.assertEqual((counts["indexed"], counts["unchanged"], counts["missing"], counts["vanished"]),
@@ -362,7 +362,7 @@ class RunTests(unittest.TestCase):
     def test_a_path_vanishing_before_the_project_filter_reads_it_is_marked_missing(self):
         state, first, second = self.two_transcripts()
         with self.vanishing_after_discovery(first):
-            report = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), "a", False, 2000, declarations=DECLARATIONS)
+            report = pipeline.run(state, self.env, list(stores.HARNESSES), "a", False, 2000, declarations=DECLARATIONS)
         self.assertEqual(report["names"]["status"], "ok")
         counts = report["files"]["claude-code"]
         self.assertEqual((counts["indexed"], counts["unchanged"], counts["missing"], counts["vanished"]),
@@ -381,7 +381,7 @@ class RunTests(unittest.TestCase):
             first.unlink()
             return result
         with patch.object(decoder, "header", racing):
-            report = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), "a", False, 2000, declarations=DECLARATIONS)
+            report = pipeline.run(state, self.env, list(stores.HARNESSES), "a", False, 2000, declarations=DECLARATIONS)
         self.assertEqual(report["names"]["status"], "ok")
         counts = report["files"]["claude-code"]
         self.assertEqual((counts["indexed"], counts["unchanged"], counts["missing"], counts["vanished"]),
@@ -397,7 +397,7 @@ class RunTests(unittest.TestCase):
         third = first.with_name("agent-ab56.jsonl")
         third.write_text(json.dumps(record) + "\n")
         with self.vanishing_after_discovery(third):
-            report = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 2000, declarations=DECLARATIONS)
+            report = pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 2000, declarations=DECLARATIONS)
         counts = report["files"]["claude-code"]
         self.assertEqual((counts["indexed"], counts["unchanged"], counts["missing"], counts["vanished"]),
                          (1, 1, 0, 1))
@@ -410,7 +410,7 @@ class RunTests(unittest.TestCase):
         from obs import decoder
         error = FileNotFoundError(2, "No such file or directory", str(first) + ".sidecar")
         with patch.object(decoder, "header", side_effect=error), self.assertRaises(FileNotFoundError):
-            pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), "a", False, 2000, declarations=DECLARATIONS)
+            pipeline.run(state, self.env, list(stores.HARNESSES), "a", False, 2000, declarations=DECLARATIONS)
 
     def test_a_missing_file_other_than_a_vanished_transcript_still_fails_the_run(self):
         state, _, second = self.two_transcripts()
@@ -422,13 +422,13 @@ class RunTests(unittest.TestCase):
             return real(conn, harness, path, *args, **kwargs)
         with patch.object(pipeline.db, "index_file", index_file), \
                 self.assertRaises(FileNotFoundError):
-            pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 2000, declarations=DECLARATIONS)
+            pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 2000, declarations=DECLARATIONS)
 
     def test_a_run_with_nothing_vanished_counts_none(self):
         state, _, _ = self.two_transcripts()
-        report = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 2000, declarations=DECLARATIONS)
+        report = pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 2000, declarations=DECLARATIONS)
         self.assertEqual({harness: counts["vanished"] for harness, counts in report["files"].items()},
-                         {h: 0 for h in stores.INDEX_HARNESSES})
+                         {h: 0 for h in stores.HARNESSES})
 
     @unittest.skipIf(os.geteuid() == 0, "root reads a mode-000 file")
     def test_an_unreadable_transcript_still_fails_the_run(self):
@@ -436,11 +436,11 @@ class RunTests(unittest.TestCase):
         second.chmod(0)
         self.addCleanup(second.chmod, 0o600)
         with self.assertRaises(PermissionError):
-            pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 2000, declarations=DECLARATIONS)
+            pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 2000, declarations=DECLARATIONS)
 
     def test_outcome_resolution_failure_rolls_back_derivation_and_fails_the_run(self):
         state = self.names_fixture()
-        pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 1000, declarations=DECLARATIONS)
+        pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 1000, declarations=DECLARATIONS)
         conn = db.open_index(state); self.addCleanup(conn.close)
         # A review path only outcome placement needs: fail its real resolver subprocess.
         conn.execute("INSERT INTO review_candidates VALUES "
@@ -452,7 +452,7 @@ class RunTests(unittest.TestCase):
         failing.write_text("#!/bin/sh\necho boom >&2\nexit 1\n"); failing.chmod(0o755)
         (self.root / "bin" / "tasks").write_text(INGEST_STUB.replace(
             repr(str(Path(__file__).resolve().parents[1] / "support" / "fake_tasks_resolve.py")), repr(str(failing))))
-        report = pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False, 2000, declarations=DECLARATIONS)
+        report = pipeline.run(state, self.env, list(stores.HARNESSES), None, False, 2000, declarations=DECLARATIONS)
         self.assertEqual(report["names"]["status"], "error")
         self.assertIn("boom", report["names"]["error"])
         self.assertEqual(report["outcomes"], {"skipped": "names unavailable"})
@@ -569,7 +569,7 @@ class RunTests(unittest.TestCase):
         write_fixture(fail=["a-000001"])
         errors = io.StringIO()
         with contextlib.redirect_stderr(errors):
-            failed_run = pipeline.run(state, env, list(stores.INDEX_HARNESSES), None, False, 5000, declarations=DECLARATIONS)
+            failed_run = pipeline.run(state, env, list(stores.HARNESSES), None, False, 5000, declarations=DECLARATIONS)
         failed = failed_run["tasks"]
         self.assertEqual(failed_run["files"]["codex"]["indexed"], 1)
         self.assertEqual(failed, {"listed": 5, "reread": 0, "unchanged": 3,
@@ -586,7 +586,7 @@ class RunTests(unittest.TestCase):
             "WHERE project = 'b' ORDER BY task_id").fetchall()
         errors = io.StringIO()
         with contextlib.redirect_stderr(errors):
-            no_tasks_run = pipeline.run(state, {**env, "PATH": hq_path("")}, list(stores.INDEX_HARNESSES),
+            no_tasks_run = pipeline.run(state, {**env, "PATH": hq_path("")}, list(stores.HARNESSES),
                                       None, False, 6000, declarations=DECLARATIONS)
         no_tasks = no_tasks_run["tasks"]
         self.assertEqual(no_tasks_run["files"]["codex"]["unchanged"], 1)
@@ -602,7 +602,7 @@ class RunTests(unittest.TestCase):
                       warnings=[f"project b at {project_b} is unreachable"])
         errors = io.StringIO()
         with contextlib.redirect_stderr(errors):
-            warned_run = pipeline.run(state, env, list(stores.INDEX_HARNESSES), None, False, 7000, declarations=DECLARATIONS)
+            warned_run = pipeline.run(state, env, list(stores.HARNESSES), None, False, 7000, declarations=DECLARATIONS)
         self.assertEqual(warned_run["files"]["codex"]["unchanged"], 1)
         self.assertEqual(warned_run["tasks"], {"listed": 2, "reread": 0, "unchanged": 2,
                                                "missing": 1, "failed": 1, "divergent": 0,
@@ -616,7 +616,7 @@ class RunTests(unittest.TestCase):
         write_fixture(raw_list="[]")
         errors = io.StringIO()
         with contextlib.redirect_stderr(errors):
-            non_object_run = pipeline.run(state, env, list(stores.INDEX_HARNESSES), None, False, 8000, declarations=DECLARATIONS)
+            non_object_run = pipeline.run(state, env, list(stores.HARNESSES), None, False, 8000, declarations=DECLARATIONS)
         self.assertEqual(non_object_run["files"]["codex"]["unchanged"], 1)
         self.assertEqual(non_object_run["tasks"], {"listed": 0, "reread": 0, "unchanged": 0,
                                                    "missing": 0, "failed": 1, "divergent": 0,
@@ -749,13 +749,13 @@ class StoreRootsTests(unittest.TestCase):
                'OBS_AGY_BRAIN':str(self.root/'chosen-brain'),
                'OBS_PI_SESSIONS':str(self.root/'chosen-pi')}
         with patch.object(decoder, 'discover', return_value=[]) as discover:
-            self.assertEqual(stores.discover(env, stores.CHECKOUT, harnesses=stores.INDEX_HARNESSES), [])
+            self.assertEqual(stores.discover(env, stores.CHECKOUT, harnesses=stores.HARNESSES), [])
         discover.assert_called_once_with(env, stores.CHECKOUT, roots=[
             {'harness':'claude-code', 'path':env['OBS_CLAUDE_PROJECTS']},
             *[{'harness':'codex', 'path':str(root)} for root in
               stores.store_roots(env, harnesses=['codex'])['codex']],
             {'harness':'agy', 'path':env['OBS_AGY_BRAIN']},
-            {'harness':'pi', 'path':env['OBS_PI_SESSIONS']}], harnesses=stores.INDEX_HARNESSES, since_ms=None)
+            {'harness':'pi', 'path':env['OBS_PI_SESSIONS']}], harnesses=stores.HARNESSES, since_ms=None)
 
     def test_single_selected_decoded_override_skips_default_home_discovery(self):
         from obs import decoder
@@ -1656,7 +1656,7 @@ class CandidatePipelineTests(unittest.TestCase):
         report = pipeline.run(self.new, self.env, list(stores.HARNESSES), None, False, 2000,
                               declarations=DECLARATIONS)
         self.assertEqual({harness: row['indexed'] for harness, row in report['files'].items()},
-                         {'claude-code': 4, 'codex': 5, 'agy': 0})
+                         {'claude-code': 4, 'codex': 5, 'agy': 0, 'pi': 0})
         with contextlib.closing(db.open_index_readonly(self.new)) as conn:
             self.assertTrue(all('decoder' in json.loads(row[0]) for row in
                                 conn.execute('SELECT parser_state FROM files')))
@@ -1713,7 +1713,7 @@ class CandidatePipelineTests(unittest.TestCase):
                 expected = self.assertRaisesRegex(DecoderError, error) if error else contextlib.nullcontext()
                 with patch.object(IndexClient, "_start", started), patch.object(
                         IndexClient, "__exit__", closed), expected:
-                    pipeline.run(state, self.env, list(stores.INDEX_HARNESSES), None, False,
+                    pipeline.run(state, self.env, list(stores.HARNESSES), None, False,
                                  1000, clock=lambda: 2000, declarations=DECLARATIONS)
 
                 self.assertEqual(len(clients), 1)

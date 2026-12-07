@@ -60,6 +60,7 @@ class DiscoveryRoots(unittest.TestCase):
         ('codex', '.codex-work/sessions'),
         ('codex', '.codex-work/archived_sessions'),
         ('agy', '.gemini/antigravity-cli/brain'),
+        ('pi', '.pi/agent/sessions'),
     )
     AGY_ID = '00000000-0000-4000-8000-000000000001'
     OVERRIDE_AGY_ID = '00000000-0000-4000-8000-000000000002'
@@ -107,7 +108,7 @@ class DiscoveryRoots(unittest.TestCase):
         self.assertEqual(registry_command, ['hq', 'homes', '--json'])
         self.assertEqual(decoder_command[4:], expected)
         self.assertEqual([(root.harness, root.path) for root in roots],
-                         [(harness, self.home / path) for harness, path in self.ROOTS[:-1]])
+                         [(harness, self.home / path) for harness, path in self.ROOTS[:-2]])
         self.assertCountEqual(_place.list_files(roots, None, fresh=False).files, self.transcripts)
 
     def test_show_and_search_refuse_unindexed_agy_from_reader_home_only(self):
@@ -124,15 +125,47 @@ class DiscoveryRoots(unittest.TestCase):
                     'detail': 'Antigravity session-logs needs reader support: obs-b09712',
                 })
 
+    def test_show_and_search_refuse_indexed_pi_sessions_naming_their_task(self):
+        import json
+        from support.dashboard_fixtures import add_file, add_session, open_fixture
+        from support.session_logs_harness import run_cli
+
+        conn = open_fixture(self.state / 'obs')
+        add_file(conn, 1, 'pi')
+        add_session(conn, 1, 'pi', 'pi-session', 'p', 1794441500000, 1794441550000)
+        conn.execute('INSERT INTO index_runs (started_ms, finished_ms, complete) VALUES (?, ?, 1)',
+                     (1794441500000, 1794441590000))
+        conn.commit(); conn.close()
+        for argv in (['show', 'pi-session'], ['search', '--session', 'pi-session', '--all-time']):
+            with self.subTest(argv=argv):
+                code, objects, stderr = run_cli(argv, self.env, self.root)
+                self.assertEqual((code, objects), (1, []), stderr)
+                self.assertEqual(json.loads(stderr)['error'], {
+                    'kind': 'unsupported_harness',
+                    'detail': 'Pi session-logs needs reader support: obs-cf54d7',
+                })
+
+    def test_harness_stamps_and_selectors_refuse_every_harness_without_a_reader(self):
+        from support.session_logs_harness import run_cli
+
+        for argv, task in ((['show', 'pi:pi-session'], 'obs-cf54d7'),
+                           (['search', '--harness', 'pi', 'x'], 'obs-cf54d7'),
+                           (['search', '--home', 'pi', 'x'], 'obs-cf54d7'),
+                           (['show', f'agy:{self.AGY_ID}'], 'obs-b09712')):
+            with self.subTest(argv=argv):
+                code, objects, stderr = run_cli(argv, self.env, self.root)
+                self.assertEqual((code, objects), (2, []), stderr)
+                self.assertIn(task, stderr)
+
     def test_unsupported_session_check_ignores_override_only_agy(self):
         from obs.session_logs import _place
 
         root = _place.Root('claude-code', 'claude', 'personal', 'live', self.home / '.claude/projects',
                            self.home / '.claude', env=self.env,
-                           observed={'unsupported_sessions': {self.AGY_ID}})
+                           observed={'unsupported_sessions': {self.AGY_ID: 'agy'}})
         facts = _place.read_index(self.state / 'obs', 1794441600000, [root], [])
         self.assertEqual(facts.state, 'absent')
-        self.assertFalse(_place.unsupported_agy_session(self.OVERRIDE_AGY_ID, [root], facts))
+        self.assertIsNone(_place.unreadable_session(self.OVERRIDE_AGY_ID, [root], facts))
 
 
 class LookupRegressions(unittest.TestCase):

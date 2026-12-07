@@ -12,7 +12,7 @@ import subprocess
 
 from obs.dashboard import _changes, _health, health_view
 from obs.harness import usage
-from obs.harness.stores import HARNESSES, INDEX_HARNESSES
+from obs.harness.stores import HARNESSES, LABELS
 from obs.index import db
 from obs.reports import lore_context, usage_trend
 from obs.outcomes import report
@@ -81,28 +81,45 @@ def _measure(harness, name, available=True, waiting_on=(), reason=None):
             "waiting_on": list(waiting_on), "reason": reason}
 
 
+# Measures counted from decoded tool calls: a harness whose declaration names no tool
+# kinds has none indexed, so a zero would not be an observation.
+TOOL_MEASURES = ("tool_calls", "skill_calls", "questions", "tool_errors", "failed_calls",
+                 "truncated_outputs", "questions_with_rec", "rec_accepted", "failure_labels")
+
+
+def _declared(harness, name, declarations):
+    """Availability and reason for one measure from the harness's declaration."""
+    declaration, label = declarations[harness], LABELS[harness]
+    if name in TOOL_MEASURES and not declaration["tool_kinds"]:
+        return False, f"{label} tool calls are not decoded"
+    if name == "cache_write_tokens" and (harness, name) in usage.absent(declarations):
+        return False, f"{label} does not record cache-write tokens"
+    if name in ("questions_with_rec", "rec_accepted") and not declaration["features"]["question_option_labels"]:
+        return False, f"{label} questions carry no recommendation labels"
+    if name == "hook_runs" and "turn_end" not in declaration["applied"]:
+        return False, f"{label} hook runs are not indexed"
+    if name == "failure_labels" and "results[].diagnostic" in declaration["absent"]:
+        return False, f"{label} failure modes are not classified"
+    return True, None
+
+
+def _declared_measure(harness, name, declarations):
+    available, reason = _declared(harness, name, declarations)
+    return _measure(harness, name, available, (), reason)
+
+
 def measures(declarations):
     """OBS publication choices plus native availability from this command's declarations."""
-    labels = {'claude-code': 'Claude Code', 'codex': 'Codex', 'agy': 'Antigravity'}
-    unrecorded = usage.absent(declarations)
     return [
-        *(_measure(h, m) for h in HARNESSES
+        *(_declared_measure(h, m, declarations) for h in HARNESSES
           for m in ("turns", "tokens", "tool_calls", "skill_calls", "active_seconds",
                     "human_turns", "interruptions", "compactions", "questions", "stalls",
                     "turn_one_context", "tool_errors", "failed_calls", "truncated_outputs")),
-        *(_measure(h, "cache_write_tokens", (h, "cache_write_tokens") not in unrecorded, (),
-                   f"{labels[h]} does not record cache-write tokens"
-                   if (h, "cache_write_tokens") in unrecorded else None) for h in HARNESSES),
-        *(_measure(h, m, declarations[h]["features"]["question_option_labels"], (),
-                   None if declarations[h]["features"]["question_option_labels"] else
-                   f"{labels[h]} questions carry no recommendation labels")
+        *(_declared_measure(h, "cache_write_tokens", declarations) for h in HARNESSES),
+        *(_declared_measure(h, m, declarations)
           for h in HARNESSES for m in ("questions_with_rec", "rec_accepted")),
-        *(_measure(h, "hook_runs", "turn_end" in declarations[h]["applied"], (),
-                   None if "turn_end" in declarations[h]["applied"] else
-                   f"{labels[h]} hook runs are not indexed") for h in HARNESSES),
-        *(_measure(h, "failure_labels", "results[].diagnostic" not in declarations[h]["absent"], (),
-                   f"{labels[h]} failure modes are not classified"
-                   if "results[].diagnostic" in declarations[h]["absent"] else None) for h in HARNESSES),
+        *(_declared_measure(h, "hook_runs", declarations) for h in HARNESSES),
+        *(_declared_measure(h, "failure_labels", declarations) for h in HARNESSES),
         *(_measure(h, "loops", False, (), "loop episodes are not detected yet")
           for h in HARNESSES),
         *(_measure(h, "tests", False, (), "Test timings are not shown in the dashboard yet")
@@ -137,14 +154,7 @@ def query(conn, name):
     """Run SQL / "<name>.sql"; a table is column names plus row lists."""
     cursor = conn.execute((SQL / f"{name}.sql").read_text())
     columns = [column[0] for column in cursor.description]
-    if name in NULLABLE or name == "failed_calls":
-        # These tables require published measure declarations for each harness.
-        index_only = set(INDEX_HARNESSES) - set(HARNESSES)
-        harness = columns.index("harness")
-        rows = [list(row) for row in cursor if row[harness] not in index_only]
-    else:
-        rows = [list(row) for row in cursor]
-    return {"columns": columns, "rows": rows}
+    return {"columns": columns, "rows": [list(row) for row in cursor]}
 
 
 def _measure_availability(declarations):

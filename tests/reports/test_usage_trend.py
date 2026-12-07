@@ -73,7 +73,7 @@ class UsageTrend(unittest.TestCase):
         self.assertEqual(cohort['coverage'],'recorded occurrences; true absence unknown')
         empty=summary[('claude-code','2026-11-12')]
         self.assertEqual((empty['n_sessions'],empty['distinct_skills_mean'],empty['recorded_calls']),(0,None,None))
-        self.assertEqual({r['harness'] for r in p['skill_summary']},{'claude-code','codex','agy'})
+        self.assertEqual({r['harness'] for r in p['skill_summary']},set(usage_trend.HARNESSES))
         self.assertEqual(len(p['skill_summary']),len([r for r in p['rows'] if r['metric']=='requests']))
         self.assertIn('Skill summary',usage_trend.render(p))
 
@@ -154,6 +154,11 @@ class UsageTrend(unittest.TestCase):
         combined=self.report()
         self.assertIn({'reason':'weighting_basis_unestablished','harness':'agy','metric':'weighted'},
                       combined['diagnostics'])
+
+    def test_every_harness_without_a_weighting_basis_is_named_in_a_combined_report(self):
+        unestablished = {d['harness'] for d in self.report()['diagnostics']
+                         if d['reason'] == 'weighting_basis_unestablished'}
+        self.assertEqual(unestablished, {'codex', 'agy', 'pi'})
 
     def test_cohort_measures_recorded_columns_and_explains_absent_columns(self):
         session(self.conn,1,'root',harness='agy',output=12)

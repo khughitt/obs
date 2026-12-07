@@ -79,9 +79,9 @@ def parse_target(text: str) -> Target:
             raise ValueError(f"{text!r} is neither a session id nor a ref")
         return Target("session", text, session=text)
     home, _, rest = text.partition(":")
-    if home == "agy" and "/" not in rest:
-        raise ValueError("Antigravity session-logs needs reader support: obs-b09712")
-    if home in ("claude-code", "codex") and "/" not in rest:
+    if home in stores.READER_PENDING and "/" not in rest:
+        raise ValueError(sp.refusal(home))
+    if home in stores.READER_HARNESSES and "/" not in rest:
         raise ValueError(f"{text!r} is a harness stamp: give the bare session id")
     line = block = None
     found = _LINE_SUFFIX.search(rest)
@@ -645,9 +645,9 @@ class _Show:
         else:
             if target.kind == "session":
                 candidates = self._candidates(target.session or "")
-                if not candidates and sp.unsupported_agy_session(target.session or "", self.roots, self.facts):
-                    raise Failure("unsupported_harness",
-                                  "Antigravity session-logs needs reader support: obs-b09712")
+                unreadable = None if candidates else sp.unreadable_session(target.session or "", self.roots, self.facts)
+                if unreadable is not None:
+                    raise Failure("unsupported_harness", sp.refusal(unreadable))
                 view = [c for c in candidates if c.relation == "own"]
                 self.alias = not view and any(c.relation == "alias" for c in candidates)
             else:

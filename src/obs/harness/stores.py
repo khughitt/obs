@@ -9,11 +9,16 @@ import subprocess
 from obs import decoder
 
 
-HARNESSES = ("claude-code", "codex", "agy")
-INDEX_HARNESSES = HARNESSES + ("pi",)
-DECODED = INDEX_HARNESSES
+# obs's one harness registry: every harness obs indexes, reports and selects with
+# --harness. HQ's pinned decoder owns each harness's native records; what obs keeps per
+# harness is listed here, so adding a harness starts in this file.
+HARNESSES = ("claude-code", "codex", "agy", "pi")
+LABELS = {"claude-code": "Claude Code", "codex": "Codex", "agy": "Antigravity", "pi": "Pi"}
 # Reader support follows a separate producer profile.
 READER_HARNESSES = ("claude-code", "codex")
+# The harnesses the decoder has no reader profile for yet, each with the obs task that
+# adds it to session-logs.
+READER_PENDING = {"agy": "obs-b09712", "pi": "obs-cf54d7"}
 # The reader's wire labels an explicit file of no known format "unknown"; the reader
 # accepts that label so it can report the file as an unknown format.
 READER_WIRE = READER_HARNESSES + ("unknown",)
@@ -56,7 +61,7 @@ def declared_roots(env, harnesses) -> list[Store]:
         homes = payload.get("homes")
         if not isinstance(homes, dict) or not homes:
             raise ValueError("expected a nonempty homes object")
-        by_harness = {harness: [] for harness in INDEX_HARNESSES}
+        by_harness = {harness: [] for harness in HARNESSES}
         paths = set()
         for name, entry in homes.items():
             try:
@@ -66,7 +71,7 @@ def declared_roots(env, harnesses) -> list[Store]:
                 kinds = ("live", "archived") if harness == "codex" else ("live",)
                 stores = entry["stores"]
                 if (not name or name == "file" or any(char in name for char in ":/\0")
-                        or harness not in INDEX_HARNESSES or profile not in ("personal", "work")
+                        or harness not in HARNESSES or profile not in ("personal", "work")
                         or not isinstance(stores, dict) or set(stores) != set(kinds)):
                     raise ValueError("invalid home name, harness, profile or store kinds")
                 for kind in kinds:

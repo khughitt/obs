@@ -93,6 +93,10 @@ class UsageOverview(unittest.TestCase):
         self.assertIn('Codex | sessions 0 | rated 0',text)
         self.assertNotIn('Claude Code |',text)
 
+    def test_every_public_harness_has_a_heading(self):
+        for harness, name in (('agy', 'Antigravity'), ('pi', 'Pi')):
+            self.assertIn(f'{name} | sessions 0 | rated 0', self.render(overview_payload([], (harness,))))
+
     def test_zero_is_observed_but_zero_baseline_change_is_unknown(self):
         row=self.requests(overview_payload([(0,1,None,0),(10,1,1,1)]))
         self.assertIn('5 req',row)

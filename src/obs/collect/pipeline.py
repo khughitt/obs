@@ -72,7 +72,7 @@ def _candidate_headers(env, discovered, files, vanished):
     if not sources:
         return {}
     headers = decoder.header(env, CHECKOUT, sources,
-                             roots=[row for row in discovered if row["object"] == "root"], harnesses=stores.DECODED)
+                             roots=[row for row in discovered if row["object"] == "root"], harnesses=stores.HARNESSES)
     peeked = {}
     for header in headers:
         path = Path(header["path"])
@@ -393,7 +393,7 @@ def run(state_dir, env, harnesses, project, full, now_ms, clock=None, replay=Non
         raise ValueError("Supply both index_client and discovered")
     owns_client = index_client is None
     if discovered is None:
-        if any(h in stores.DECODED for h in harnesses):
+        if harnesses:
             discovered = stores.discover(env, CHECKOUT, harnesses=harnesses)
         else:
             discovered = []
@@ -406,7 +406,7 @@ def run(state_dir, env, harnesses, project, full, now_ms, clock=None, replay=Non
     if owns_client and harnesses:
         roots = [{key: row[key] for key in ("harness", "path")}
                  for row in discovered if row["object"] == "root"]
-        index_client = IndexClient(env, CHECKOUT, decoder.pinned_revision(CHECKOUT), roots=roots, harnesses=stores.DECODED)
+        index_client = IndexClient(env, CHECKOUT, decoder.pinned_revision(CHECKOUT), roots=roots, harnesses=stores.HARNESSES)
     with ExitStack() as owned:
         if owns_client and index_client is not None:
             owned.enter_context(index_client)
@@ -580,7 +580,7 @@ def _run(state_dir, env, harnesses, project, full, now_ms, clock, pairs, *,
                 sessions["resolved" if resolved else "unresolved"] = count
             report["sessions"] = sessions
             report["skills"] = {"coverage": {h: "native" if declarations[h]["features"]["native_skill_events"] else "inferred" for h in harnesses}}
-            complete = (set(harnesses) == set(stores.INDEX_HARNESSES) and project is None and not pairs
+            complete = (set(harnesses) == set(stores.HARNESSES) and project is None and not pairs
                         and report["names"]["status"] == "ok")
             # Verify owned decoder shutdown under the writer lock before publishing success.
             close_client()

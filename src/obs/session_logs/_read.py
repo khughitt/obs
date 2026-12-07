@@ -17,6 +17,7 @@ from typing import Any, Iterator
 
 from obs import decoder
 from obs.decoder import FileOutput
+from obs.harness import stores
 from obs.session_logs import _place as sp
 from obs.session_logs._lines import FileRead, Place, cut, lines, ref
 from obs.session_logs import _roles
@@ -144,8 +145,9 @@ def explicit_entry(given: str, client) -> Entry:
         raise Failure("unreadable_input", f"{given}: {type(error).__name__}: {error}") from error
     output = client.request([{"path": given, "size": size, "read_path": str(path.absolute())}], roots=[])[0]
     if output.status == "unknown_format":
-        if decoder.detect_explicit_format(client.root, path.absolute(), size) == "agy":
-            raise Failure("unsupported_harness", "Antigravity session-logs needs reader support: obs-b09712")
+        found = decoder.detect_explicit_format(client.root, path.absolute(), size)
+        if found in stores.READER_PENDING:
+            raise Failure("unsupported_harness", sp.refusal(found))
         raise Failure("unknown_format", f"no record in {path} matches a known format")
     if output.status != "ok":
         raise Failure("unreadable_input", f"{given}: {output.status}")
@@ -230,8 +232,8 @@ def _has_original_line(output: FileOutput, line: str, copy_kind: str) -> bool:
 
 def decoded(output: FileOutput, place: Place, raw: bool = False, *, root=None, origins=None) -> FileRead:
     """Keep normalized turn evidence in memory and project the historical stream on emission."""
-    if place.harness == 'agy':
-        raise ValueError('Antigravity session-logs needs reader support: obs-b09712')
+    if place.harness not in stores.READER_HARNESSES:
+        raise ValueError(sp.refusal(place.harness))
     wire_root = f"{root.observed['root']['home']}:{root.path.name}" if root is not None else None
 
     def local(value):

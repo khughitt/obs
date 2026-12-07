@@ -122,7 +122,7 @@ class AgyPipelineTests(unittest.TestCase):
         self.assertEqual(conn.execute('SELECT session_id FROM sessions').fetchall(), [(SESSION,)])
 
     def test_default_population_is_complete_and_keeps_each_harness_separate(self):
-        report = self.run_index(harnesses=list(stores.INDEX_HARNESSES))
+        report = self.run_index(harnesses=list(stores.HARNESSES))
         self.assertEqual(report['files']['agy']['indexed'], 2)
         self.assertEqual(report['files']['claude-code']['indexed'], 0)
         self.assertIsNone(report['files']['claude-code']['nonhuman_user_events'])
@@ -166,13 +166,22 @@ class AgyPipelineTests(unittest.TestCase):
         self.assertEqual(conn.execute('SELECT subagent FROM sessions WHERE session_id = ?',
                                       (SESSION,)).fetchone(), (1,))
 
-    def test_cli_accepts_added_index_and_report_dimension(self):
-        for verb in ('index', 'report'):
-            args = cli.build_parser().parse_args([verb, *(['usage-trend'] if verb == 'report' else []), '--harness', 'agy'])
-            self.assertEqual(args.harness, 'agy')
+    def test_cli_accepts_every_public_harness_for_index_and_report(self):
+        for harness in stores.HARNESSES:
+            for verb in ('index', 'report'):
+                args = cli.build_parser().parse_args([verb, *(['usage-trend'] if verb == 'report' else []), '--harness', harness])
+                self.assertEqual(args.harness, harness)
 
     def test_spend_population_remains_qualified_two_harnesses(self):
         self.assertEqual(baseline.SPEND_HARNESSES, ('claude-code', 'codex'))
+
+    def test_session_logs_refuses_pi_at_record_boundaries(self):
+        with self.assertRaisesRegex(ValueError, 'Pi session-logs needs reader support: obs-cf54d7'):
+            _roles.published({'harness': 'pi'}, {})
+        with self.assertRaisesRegex(ValueError, 'obs-cf54d7'):
+            _sessions.session_object(None, SimpleNamespace(place=Place('pi', 'file', None, 'explicit', 'x', self.paths[0])), None)
+        with self.assertRaisesRegex(ValueError, 'obs-cf54d7'):
+            _read.decoded(None, Place('pi', 'file', None, 'explicit', 'x', self.paths[0]))
 
     def test_session_logs_refuses_added_harness_at_all_boundaries(self):
         out = io.StringIO(); err = io.StringIO()

@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 import os
 from pathlib import Path
 
+from obs.harness import stores
 from obs.session_logs import _place as sp
 from obs.session_logs._lines import FileRead, ref
 
@@ -47,8 +48,8 @@ def session_object(read: FileRead | None, candidate: sp.Candidate, facts: sp.Ind
     a `child_to_parent` link with basis `index`, a separate entry, so a disagreement shows
     both. Models: every value and basis the file records, the child's `.meta.json` model as
     `requested`. `roots` places `read_path` and an alias's target home-relative."""
-    if candidate.place.harness == 'agy':
-        raise ValueError('Antigravity session-logs needs reader support: obs-b09712')
+    if candidate.place.harness not in stores.READER_HARNESSES:
+        raise ValueError(sp.refusal(candidate.place.harness))
     place = candidate.place
     row = None
     if candidate.file_id is not None:

@@ -139,11 +139,11 @@ def main():
         pruned_units = chosen[: len(chosen) // 2]
         with db.pinned_harness_extractors(harness, (STAMP,)):
             now = time.time_ns() // 1_000_000
-            pipeline.run(state, env, stores.INDEX_HARNESSES, None, False, now, declarations=declarations)
+            pipeline.run(state, env, stores.HARNESSES, None, False, now, declarations=declarations)
             for unit in pruned_units:
                 for path in unit:
                     (live / path.relative_to(source_dir)).unlink()
-            pipeline.run(state, env, stores.INDEX_HARNESSES, None, False, now + 1, declarations=declarations)
+            pipeline.run(state, env, stores.HARNESSES, None, False, now + 1, declarations=declarations)
         baseline, baseline_counts, baseline_sessions = rows(state)
         pruned = [str(live / path.relative_to(source_dir)) for unit in pruned_units for path in unit]
         pruned_subagents = ([str(live / path.relative_to(source_dir))

@@ -157,7 +157,7 @@ class Fixture:
                 self._write("claude-code", offset, sid, rows)
 
     def index(self, at):
-        pipeline.run(self.state, self.env, list(stores.INDEX_HARNESSES), None, False, at_ms(at),
+        pipeline.run(self.state, self.env, list(stores.HARNESSES), None, False, at_ms(at),
                    clock=lambda: at_ms(at) + 1000, declarations=DECLARATIONS)
 
     def overrides(self, extra):

@@ -96,11 +96,11 @@ class SchemaFiveTests(unittest.TestCase):
 
     def test_only_a_full_run_is_complete(self):
         env = tasks_stub(self.root)
-        pipeline.run(self.state, env, list(stores.INDEX_HARNESSES), None, False, 1000,
+        pipeline.run(self.state, env, list(stores.HARNESSES), None, False, 1000,
                      clock=lambda: 2000, declarations=DECLARATIONS)
         pipeline.run(self.state, env, ["codex"], None, False, 3000, clock=lambda: 4000, declarations=DECLARATIONS)
         pipeline.run(self.state, env, list(stores.HARNESSES), "obs", False, 5000, clock=lambda: 6000, declarations=DECLARATIONS)
-        pipeline.run(self.state, env, list(stores.HARNESSES), None, False, 7000,
+        pipeline.run(self.state, env, list(stores.HARNESSES[:-1]), None, False, 7000,
                      clock=lambda: 8000, declarations=DECLARATIONS)
         conn = db.open_index(self.state)
         self.addCleanup(conn.close)

@@ -133,7 +133,7 @@ class _DecoderSession:
 
     def open(self):
         if self.client is None:
-            self.client = IndexClient(self.env, self.checkout, self.revision, roots=self.roots, harnesses=stores.DECODED)
+            self.client = IndexClient(self.env, self.checkout, self.revision, roots=self.roots, harnesses=stores.HARNESSES)
             self.client.__enter__()
         return self.client
 

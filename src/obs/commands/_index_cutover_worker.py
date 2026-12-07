@@ -16,6 +16,12 @@ import tempfile
 import time
 from unittest.mock import patch
 
+# The harness population the frozen cutover and index-window pilots were recorded over
+# (pilots.index_window.WINDOW_HARNESSES). Kept here because the worker imports `obs` from
+# a frozen build that may predate that constant; Pi joined obs's public harnesses later
+# (obs-5cff80) and stays outside these pilots.
+WINDOW_HARNESSES = ('claude-code', 'codex', 'agy')
+
 
 def _bind(now_ms, hostname):
     observed = {'now_ms': now_ms, 'hostname': hostname, 'time_reads': 0, 'host_reads': 0}
@@ -408,16 +414,19 @@ def _pipeline(job):
         if (info.st_size != entry['size'] or sha.hexdigest() != entry['sha256']
                 or {'device': info.st_dev, 'inode': info.st_ino} != entry['identity']):
             raise ValueError('materialized source span/identity differs')
-    harnesses = list(stores.HARNESSES)
+    harnesses = list(WINDOW_HARNESSES)
     expected_roots = {harness: sorted(row['path'] for row in job['roots'] if row['harness'] == harness)
                       for harness in harnesses}
-    actual_roots = {key: sorted(map(str, value)) for key, value in stores.store_roots(env).items()}
+    actual_roots = {key: sorted(map(str, value)) for key, value in stores.store_roots(env, harnesses=harnesses).items()}
     if expected_roots != actual_roots:
         raise ValueError('declared roots do not cover actual pipeline roots')
     # Both frozen builds own normalized discovery for every harness. The selected
     # population includes labelled copies, which the collector then skips.
     from obs.harness import metadata
-    discovered = stores.discover(env, Path(job['checkout']))
+    # A build whose population is already the window's (7a2804ce and its peers) predates
+    # discover's `harnesses` parameter; only a grown population needs pinning.
+    pinned = {} if tuple(stores.HARNESSES) == WINDOW_HARNESSES else {'harnesses': harnesses}
+    discovered = stores.discover(env, Path(job['checkout']), **pinned)
     listed = stores.discovered_files(discovered)  # Refuses failed roots and sources.
     found = {str(path) for path in listed} | {row['path'] for row in discovered
                                               if row['object'] == 'file' and row.get('copy') is not None}
@@ -471,11 +480,11 @@ def _pipeline(job):
 def _live_pipeline(job):
     """One production update of a scratch backup, with this worker's bound clock/host."""
     from obs.collect import pipeline
-    from obs.harness import metadata, stores
+    from obs.harness import metadata
     state = Path(job['state'])
     if (state / 'index.sqlite').exists():
         _reset_run_log(state, job['now_ms'])
-    report = pipeline.run(state, dict(os.environ), list(stores.HARNESSES), None, False,
+    report = pipeline.run(state, dict(os.environ), list(WINDOW_HARNESSES), None, False,
                           job['now_ms'], clock=lambda: job['now_ms'],
                           declarations=metadata.declarations(dict(os.environ), Path(job['checkout'])))
     if report['tasks']['failed'] or report['names']['status'] != 'ok' or 'skipped' in report.get('outcomes', {}):

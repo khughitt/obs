@@ -3,7 +3,7 @@ import collections
 import datetime as dt
 from zoneinfo import ZoneInfo
 
-from obs.harness.stores import HARNESSES
+from obs.harness.stores import HARNESSES, LABELS
 from obs.views import style
 from obs.views.table import display_width, wrap_display
 
@@ -232,7 +232,7 @@ def render(payload, *, width, painter=style.PLAIN):
         rows=[r for r in payload['rows'] if r['harness']==harness]
         changes_by_metric={r['metric']:r for r in payload['changes'] if r['harness']==harness}
         cohort_rows=[r for r in rows if r['metric']=='requests']
-        name={'claude-code': 'Claude Code', 'codex': 'Codex', 'agy': 'Antigravity'}[harness]
+        name=LABELS[harness]
         identity=painter.harness(harness)
         lines.append((f"{name} | sessions {sum(r['n_sessions'] for r in cohort_rows)} | "
                       f"rated {sum(r['n_rated'] for r in cohort_rows)}",

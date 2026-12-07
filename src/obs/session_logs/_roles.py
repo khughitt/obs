@@ -1,12 +1,15 @@
 """Published reader roles are policy over normalized origin evidence."""
 
+from obs.harness import stores
+from obs.session_logs import _place
+
 _TYPED = frozenset({'command_name', 'bash_input'})
 _LOCAL_OUTPUT = frozenset({'local_command_stdout', 'local_command_stderr', 'bash_stdout', 'bash_stderr'})
 
 
 def published(record: dict, header: dict) -> tuple[str, str]:
-    if record['harness'] == 'agy':
-        raise ValueError('Antigravity session-logs needs reader support: obs-b09712')
+    if record['harness'] not in stores.READER_HARNESSES:
+        raise ValueError(_place.refusal(record['harness']))
     role, rule = record['role'], record['rule']
     origin = record.get('origin')
     if origin is None or role in {'assistant', 'tool_call', 'tool_output', 'metadata'} or rule == 'kind':

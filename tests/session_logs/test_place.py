@@ -97,6 +97,8 @@ class PlaceTest(unittest.TestCase):
                                  "archived": str(home / "codex/archive")}},
             "antigravity": {"harness": "agy", "profile": "personal", "path": str(home),
                     "stores": {"live": str(home / "agy/brain")}},
+            "pi": {"harness": "pi", "profile": "personal", "path": str(home),
+                   "stores": {"live": str(home / "pi/sessions")}},
         }
         env = {"HOME": str(self.home), "PATH": registry_command(self.tmp, homes)}
         roots = sp.roots(env)
@@ -165,6 +167,8 @@ class PlaceTest(unittest.TestCase):
                      "stores": {"live": str(live), "archived": str(work / "old")}},
             "agy": {"harness": "agy", "profile": "personal", "path": str(personal),
                     "stores": {"live": str(personal / "brain")}},
+            "pi": {"harness": "pi", "profile": "personal", "path": str(personal),
+                   "stores": {"live": str(personal / "pi-sessions")}},
         }
         env = {"HOME": str(self.home), "PATH": registry_command(self.tmp, homes)}
         code, objects, stderr = run_cli(["search", "--all-time", "--copies", "--harness", "codex"],

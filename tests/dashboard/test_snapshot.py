@@ -41,13 +41,13 @@ class Snapshot(unittest.TestCase):
     def test_harnesses_is_the_shared_constant(self):
         self.assertIs(snapshot.HARNESSES, stores.HARNESSES)
 
-    def test_index_only_pi_rows_keep_the_existing_usage_table_available(self):
+    def test_pi_rows_enter_the_usage_table(self):
         for file_id, harness in ((1, "codex"), (2, "pi")):
             add_file(self.conn, file_id, harness)
             add_session(self.conn, file_id, harness, "session", "a", NOW - 2000, NOW - 1000)
             add_turn(self.conn, file_id, harness, "session", "response", 1, NOW - 1500)
         tables = self.build()["tables"]
-        self.assertEqual({row[1] for row in tables["usage"]["rows"]}, {"codex"})
+        self.assertEqual({row[1] for row in tables["usage"]["rows"]}, {"codex", "pi"})
         self.assertEqual({row[0] for row in tables["coverage"]["rows"]}, {"codex", "pi"})
 
     def setUp(self):

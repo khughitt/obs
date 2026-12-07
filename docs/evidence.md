@@ -105,12 +105,14 @@ installed launcher.
 decoder. The reader applies its published role and turn policy to normalized
 evidence; the `session-logs/1` format and classifier version remain unchanged.
 The default index selects Claude Code, Codex, Antigravity and Pi and honors
-their store overrides. The explicit index selectors accept Claude Code, Codex
-and Antigravity. The reader requests those three harnesses at their declared
+their store overrides; `--harness` selects any one of them, and `stores.HARNESSES`
+is the one list obs keeps. The reader requests the same harnesses at their declared
 default roots, using the caller's `HOME` or the account home when it is unset.
 The index's store overrides do not apply to the reader. Only Claude Code and
 Codex roots become reader sources. Discovered Antigravity IDs let the reader
-refuse those sessions even without an index entry. The decoder client rejects
+refuse those sessions even without an index entry. The pinned decoder publishes no
+filename identity for Pi files, so the reader refuses a Pi session only once it is
+indexed; before that, a Pi session id finds no candidate. The decoder client rejects
 discovery responses outside the caller's accepted harness set.
 
 The Claude Code, Codex, Antigravity and Pi index routes consume the pinned decoder's discovery,
@@ -227,10 +229,13 @@ and (for harnesses that declare `origin_kinds`; null otherwise) nonhuman user ev
 for each decoded harness. These diagnostics describe coverage, not a claim that
 unknown events were human work.
 
-Antigravity has no decoder reader profile yet, so `session-logs` refuses its
-selection; its message cites the maintainer's private tracking task (obs-b09712,
-with producer prerequisite hq-4f12db). Index coverage therefore does not imply
-transcript-reader coverage. Antigravity spend is not yet qualified (privately
+Antigravity and Pi have no decoder reader profile yet, so `session-logs` refuses
+their selection, harness stamps and sessions through one rule for every harness
+outside the reader set; each message cites the maintainer's private tracking task
+(Antigravity obs-b09712, with producer prerequisite hq-4f12db; Pi obs-cf54d7, with
+hq-a58b1d). An explicit Pi file reads as an unknown format, because the pinned
+decoder's format detection does not recognize Pi. Index coverage therefore does not
+imply transcript-reader coverage. Antigravity spend is not yet qualified (privately
 tracked as obs-7cd8ba); spend monitoring keeps its separate Claude Code/Codex
 population.
 
