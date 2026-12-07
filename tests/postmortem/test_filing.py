@@ -119,6 +119,14 @@ class Client(unittest.TestCase):
         self.assertEqual(self.file()['outcome'],'reused')
         self.assertEqual(self.fake.adds,1)
 
+    def test_files_concise_title_and_confirms_the_id_returned_by_tasks_add(self):
+        result=self.file()
+        self.assertEqual(result['outcome'],'created',result)
+        [command]=[args for args in self.fake.calls if 'add' in args]
+        self.assertEqual(command[command.index('add')+1],f'Investigate activity for {A}')
+        self.assertEqual(command[command.index('--long-title')+1],f'Investigate excessive activity for {A}')
+        self.assertIn('--tldr',command)
+
     def test_duplicates_warning_and_nonobject_results_refuse_writes(self):
         for field in ('warning','nonobject'):
             setattr(self.fake,field,True)
@@ -309,10 +317,10 @@ class Client(unittest.TestCase):
         self.assertFalse(self.state.exists())
         self.assertEqual(self.fake.adds,0)
 
-    def test_add_response_with_wrong_metadata_is_unknown_and_keeps_landed_id(self):
+    def test_wrong_metadata_after_add_is_unknown_and_keeps_landed_id(self):
         def changed(args, **kwargs):
             result=self.fake(args,**kwargs)
-            if 'add' in args:
+            if 'show' in args and args[args.index('show')+1] != A:
                 body=json.loads(result.stdout)
                 body['task']['body']=metadata_block(B,[B])
                 result.stdout=json.dumps(body)

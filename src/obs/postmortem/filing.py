@@ -433,17 +433,23 @@ def file_one(candidate, profile, settings, state_dir, env, *, run=subprocess.run
         # The saved body and its membership/time bounds survive a retry's newer profile.
         if len(original['initial_body'].encode()) >= 128*1024:
             raise Invalid('trigger_body_exceeds_tasks_argument_limit')
-        command = ['tasks', '-C', observed['project']['root'], 'add', original['title'],
+        tracker = ['tasks', '-C', observed['project']['root']]
+        command = [*tracker, 'add', f'Investigate activity for {key}',
+                   '--long-title', original['title'], '--tldr', 'Review excessive recorded activity',
                    '--source', original['source'], '--body', original['initial_body'],
                    '--priority', '1', '--size', 'm', '--complexity', 'mid',
                    '--process', 'direct', '--origin', 'agent', '--json']
         try:
             added, warning = _call(command, env, run, allow_warnings=True)
-            task = added.get('task')
-            if (not isinstance(task, dict) or not metadata.TASK_ID.fullmatch(task.get('id', ''))
+            if (not isinstance(added.get('id'), str) or not metadata.TASK_ID.fullmatch(added['id'])
+                    or added.get('action') not in ('created', 'reused')):
+                raise Invalid('invalid_add_response')
+            landed_id = added['id']
+            shown, _ = _call([*tracker, 'show', landed_id, '--json'], env, run)
+            task = shown.get('task')
+            if (not isinstance(task, dict) or task.get('id') != landed_id
                     or task.get('source') != original['source']):
                 raise Invalid('invalid_add_response')
-            landed_id = task['id']
             original['add_result'] = {'id': landed_id, 'source': task['source']}
             try:
                 if metadata.metadata(task.get('body')) != original['metadata']:

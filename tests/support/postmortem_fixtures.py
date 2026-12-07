@@ -173,7 +173,7 @@ class FakeTasks:
                 if self.timeout_after_add:
                     self.timeout_after_add=False
                     raise subprocess.TimeoutExpired(args,30)
-                body={'task':copy.deepcopy(created),'warnings':['commit_deferred'] if self.add_warning else []}
+                body={'id':key,'action':'created','warnings':['commit_deferred'] if self.add_warning else []}
             else:
                 raise AssertionError(args)
         if self.warning:

@@ -132,8 +132,9 @@ changes require reindexing. Unknown creation stops further effects for that proj
 
 ## Original trigger record and repair
 
-Investigation source is obs:postmortem:<source-task-id> across all statuses; its fixed
-title identifies the same source. Duplicate sources/task warnings block new effects.
+Investigation source is obs:postmortem:<source-task-id> across all statuses. The
+short title identifies the source task and the long title preserves the trigger
+wording. Duplicate sources and task warnings block new effects.
 The original body contains the trigger profile, decision, membership, index identity
 and prior deductions, without raw transcript content. A body at or above 128 KiB
 fails before creation. The single obs-postmortem/1 JSON fence requires exactly:
@@ -148,7 +149,8 @@ fails before creation. The single obs-postmortem/1 JSON fence requires exactly:
 
 Malformed/duplicate fields, unsupported methods and ambiguous/missing blocks leave
 coverage unknown. Before add, a private postmortem-results record preserves the
-original body/hash/metadata; afterward it records the validated ID and outcome.
+original body/hash/metadata. After add, the filer checks the task returned by
+`tasks show` against the original source and metadata before recording the outcome.
 A cache alone proves no task exists. Retries reconcile via authoritative source
 lookup, keep the original body, and block on conflicting H/C.
 
