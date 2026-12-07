@@ -149,7 +149,7 @@ def build_index(test, home: Path, state: Path, now_ms: int) -> None:
     env["TASK_FIXTURE"] = str(write_task_fixture(root / "tasks.json"))
     env["TASK_LOG"] = str(root / "tasks.log")
     state_dir = Path(state) / "obs"
-    pipeline.run(state_dir, env, list(stores.INDEX_HARNESSES), None, False, now_ms, declarations=DECLARATIONS)
+    pipeline.run(state_dir, env, list(stores.HARNESSES), None, False, now_ms, declarations=DECLARATIONS)
     from obs.index import db
     conn = db.open_index_readonly(state_dir)
     try:

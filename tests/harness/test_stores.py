@@ -52,3 +52,15 @@ class DiscoveredFilesTests(unittest.TestCase):
         for row in (bad_root, bad_file):
             with self.subTest(row=row), self.assertRaises(decoder.DecoderError):
                 stores.discovered_files([row])
+
+
+class RegistryTests(unittest.TestCase):
+    def test_every_public_harness_is_indexed_labelled_and_overridable(self):
+        self.assertEqual(stores.HARNESSES, ("claude-code", "codex", "agy", "pi"))
+        self.assertEqual(set(stores.LABELS), set(stores.HARNESSES))
+        self.assertEqual(set(stores.OVERRIDES), set(stores.HARNESSES))
+
+    def test_every_harness_is_readable_or_names_the_task_that_adds_its_reader(self):
+        self.assertFalse(set(stores.READER_HARNESSES) & set(stores.READER_PENDING))
+        self.assertEqual(set(stores.READER_HARNESSES) | set(stores.READER_PENDING), set(stores.HARNESSES))
+        self.assertEqual(stores.READER_PENDING, {"agy": "obs-b09712", "pi": "obs-cf54d7"})

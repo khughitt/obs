@@ -33,12 +33,12 @@ def run(args, mode: str) -> int:
         try:
             # Keep the naming batch and readiness rows in the same recorded snapshot.
             with db.read_snapshot(conn):
-                # Filename claims come from the reader profile; agy has none.
+                # Filename claims come from the reader profile, which agy and pi lack.
                 files = [dict(zip(('path', 'harness', 'read_path'), row)) for row in
                          conn.execute('SELECT path, harness, read_path FROM files')
                          if row[1] in stores.READER_HARNESSES]
-                claims = decoder.filename_claims(os.environ, CHECKOUT, files,
-                                                roots=stores.configured_roots(os.environ),
+                roots = stores.configured_roots(os.environ, harnesses=stores.READER_HARNESSES)
+                claims = decoder.filename_claims(os.environ, CHECKOUT, files, roots=roots,
                                                 harnesses=stores.READER_HARNESSES)
                 payload = readiness.state(conn, time.time_ns() // 1_000_000, filename_claims=claims)
         except (OSError, sqlite3.Error, ValueError, DecoderError) as error:
@@ -52,7 +52,7 @@ def run(args, mode: str) -> int:
     try:
         state_dir = state.state_dir(args)
         declarations = metadata.declarations(os.environ, CHECKOUT)
-        harnesses = [args.harness] if args.harness else list(stores.INDEX_HARNESSES)
+        harnesses = [args.harness] if args.harness else list(stores.HARNESSES)
         report = pipeline.run(state_dir, os.environ, harnesses, args.project, args.full,
                             time.time_ns() // 1_000_000, replay=args.replay, declarations=declarations)
     except lock.Busy as error:
@@ -124,11 +124,10 @@ def run(args, mode: str) -> int:
             f"/history_without_outcomes={counts['history_without_outcomes']}"
             for harness, counts in report["files"].items()))
         for harness, counts in report["files"].items():
-            if harness in stores.DECODED:
-                print(f"evidence {harness} role_unknown={counts['role_unknown']} "
-                      f"mirrors_skipped={counts['mirrors_skipped']} "
-                      f"side_input_redecodes={counts['side_input_redecodes']} "
-                      f"nonhuman_user_events={json.dumps(counts['nonhuman_user_events'], sort_keys=True)}")
+            print(f"evidence {harness} role_unknown={counts['role_unknown']} "
+                  f"mirrors_skipped={counts['mirrors_skipped']} "
+                  f"side_input_redecodes={counts['side_input_redecodes']} "
+                  f"nonhuman_user_events={json.dumps(counts['nonhuman_user_events'], sort_keys=True)}")
         print("tasks " + " ".join(
             f"{key}={value}" for key, value in report["tasks"].items()))
         tt = report['tt']

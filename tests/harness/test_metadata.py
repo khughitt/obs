@@ -49,7 +49,7 @@ class Declarations(unittest.TestCase):
                 def build(data):
                     return snapshot.snapshot(conn, state, NOW, 30, TZ, env, 'fixture',
                         run_names=empty_resolve, declarations=data)['sections']['skills']['evidence']
-                baseline = {'claude-code': 'observed', 'codex': 'inferred', 'agy': 'inferred'}
+                baseline = {'claude-code': 'observed', 'codex': 'inferred', 'agy': 'inferred', 'pi': 'inferred'}
                 self.assertEqual(build(DECLARATIONS), baseline)
                 changed = copy.deepcopy(DECLARATIONS)
                 changed['claude-code']['features']['native_skill_events'] = False

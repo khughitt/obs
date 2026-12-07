@@ -486,9 +486,9 @@ class _Run:
         elif self.scope == "session":
             entries = self._session_files(q.session)
             for item in self.sessions:
-                if not item["candidates"] and sp.unsupported_agy_session(item["id"], self.roots_all, self.facts):
-                    raise Failure("unsupported_harness",
-                                  "Antigravity session-logs needs reader support: obs-b09712")
+                unreadable = None if item["candidates"] else sp.unreadable_session(item["id"], self.roots_all, self.facts)
+                if unreadable is not None:
+                    raise Failure("unsupported_harness", sp.refusal(unreadable))
         elif self.scope == "task":
             ids = list(dict.fromkeys([s["session"] for s in self.stamps] +
                                      [r["session_id"] for r in self.task_rows]))

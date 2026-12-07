@@ -16,7 +16,7 @@ import time
 
 from obs.harness import stores
 from obs.decoder import Client, DecoderError
-from obs.session_logs._place import UnsupportedHome
+from obs.session_logs._place import UnsupportedHome, refusal
 from obs.session_logs import _query as sq
 from obs.session_logs import _read as sr
 from obs.session_logs import _show as sw
@@ -89,7 +89,7 @@ def _parser() -> _Parser:
     s.add_argument("pattern", nargs="?", metavar="PATTERN")
     s.add_argument("--regex", action="store_true", help="PATTERN is a Python regular expression")
     s.add_argument("--case", action="store_true", help="match case-sensitively")
-    s.add_argument("--harness", action="append", default=[], choices=("claude-code", "codex", "agy"))
+    s.add_argument("--harness", action="append", default=[], choices=stores.HARNESSES)
     s.add_argument("--home", action="append", default=[])
     s.add_argument("--profile", action="append", default=[], choices=("personal", "work"))
     s.add_argument("--store", action="append", default=[], choices=sq.STORES)
@@ -183,8 +183,9 @@ def parse(argv: list[str]) -> tuple[sq.Query | Show, bool]:
     """The search Query or the Show, and whether to render it pretty. A usage error raises
     Usage."""
     args = _parser().parse_args(argv)
-    if getattr(args, 'harness', None) and 'agy' in args.harness:
-        raise Usage('Antigravity session-logs needs reader support: obs-b09712')
+    for harness in getattr(args, 'harness', None) or ():
+        if harness not in stores.READER_HARNESSES:
+            raise Usage(refusal(harness))
     if args.verb == "show":
         return _show(args), args.pretty
     if args.all_time and args.since:

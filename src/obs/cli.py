@@ -7,6 +7,7 @@ import sys
 
 from obs.commands import baseline, cleanup, dashboard, dates, drift, env, evals, findings
 from obs.commands import index, ingest, join, outcomes, postmortem, report, spend, sweep
+from obs.harness import stores
 from obs.postmortem import metadata
 from obs.views import style
 from obs.reports import runner
@@ -71,7 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
     index_command = commands.add_parser("index", help="index local harness transcripts",
                                         parents=[globals_parser], formatter_class=_WideFormatter)
     index_command.add_argument("--full", action="store_true", help="re-read every present file")
-    index_command.add_argument("--harness", choices=("claude-code", "codex", "agy"))
+    index_command.add_argument("--harness", choices=stores.HARNESSES)
     index_command.add_argument("--project", help="index only sessions resolved to this prefix")
     index_command.add_argument("--replay", nargs=2, action="append", type=Path,
                                metavar=("ARCHIVE_DIR", "ORIGINAL_ROOT"),
@@ -89,7 +90,7 @@ def build_parser() -> argparse.ArgumentParser:
     report_command.add_argument("view", choices=runner.PUBLIC_VIEWS,
                                 help="context, growth, cache, calibration, skills, cost, quiet, hooks, tests, recurrences, doc_findings, long_doing, profile, usage-trend, trace, or lore-context")
     report_command.add_argument("--project")
-    report_command.add_argument("--harness", choices=("claude-code", "codex", "agy"))
+    report_command.add_argument("--harness", choices=stores.HARNESSES)
     report_command.add_argument("--since", type=dates.when, metavar="WHEN",
                                 help="a calendar date, or a count of days or weeks back from today")
     report_command.add_argument("--until", type=dates.when, metavar="WHEN",
@@ -282,7 +283,7 @@ def build_parser() -> argparse.ArgumentParser:
     env_parsers["diff"].add_argument("--baseline", action="store_true",
                                      help="add the unstamped sessions' host baseline as a separate section")
     env_parsers["diff"].add_argument("--project", help="only sessions resolved to this prefix")
-    env_parsers["diff"].add_argument("--harness", choices=("claude-code", "codex", "agy", "pi"))
+    env_parsers["diff"].add_argument("--harness", choices=stores.HARNESSES)
     for action in ("diff", "components"):
         env_parsers[action].add_argument("--since", type=dates.when, metavar="WHEN",
                                          help="a calendar date, or a count of days or weeks back from today")

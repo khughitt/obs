@@ -205,8 +205,8 @@ per-skill rows: a cohort with no recorded skill has mean 0 and an empty bucket h
 none. A missing recorded occurrence does not prove a skill was never loaded. All
 observed main harness versions and unknown-version counts are retained per bucket.
 
-Antigravity is an indexed harness and a report/usage-trend dimension. Its cache-write
-and thinking fields are declared absent: values remain unmeasured, with
+Antigravity and Pi are indexed harnesses and report/usage-trend dimensions. Their
+cache-write and thinking fields are declared absent: values remain unmeasured, with
 `token_input_not_recorded` diagnostics, while recorded input, output, cache-read
 and composed context stay eligible. The same holds outside usage-trend: `cache`
 shows `-` for `cache_write_after_first` and `bust_turns`, `cost` and `profile` show
@@ -220,7 +220,7 @@ The illustrative Claude weighted proxy uses input + 1.25 * cache write +
 0.1 * cache read + 5 * output, where input excludes cache writes. It is distinct
 from the cost report's uncached input + output billing proxy (which includes
 writes in uncached input). Neither is a currency invoice or provider plan meter.
-Codex and Antigravity weighting stay unavailable until a basis is established; this says
+Codex, Antigravity and Pi weighting stay unavailable until a basis is established; this says
 nothing about its observed cache-write field support. Comparisons are historical
 associations and do not establish that instruction or context growth caused a
 regression in quality.

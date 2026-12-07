@@ -40,7 +40,8 @@ class DashboardUsageAbsence(unittest.TestCase):
         found = {m['harness']: (m['available'], m['reason']) for m in self.snap['measures']
                  if m['measure'] == 'cache_write_tokens'}
         self.assertEqual(found, {'claude-code': (True, None), 'codex': (True, None),
-                                 'agy': (False, 'Antigravity does not record cache-write tokens')})
+                                 'agy': (False, 'Antigravity does not record cache-write tokens'),
+                                 'pi': (False, 'Pi does not record cache-write tokens')})
 
     def test_apply_measures_computes_measure_catalog_once_per_table(self):
         import copy

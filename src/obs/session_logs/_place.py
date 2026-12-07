@@ -44,12 +44,18 @@ class Root:
 CHECKOUT = Path(__file__).resolve().parents[3]
 
 
-def _agy_identity(row: dict) -> str | None:
-    if row.get("object") != "file" or row.get("harness") != "agy":
+def refusal(harness: str) -> str:
+    """Why session-logs cannot read `harness` yet, naming the task that adds its reader."""
+    return f"{stores.LABELS[harness]} session-logs needs reader support: {stores.READER_PENDING[harness]}"
+
+
+def _unreadable_identity(row: dict) -> tuple[str, str] | None:
+    """The session id a discovered file of a harness without a reader names, if any."""
+    if row.get("object") != "file" or row.get("harness") not in stores.READER_PENDING:
         return None
     ident = row.get("filename_identity")
     value = ident.get("conversation") if isinstance(ident, dict) else None
-    return value if isinstance(value, str) else None
+    return (value, row["harness"]) if isinstance(value, str) else None
 
 
 def roots(env: dict, client=None) -> list[Root]:
@@ -61,8 +67,9 @@ def roots(env: dict, client=None) -> list[Root]:
     if ({path: row["harness"] for path, row in observed_roots.items()}
             != {path: store.harness for path, store in declarations.items()}):
         raise decoder.DecoderError("The decoder did not report the HQ-declared store roots")
-    unsupported = {ident for row in found if (ident := _agy_identity(row)) is not None}
-    unsupported_homes = {store.home for store in declarations.values() if store.harness == "agy"}
+    unsupported = dict(ident for row in found if (ident := _unreadable_identity(row)) is not None)
+    unsupported_homes = {store.home: store.harness for store in declarations.values()
+                         if store.harness in stores.READER_PENDING}
     roots = []
     for path, entry in declarations.items():
         if entry.harness in stores.READER_HARNESSES:
@@ -87,8 +94,10 @@ class UnsupportedHome(ValueError):
 
 
 def require_readable_homes(homes, roots):
-    if roots and roots[0].observed.get("unsupported_homes", set()).intersection(homes):
-        raise UnsupportedHome("Antigravity session-logs needs reader support: obs-b09712")
+    unreadable = roots[0].observed.get("unsupported_homes", {}) if roots else {}
+    for home in homes:
+        if home in unreadable:
+            raise UnsupportedHome(refusal(unreadable[home]))
 
 
 def state_dir(given: str | None, env: dict) -> Path:
@@ -117,7 +126,7 @@ class IndexFacts:
     # never placed, only counted, with the first OUTSIDE_SAMPLE paths kept.
     rows_outside_roots: int = 0
     outside_root_paths: list[str] = field(default_factory=list)
-    unsupported_sessions: set[str] = field(default_factory=set)
+    unsupported_sessions: dict[str, str] = field(default_factory=dict)
 
 
 _FILES = ("SELECT file_id, harness, path, read_path, missing_since_ms, byte_offset, size, "
@@ -180,8 +189,9 @@ def read_index(obs_state: Path, now_ms: int, roots: list[Root], task_ids: list[s
                      for row in conn.execute(_FILES.format(read), stores.READER_HARNESSES)}
             sessions = [dict(row)
                         for row in conn.execute(_SESSIONS.format(read), stores.READER_HARNESSES)]
-            unsupported = {row[0] for row in conn.execute(
-                "SELECT DISTINCT session_id FROM sessions WHERE harness = 'agy'")}
+            unsupported = dict(conn.execute(
+                f"SELECT DISTINCT session_id, harness FROM sessions WHERE harness NOT IN ({read})",
+                stores.READER_HARNESSES).fetchall())
             last = conn.execute(
                 "SELECT MAX(finished_ms) FROM index_runs WHERE complete = 1").fetchone()[0]
             task_rows = {task_id: [] for task_id in task_ids}
@@ -214,10 +224,13 @@ def read_index(obs_state: Path, now_ms: int, roots: list[Root], task_ids: list[s
                       task_rows, len(outside), sorted(outside)[:OUTSIDE_SAMPLE], unsupported)
 
 
-def unsupported_agy_session(session_id: str, roots: list[Root], facts: IndexFacts) -> bool:
-    """Whether `session_id` names a discovered or indexed Antigravity conversation."""
-    return session_id in facts.unsupported_sessions or any(
-        session_id in root.observed.get("unsupported_sessions", ()) for root in roots)
+def unreadable_session(session_id: str, roots: list[Root], facts: IndexFacts) -> str | None:
+    """The harness without a reader whose discovered or indexed session `session_id` names."""
+    for known in (facts.unsupported_sessions,
+                  *(root.observed.get("unsupported_sessions", {}) for root in roots)):
+        if session_id in known:
+            return known[session_id]
+    return None
 
 
 @dataclass

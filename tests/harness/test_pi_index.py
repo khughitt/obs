@@ -237,7 +237,18 @@ class PiIndex(unittest.TestCase):
                           "agy": "inferred", "pi": "inferred"})
         conn = self.open_index()
         self.assertEqual(conn.execute("SELECT complete FROM index_runs").fetchone(), (1,))
-        self.assertEqual(self.cli("index", "--harness", "pi").returncode, 2)
+
+    def test_pi_is_a_public_index_and_report_harness(self):
+        self.native()
+        report = self.index("--harness", "pi")
+        self.assertEqual(set(report["files"]), {"pi"})
+        self.assertEqual(report["files"]["pi"]["indexed"], 1)
+        conn = self.open_index()
+        self.assertEqual(conn.execute("SELECT DISTINCT harness FROM sessions").fetchall(), [("pi",)])
+        run = self.cli("report", "usage-trend", "--harness", "pi", "--days", "30", "--json")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn({"reason": "weighting_basis_unestablished", "harness": "pi", "metric": "weighted"},
+                      json.loads(run.stdout)["diagnostics"])
 
     def test_pi_does_not_break_dashboard_or_usage_trend(self):
         self.native()
@@ -249,6 +260,14 @@ class PiIndex(unittest.TestCase):
                                  run_names=empty_resolve, declarations=declarations)
         self.assertTrue("usage" in snap["tables"], snap["sections"])
         self.assertTrue("usage_trends" in snap["tables"], snap["sections"])
+        usage = snap["tables"]["usage"]
+        self.assertIn("pi", {row[usage["columns"].index("harness")] for row in usage["rows"]})
+        pi = {m["measure"]: (m["available"], m["reason"]) for m in snap["measures"] if m["harness"] == "pi"}
+        self.assertEqual(pi["turns"], (True, None))
+        for name in ("tool_calls", "skill_calls", "tool_errors", "failed_calls", "truncated_outputs",
+                     "questions", "questions_with_rec", "rec_accepted", "failure_labels"):
+            self.assertEqual(pi[name], (False, "Pi tool calls are not decoded"), name)
+        self.assertEqual(pi["cache_write_tokens"], (False, "Pi does not record cache-write tokens"))
         report = usage_trend.report(conn, start_ms=START, now_ms=NOW, tz=timezone.utc,
                                     declarations=declarations)
         self.assertIn("rows", report)

@@ -80,6 +80,7 @@ are installed by obs, and observer failure changes no guard decision.
 obs index --json
 obs index --harness codex --project demo --json
 obs index --harness agy --json
+obs index --harness pi --json
 obs index --full --json
 obs index --replay ARCHIVE_DIR ORIGINAL_ROOT --json
 ```

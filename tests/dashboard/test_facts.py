@@ -73,7 +73,8 @@ class Facts(unittest.TestCase):
         found = {h: snapshot.measure(h, "failure_labels", declarations=DECLARATIONS) for h in snapshot.HARNESSES}
         self.assertEqual({h: (m["available"], m["reason"]) for h, m in found.items()},
                          {"claude-code": (True, None), "codex": (True, None),
-                          "agy": (False, "Antigravity failure modes are not classified")})
+                          "agy": (False, "Antigravity failure modes are not classified"),
+                          "pi": (False, "Pi tool calls are not decoded")})
 
     def test_skill_rows_keep_their_kind(self):
         skills = dicts(snapshot.facts(self.conn, "skills", declarations=DECLARATIONS))

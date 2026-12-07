@@ -17,6 +17,9 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
+# The harnesses this study's pilot samples and requires, fixed when the study was built;
+# Pi joined obs's public harnesses later (obs-5cff80) and is outside the study.
+STUDY_HARNESSES = ('claude-code', 'codex', 'agy')
 sys.path.insert(0, str(ROOT / 'src'))
 
 from obs.harness import activity_runs
@@ -263,7 +266,7 @@ def _migrate(out, env, mode):
         selected = available
         if mode == 'pilot':
             selected = []
-            for harness in sorted(stores.HARNESSES):
+            for harness in sorted(STUDY_HARNESSES):
                 candidates = sorted((f for f in available if f['harness'] == harness and f['old_active'] > 0
                                      and f['missing_since_ms'] is None and not f['partial_tail'] and f['span_stable']),
                                     key=lambda f: (f['size'], f['file_id']))
@@ -296,7 +299,7 @@ def _migrate(out, env, mode):
                 if f['harness'] not in index_clients:
                     index_clients[f['harness']] = clients.enter_context(IndexClient(
                         env, ROOT, decoder.pinned_revision(ROOT), roots=_decoder_roots(env, f['harness'], selected),
-                        harnesses=stores.DECODED))
+                        harnesses=stores.HARNESSES))
                 parsed = db.index_file(conn, f['harness'], Path(f['path']), None,
                     asof, full=True, read_path=path,
                     adapter_factory=lambda source: IndexAdapter(index_clients[f['harness']], source,
@@ -745,7 +748,7 @@ def _study(source_state, output, env, mode, baseline=None):
                                   'coverage':snapshot['coverage']},'activation_approved':False}
                 if mode == 'pilot':
                     payload['complete'] = (migration['scalar_parity']
-                        and {f['harness'] for f in migration['files']} == set(stores.HARNESSES)
+                        and {f['harness'] for f in migration['files']} == set(STUDY_HARNESSES)
                         and all(f['eligible_ticks'] and f['stable_during_parse'] for f in migration['files']))
                     payload['profile_verdict'] = {'available':profile is not None,
                         'measurement_availability':profile['measurement_availability'] if profile else 'no_tasks'}

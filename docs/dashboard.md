@@ -111,6 +111,9 @@ truncating any selection, and old snapshots need rebuilding for the new panel.
 A session's failed calls show each call's stored mode and kind; a dash for both
 means unlabelled, and for kind alone that the mode does not settle it
 (see [evidence](evidence.md)), and `failure_labels` is unavailable for Antigravity.
+A harness whose declaration names no tool kinds has no tool calls indexed, so its
+tool, skill, question, failed-call, truncation and failure-label measures are
+unavailable rather than zero; Pi is such a harness at the current decoder pin.
 
 The panel defaults to first-response context. Its metric selector changes the raw
 mean plot (labelled in the metric's units) and a separate dimensionless adjusted

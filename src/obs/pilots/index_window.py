@@ -12,6 +12,10 @@ from obs.pilots import _index_inputs
 from obs.work import registry, task_records
 from obs.timing import tt_runs
 
+# The harness population the frozen cutover and index-window pilots were recorded over;
+# Pi joined obs's public harnesses later (obs-5cff80) and stays outside them.
+WINDOW_HARNESSES = ('claude-code', 'codex', 'agy')
+
 
 def _bound(value):
     encoded = json.dumps(value, sort_keys=True, separators=(',', ':')).encode()
@@ -20,7 +24,7 @@ def _bound(value):
 
 def observe_stores(env, checkout):
     """S: every source path's stat plus producer-resolved effective side fingerprints."""
-    discovered = stores.discover(env, checkout)
+    discovered = stores.discover(env, checkout, harnesses=WINDOW_HARNESSES)
     stores.discovered_files(discovered)  # Fail on incomplete discovery, including mirrors.
     roots = sorted({row['path'] for row in discovered if row['object'] == 'root'})
     transcripts = {}

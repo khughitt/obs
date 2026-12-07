@@ -101,7 +101,7 @@ def lore_context_view(args, state_dir, env, *, now_ms):
     conn = db.open_index_readonly(state_dir)
     try:
         with db.read_snapshot(conn), IndexClient(env, CHECKOUT, pinned_revision(CHECKOUT), roots=native_roots,
-                                                 harnesses=stores.DECODED) as client:
+                                                 harnesses=stores.HARNESSES) as client:
             indexed_pi = {sid: True for (sid,) in conn.execute("SELECT session_id FROM sessions WHERE harness = 'pi'")}
             receipt = lore_context.capture(
                 conn, since_ms=dates.since_ms(args.since), until_ms=dates.until_ms(args.until),

@@ -55,7 +55,7 @@ class StoreFixture:
 
     def run(self, *, project=None, replay=None, complete=False):
         self.now += 1000
-        harnesses = list(stores.INDEX_HARNESSES) if complete else ["codex"]
+        harnesses = list(stores.HARNESSES) if complete else ["codex"]
         return pipeline.run(self.state, self.env, harnesses, project, False, self.now,
                             replay=replay, declarations=DECLARATIONS)
 

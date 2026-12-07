@@ -66,7 +66,7 @@ def cached_declarations(checkout: Path, revision: str) -> dict:
 
 
 def _declarations(view):
-    checked = {harness: _decoded(harness, view['harnesses'][harness]) for harness in stores.DECODED}
+    checked = {harness: _decoded(harness, view['harnesses'][harness]) for harness in stores.HARNESSES}
     return checked
 
 

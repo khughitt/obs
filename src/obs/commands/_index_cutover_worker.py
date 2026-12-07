@@ -394,6 +394,7 @@ def _pipeline(job):
     from obs.collect import pipeline
     from obs.harness import stores
     from obs.index import db
+    from obs.pilots.index_window import WINDOW_HARNESSES
     state = Path(job['state'])
     env = dict(os.environ)
     _read(job['dependencies']['tt'])
@@ -408,10 +409,10 @@ def _pipeline(job):
         if (info.st_size != entry['size'] or sha.hexdigest() != entry['sha256']
                 or {'device': info.st_dev, 'inode': info.st_ino} != entry['identity']):
             raise ValueError('materialized source span/identity differs')
-    harnesses = list(stores.HARNESSES)
+    harnesses = list(WINDOW_HARNESSES)
     expected_roots = {harness: sorted(row['path'] for row in job['roots'] if row['harness'] == harness)
                       for harness in harnesses}
-    actual_roots = {key: sorted(map(str, value)) for key, value in stores.store_roots(env).items()}
+    actual_roots = {key: sorted(map(str, value)) for key, value in stores.store_roots(env, harnesses=harnesses).items()}
     if expected_roots != actual_roots:
         raise ValueError('declared roots do not cover actual pipeline roots')
     # Both frozen builds own normalized discovery for every harness. The selected
@@ -471,11 +472,12 @@ def _pipeline(job):
 def _live_pipeline(job):
     """One production update of a scratch backup, with this worker's bound clock/host."""
     from obs.collect import pipeline
-    from obs.harness import metadata, stores
+    from obs.harness import metadata
+    from obs.pilots.index_window import WINDOW_HARNESSES
     state = Path(job['state'])
     if (state / 'index.sqlite').exists():
         _reset_run_log(state, job['now_ms'])
-    report = pipeline.run(state, dict(os.environ), list(stores.HARNESSES), None, False,
+    report = pipeline.run(state, dict(os.environ), list(WINDOW_HARNESSES), None, False,
                           job['now_ms'], clock=lambda: job['now_ms'],
                           declarations=metadata.declarations(dict(os.environ), Path(job['checkout'])))
     if report['tasks']['failed'] or report['names']['status'] != 'ok' or 'skipped' in report.get('outcomes', {}):

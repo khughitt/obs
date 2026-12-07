@@ -18,6 +18,9 @@ METRICS=('start_context','context_per_request','requests','active_min','subagent
          'output','cache_write','cache_read','weighted')
 
 SKILL_COVERAGE='recorded occurrences; true absence unknown'
+# The illustrative weighting is Claude Code's alone (_usage_cohort); every other harness
+# reports that it has no established basis.
+UNWEIGHTED=tuple(h for h in HARNESSES if h!='claude-code')
 
 
 def collect(conn, *, start_ms, now_ms, declarations):
@@ -232,10 +235,8 @@ def summarize(facts, *, start_ms, now_ms, tz, project=None,harness=None,bucket='
                  (harness is None or d.get('harness',harness)==harness) and
                  start_ms<=d.get('at_ms',start_ms)<=now_ms and
                  ('session' not in d or d['session'] in keys or d['reason'] in ('orphan_child','cycle_child'))]
-    if harness in (None,'codex'):
-        diagnostics.append({'reason':'weighting_basis_unestablished','harness':'codex','metric':'weighted'})
-    if harness in (None,'agy'):
-        diagnostics.append({'reason':'weighting_basis_unestablished','harness':'agy','metric':'weighted'})
+    diagnostics.extend({'reason':'weighting_basis_unestablished','harness':h,'metric':'weighted'}
+                       for h in UNWEIGHTED if harness in (None,h))
     if harness in (None,'claude-code'):
         diagnostics.append({'reason':'illustrative_weighting','harness':'claude-code',
             'coefficients':{'input':1,'cache_write':1.25,'cache_read':0.1,'output':5},

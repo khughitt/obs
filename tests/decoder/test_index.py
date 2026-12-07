@@ -254,10 +254,10 @@ for line in sys.stdin:
         self.assertEqual(sorted((row['harness'], row['path']) for row in rows if row['object'] == 'file'),
                          [('agy', str(agy)), ('claude-code', str(claude))])
         with self.assertRaisesRegex(DecoderError, 'unsupported discovery harness'):
-            decoder.discover(env, ROOT, home=self.home, harnesses=stores.HARNESSES)
+            decoder.discover(env, ROOT, home=self.home, harnesses=stores.READER_HARNESSES)
         from support.hq_homes import hq_path
         index_rows = stores.discover({**env, 'PATH': hq_path(env['PATH'])}, ROOT,
-                                     harnesses=stores.INDEX_HARNESSES)
+                                     harnesses=stores.HARNESSES)
         self.assertEqual({row['harness'] for row in index_rows if row['object'] == 'root'},
                          {'claude-code', 'codex', 'agy', 'pi'})
 
