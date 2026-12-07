@@ -1,5 +1,6 @@
-"""Park notes exactly as the park run conditions candidate of tasks (tasks-285422) wrote
-them in an isolated fixture store (`tasks park` with the flags named in each comment).
+"""Park notes exactly as the tasks CLI wrote them in an isolated fixture store
+(`tasks park` with the flags named in each comment; quiet/pin shapes from tasks-285422,
+decision-only and dependency-wait shapes from tasks-251c13).
 Strings are verbatim note texts; `parked (` is the only part the importer anchors on."""
 
 QUIET_DEFAULT = "parked (waiting on user, quiet; idle, 30 min): next a"          # --reason quiet --minutes 30
@@ -17,3 +18,13 @@ REVIEW_PINNED_DECISION = ("parked (waiting on user, review; pin main@e5feb249, d
                           "85f5a1c0-655a-498f-9ec9-3d0af25d93df): next i")
 DEPENDENCY_TWO_PINS = ("parked (waiting on agent, dependency; pin main@e5feb249[src/a.rs], "
                        "zz:dev@e5feb249[src/(b).rs]): next j")
+REVIEW_DECISION_ONLY = ("parked (waiting on user, review, decision "
+                        "0451668e-c216-4339-873e-703205d87453): next l")
+DEPENDENCY_OPEN_DEPS = ("parked (waiting on agent, dependency; open deps: aa-faedb2, aa-c45471): next m")
+DEPENDENCY_ON_DECISION = ("parked (waiting on agent, dependency; on decision "
+                          "aa-faedb2:ea926ac3-2143-49fa-8766-332303564ef0): next n")
+DEPENDENCY_OPEN_DEPS_AND_ON_DECISION = ("parked (waiting on agent, dependency; open deps: aa-faedb2; "
+                                        "on decision aa-faedb2:ea926ac3-2143-49fa-8766-332303564ef0): next o")
+DEPENDENCY_PIN_OPEN_DEPS_AND_ON_DECISION = ("parked (waiting on agent, dependency; pin main@78f53b1d[a.rs]; "
+                                            "open deps: aa-faedb2; on decision "
+                                            "aa-faedb2:ea926ac3-2143-49fa-8766-332303564ef0): next p")

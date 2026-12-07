@@ -906,7 +906,38 @@ class QuietEvidenceTests(unittest.TestCase):
         self.assertEqual(parse_recipe("tty, 7 min; pin a@b; pin c"), {"minutes": 7})
         self.assertIsNone(parse_recipe("monitors off; pin main@e5feb249"))
         self.assertIsNone(parse_recipe("idle, 35 min; pin"))
+        self.assertIsNone(parse_recipe("idle, 35 min; pin "))
         self.assertIsNone(parse_recipe("idle, 35 min;pin main@e5feb249"))
+        self.assertIsNone(parse_recipe("unattended, 5 min"))
+
+    def test_next_step_with_parenthetical_colon_does_not_swallow_recipe(self):
+        events, diagnostics = self.events(
+            "parked (waiting on user, quiet; idle, 40 min): verify (a): then (b): done",
+            "parked (waiting on user, quiet; idle, 35 min; pin main@e5feb249[src/(b).rs]): "
+            "verify (a): then (b): done")
+        self.assertEqual(json.loads(events[0]["detail"]),
+                         {"minutes": 40, "needs": "idle", "reason": "quiet", "waiting_on": "user"})
+        self.assertEqual(json.loads(events[1]["detail"]),
+                         {"minutes": 35, "needs": "idle", "reason": "quiet", "waiting_on": "user"})
+        self.assertEqual(diagnostics, [])
+
+    def test_decision_only_and_dependency_wait_park_notes_form_clean_park_events(self):
+        for text, waiting_on, reason in (
+                (park_notes.REVIEW_DECISION_ONLY, "user", "review"),
+                (park_notes.DEPENDENCY_OPEN_DEPS, "agent", "dependency"),
+                (park_notes.DEPENDENCY_ON_DECISION, "agent", "dependency"),
+                (park_notes.DEPENDENCY_OPEN_DEPS_AND_ON_DECISION, "agent", "dependency"),
+                (park_notes.DEPENDENCY_PIN_OPEN_DEPS_AND_ON_DECISION, "agent", "dependency")):
+            with self.subTest(text=text):
+                events, diagnostics = self.events(text)
+                self.assertEqual(events[0]["kind"], "park")
+                self.assertEqual(json.loads(events[0]["detail"]),
+                                 {"waiting_on": waiting_on, "reason": reason})
+                self.assertEqual(diagnostics, [])
+                self.assertEqual(events[0]["session_key"], "codex:s1")
+        for bad in ("open deps: ", "open deps: not-an-id", "on decision aa-faedb2:not-a-uuid"):
+            with self.subTest(bad=bad):
+                self.assertIsNone(parse_recipe(bad))
 
     def test_candidate_quiet_parks_keep_their_estimate(self):
         legacy = {"waiting_on": "user", "reason": "quiet"}

@@ -20,8 +20,13 @@ LIFECYCLE = ("start", "park", "done", "drop")
 TASKS_VERB_VALUED = {
     "start": frozenset({"-C", "--color"}),
     "note": frozenset({"-C", "--color"}),
-    "park": frozenset({"-C", "--color", "--waiting-on", "--reason", "--complexity",
-                       "--needs", "--require", "--pin", "--minutes"}),
+    "park": frozenset({
+        "-C", "--color", "--waiting-on", "--reason", "--complexity",
+        "--needs", "--require", "--pin", "--minutes",
+        "--decision", "--decision-kind", "--decision-origin", "--decision-text",
+        "--artifact-repo", "--artifact-path", "--artifact-commit", "--artifact-sha256",
+        "--by", "--source", "--on-decision",
+    }),
     "done": frozenset({"-C", "--color"}),
     "drop": frozenset({"-C", "--color"}),
 }

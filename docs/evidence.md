@@ -69,14 +69,17 @@ resume supersedes an old park. Ambiguous or incomplete relationships remain expl
 
 ### Park notes
 
-The importer reads the parenthetical of a `parked (waiting on <who>[, <reason>][; <recipe>]): <next step>`
+The importer reads the parenthetical of a
+`parked (waiting on <who>[, <reason>][; <recipe>][, decision <uuid>]): <next step>`
 note the task tracker writes. The recipe is the declared run requirements, then the
-estimate, then optional pin text, comma-separated and ending at the first `): `:
+estimate, then optional pin text, or dependency-wait clauses (`open deps: ...`,
+`on decision <task>:<uuid>`), ending at the first `): `:
 
 ```text
 parked (waiting on user, quiet; idle, tty, 40 min): <next step>
 parked (waiting on user, quiet; idle, 35 min; pin main@e5feb249[src/(b).rs,src/a.rs]): <next step>
-parked (waiting on agent, dependency; pin main@e5feb249): <next step>
+parked (waiting on user, review, decision 0451668e-c216-4339-873e-703205d87453): <next step>
+parked (waiting on agent, dependency; open deps: aa-faedb2; on decision aa-faedb2:ea926ac3-2143-49fa-8766-332303564ef0): <next step>
 ```
 
 - Requirements are the tracker's badges: `idle`, one of `tty`, `tty-preferred` or `wayland`,
@@ -87,12 +90,15 @@ parked (waiting on agent, dependency; pin main@e5feb249): <next step>
   historical recipe: `idle` gives `idle`, and `idle, tty` or the historical `headless` give
   `headless`. Any other requirement list reports no `needs`; the estimate is kept.
 - Pin text follows the first `; pin ` (or is the whole recipe when the park has no
-  requirements) and is read as opaque text. It is never parsed, stored or reported, and a
-  watched path may hold `)`. A pin on a non-quiet park has no estimate and is not
-  `unrecognized_recipe`.
-- The lifecycle command reader treats `--require` and `--pin` (repeatable) as value-taking
-  options of `park`, like the historical `--needs`, so the task id after them still
-  associates the command with the park.
+  requirements) and is read as opaque text. Dependency-wait clauses (`open deps: ...`,
+  `on decision <task>:<uuid>`) and trailing `, decision <uuid>` links are likewise read
+  as opaque metadata: never parsed, stored or reported, and never `unrecognized_recipe`.
+  A watched path may hold `)`.
+- The lifecycle command reader treats every value-taking option of `park` (including
+  `--require`, `--pin`, `--on-decision`, `--decision`, `--decision-kind`, `--decision-origin`,
+  `--decision-text`, `--artifact-repo`, `--artifact-path`, `--artifact-commit`,
+  `--artifact-sha256`, `--by`, `--source`, and the historical `--needs`) as value-taking,
+  so the task id after them still associates the command with the park.
 
 ## Transcripts, calls and responses
 

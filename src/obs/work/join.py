@@ -33,7 +33,17 @@ CLOSE_TEXTS = {"done", "dropped"}
 RECURRING_RE = re.compile(r"completed; next due \d{4}-\d{2}-\d{2}")
 # The recipe runs to the first `): `: a pin summary may hold `)` in a watched path, but
 # neither a ref, a path nor a project prefix can hold a colon followed by a space.
-PARK_RE = re.compile(r"parked \(waiting on (user|agent)(?:, ([a-z]+))?(?:; (.*?))?\): (.*)", re.S)
+# Human-request parks append `, decision <uuid>` right before `): ` with or without a recipe.
+UUID_RE = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+PARK_RE = re.compile(
+    rf"parked \(waiting on (user|agent)(?:, ([a-z]+))?(?:; (.*?))?(?:, decision {UUID_RE})?\): (.*)",
+    re.S,
+)
+OPEN_DEPS_RE = re.compile(r"open deps: [a-z0-9]+-[0-9a-f]{6}(?:, [a-z0-9]+-[0-9a-f]{6})*")
+ON_DECISION_RE = re.compile(rf"on decision [a-z0-9]+-[0-9a-f]{{6}}:{UUID_RE}")
+DEPENDENCY_WAIT_RE = re.compile(
+    rf"(?:{OPEN_DEPS_RE.pattern}(?:; {ON_DECISION_RE.pattern})?|{ON_DECISION_RE.pattern})"
+)
 NOT_BEFORE_RE = re.compile(
     r"(?:on or after|not before|>=)\s*(\d{4}-\d{2}-\d{2}"
     r"(?:T[0-9:.]+(?:Z|[+-]\d{2}:\d{2}))?)(?![\w:+-])", re.I)
@@ -135,8 +145,11 @@ def _close_kind(text: str) -> str:
 def parse_recipe(text: str) -> dict | None:
     """`needs` and `minutes` from a park recipe: historical (`idle, 40 min`, `headless`,
     `5 min`) or typed (`idle, tty, 40 min`, `records-exclusive, 10 min`), either followed by
-    `; pin <summary>`. The pin summary is opaque text. `needs` is set only where the
-    requirements equal a historical `idle` or `headless`. None when the text is none of these."""
+    `; pin <summary>`, or dependency-wait clauses (`open deps: ...`, `on decision ...`).
+    The pin summary and dependency-wait clauses are opaque text. `needs` is set only where
+    the requirements equal a historical `idle` or `headless`. None when the text is none of these."""
+    if DEPENDENCY_WAIT_RE.fullmatch(text):
+        return {}
     requirements, pin = text, None
     if text.startswith("pin "):
         requirements, pin = "", text[len("pin "):]

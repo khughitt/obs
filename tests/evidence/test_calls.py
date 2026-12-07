@@ -78,9 +78,30 @@ class Lifecycle(unittest.TestCase):
 
     def test_require_and_pin_take_values_for_park_only(self):
         # `start` has no such options, so a following task id is its positional
-        for flag in ("--require", "--pin"):
+        for flag in ("--require", "--pin", "--on-decision", "--decision"):
             self.assertEqual(ce.lifecycle(f"tasks start {flag} demo-abcdef"),
                              [{"verb": "start", "task_id": "demo-abcdef", "certain": True}])
+
+    def test_decision_and_on_decision_flags_before_task_id_keep_park_association(self):
+        expected = [{"verb": "park", "task_id": "demo-abcdef", "certain": True}]
+        decision_uuid = "0451668e-c216-4339-873e-703205d87453"
+        for command in (
+                f'tasks park --waiting-on user --reason review --decision {decision_uuid} demo-abcdef "next"',
+                'tasks park --waiting-on user --reason approval --decision-kind approval '
+                '--decision-origin agent --decision-text "Approve spec" '
+                '--artifact-repo records --artifact-path docs/spec.md '
+                '--artifact-commit 0123456789abcdef0123456789abcdef01234567 '
+                '--by worker --source "relayed note" demo-abcdef "next"',
+                'tasks park --waiting-on user --reason approval --decision-kind approval '
+                '--decision-origin agent --decision-text "Approve file" '
+                '--artifact-path docs/spec.md '
+                f'--artifact-sha256 {"a" * 64} demo-abcdef "next"',
+                f'tasks park --waiting-on agent --reason dependency --on-decision aa-faedb2:{decision_uuid} '
+                'demo-abcdef "next"',
+                f'tasks park --reason dependency --on-decision aa-faedb2:{decision_uuid} '
+                '--pin main@78f53b1d:a.rs demo-abcdef "next"'):
+            with self.subTest(command=command):
+                self.assertEqual(ce.lifecycle(command), expected)
 
 
 class Places(unittest.TestCase):
