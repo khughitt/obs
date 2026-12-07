@@ -16,6 +16,12 @@ import tempfile
 import time
 from unittest.mock import patch
 
+# The harness population the frozen cutover and index-window pilots were recorded over
+# (pilots.index_window.WINDOW_HARNESSES). Kept here because the worker imports `obs` from
+# a frozen build that may predate that constant; Pi joined obs's public harnesses later
+# (obs-5cff80) and stays outside these pilots.
+WINDOW_HARNESSES = ('claude-code', 'codex', 'agy')
+
 
 def _bind(now_ms, hostname):
     observed = {'now_ms': now_ms, 'hostname': hostname, 'time_reads': 0, 'host_reads': 0}
@@ -394,7 +400,6 @@ def _pipeline(job):
     from obs.collect import pipeline
     from obs.harness import stores
     from obs.index import db
-    from obs.pilots.index_window import WINDOW_HARNESSES
     state = Path(job['state'])
     env = dict(os.environ)
     _read(job['dependencies']['tt'])
@@ -418,7 +423,7 @@ def _pipeline(job):
     # Both frozen builds own normalized discovery for every harness. The selected
     # population includes labelled copies, which the collector then skips.
     from obs.harness import metadata
-    discovered = stores.discover(env, Path(job['checkout']))
+    discovered = stores.discover(env, Path(job['checkout']), harnesses=harnesses)
     listed = stores.discovered_files(discovered)  # Refuses failed roots and sources.
     found = {str(path) for path in listed} | {row['path'] for row in discovered
                                               if row['object'] == 'file' and row.get('copy') is not None}
@@ -473,7 +478,6 @@ def _live_pipeline(job):
     """One production update of a scratch backup, with this worker's bound clock/host."""
     from obs.collect import pipeline
     from obs.harness import metadata
-    from obs.pilots.index_window import WINDOW_HARNESSES
     state = Path(job['state'])
     if (state / 'index.sqlite').exists():
         _reset_run_log(state, job['now_ms'])

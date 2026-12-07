@@ -110,8 +110,9 @@ is the one list obs keeps. The reader requests the same harnesses at their decla
 default roots, using the caller's `HOME` or the account home when it is unset.
 The index's store overrides do not apply to the reader. Only Claude Code and
 Codex roots become reader sources. Discovered Antigravity IDs let the reader
-refuse those sessions even without an index entry; Pi files name no session in
-their path, so the reader refuses an indexed Pi session. The decoder client rejects
+refuse those sessions even without an index entry. The pinned decoder publishes no
+filename identity for Pi files, so the reader refuses a Pi session only once it is
+indexed; before that, a Pi session id finds no candidate. The decoder client rejects
 discovery responses outside the caller's accepted harness set.
 
 The Claude Code, Codex, Antigravity and Pi index routes consume the pinned decoder's discovery,
