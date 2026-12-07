@@ -423,7 +423,10 @@ def _pipeline(job):
     # Both frozen builds own normalized discovery for every harness. The selected
     # population includes labelled copies, which the collector then skips.
     from obs.harness import metadata
-    discovered = stores.discover(env, Path(job['checkout']), harnesses=harnesses)
+    # A build whose population is already the window's (7a2804ce and its peers) predates
+    # discover's `harnesses` parameter; only a grown population needs pinning.
+    pinned = {} if tuple(stores.HARNESSES) == WINDOW_HARNESSES else {'harnesses': harnesses}
+    discovered = stores.discover(env, Path(job['checkout']), **pinned)
     listed = stores.discovered_files(discovered)  # Refuses failed roots and sources.
     found = {str(path) for path in listed} | {row['path'] for row in discovered
                                               if row['object'] == 'file' and row.get('copy') is not None}
