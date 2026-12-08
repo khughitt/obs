@@ -30,7 +30,7 @@ import pathlib
 import sys
 import tomllib
 
-VALUE_KINDS = {"none", "string", "int", "path", "ref", "when", "age", "enum"}
+VALUE_KINDS = {"none", "string", "int", "path", "ref", "when", "age", "time", "enum"}
 IMPLIED_EVERYWHERE = {"--json", "--pretty", "--color", "-h", "--help"}
 IMPLIED_AT_ROOT = {"-V", "--version"}
 
@@ -90,8 +90,8 @@ def _argparse_kind(action):
 
 def argparse_rows(parser, path=(), summary=None, *, tier="typed"):
     """The live surface of an argparse parser tree. A subparser's help is its summary,
-    its own description when it has no help; a `type=` callable named ref, when, or
-    age declares that value kind; Path and int map. The parser is never modified."""
+    its own description when it has no help; a `type=` callable named ref, when,
+    age, or time declares that value kind; Path and int map. The parser is never modified."""
     if tier not in ("typed","automation"):
         raise ValueError(f"unknown CLI tier: {tier}")
     rows = set()

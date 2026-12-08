@@ -357,21 +357,22 @@ absolute hq history handoff. Source coverage and index age qualify every result.
 ## Failure modes by task
 
 `failures` reads each failed call once across transcript copies and attributes it
-through the response ownership cost uses (see
-[Response ownership and clocks](#response-ownership-and-clocks)). An owned call names
-its task; a shared call (several tasks own its response) and an unattributed call (no
-task window holds it) are counted beside the tasks, never spread across them, so
-`tasks` is a lower bound on how widely a mode recurs. A row whose `mode` is null
-(`unlabelled` in text) holds failed calls no label explains: calls read before
-labels, or of a harness whose failure text is not decoded. `unclassified` is a label
-that explains nothing (no rule recognised the failure, see [evidence](evidence.md)), so
-coverage counts `labelled_calls` and, apart, `classified_calls`, whose mode is neither
-null nor `unclassified`; the text's percentage is the classified share. Kind `expected` marks
-failures that are ordinary outcomes, such as a search with no match. Labels come
-from the index's failure classification; this report adds none. `--since` is the
-shared UTC-midnight bound; without it the report covers the whole index. The text
-groups modes under each harness's coverage line and shows two example tasks per mode;
-JSON carries three, with sessions and first and last call times.
+through the response ownership cost uses (see [Response ownership and
+clocks](#response-ownership-and-clocks)). An owned call names its task; a shared call
+(several tasks own its response) and an unattributed call (no task owns it: no task
+window holds its response, or it has no recorded response) are counted beside the
+tasks, never spread across them, so `tasks` is a lower bound on how widely a mode
+recurs. A row whose `mode` is null (`unlabelled` in text) holds failed calls no label
+explains: calls read before labels, from a transcript now gone, or of a harness whose
+failure text is not decoded. `unclassified` is a label that explains nothing (no rule
+recognised the failure, see [evidence](evidence.md)), so coverage counts
+`labelled_calls` and, apart, `classified_calls`, whose mode is neither null nor
+`unclassified`; the text's percentage is the classified share. Kind `expected` marks
+failures that are ordinary outcomes, such as a search with no match. Labels come from
+the index's failure classification; this report adds none. `--since` is the shared
+UTC-midnight bound; without it the report covers the whole index. The text groups
+modes under each harness's coverage line and shows two example tasks per mode; JSON
+carries three, with sessions and first and last call times.
 
 ## Outcome sources and measures
 
