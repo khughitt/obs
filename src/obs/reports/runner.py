@@ -8,6 +8,7 @@ import time
 
 from obs import quiet_hours
 from obs.reports import _hooks
+from obs.reports import _failure_modes
 from obs.reports import interruptions
 from obs.reports import quiet as quiet_report
 from obs.timing import tt_report
@@ -19,8 +20,8 @@ from obs.views import table
 # (obs-3f3dc1).
 INTERNAL_VIEWS = ('sessions_summary', 'outputs', 'interruptions')
 # Reports whose views read which token counters a harness records, or its turn owners.
-DECLARED_VIEWS = ('context', 'growth', 'cache', 'calibration', 'cost', 'tests')
-PUBLIC_VIEWS = ('context', 'growth', 'cache', 'calibration', 'skills', 'cost', 'quiet', 'hooks', 'tests',
+DECLARED_VIEWS = ('context', 'growth', 'cache', 'calibration', 'cost', 'tests', 'failures')
+PUBLIC_VIEWS = ('context', 'growth', 'cache', 'calibration', 'skills', 'cost', 'quiet', 'hooks', 'tests', 'failures',
                 'recurrences', 'doc_findings', 'long_doing', 'profile', 'usage-trend', 'trace', 'lore-context')
 
 COST_DIAGNOSTICS = {
@@ -183,6 +184,9 @@ def run_view(conn, name, project=None, harness=None, since_ms=None, now_ms=None,
     if name == 'tests':
         with apply.frozen_turn_owners(conn, declarations=declarations):
             return tt_report.report(conn, project, harness, since_ms, task_id, declarations=declarations)
+    if name == 'failures':
+        with apply.frozen_turn_owners(conn, declarations=declarations):
+            return _failure_modes.report(conn, project, harness, since_ms)
     if name == 'quiet':
         return quiet_report.assemble(conn)
     if name == 'cost':
@@ -224,6 +228,8 @@ def render(rows, *, width=None):
 
     if isinstance(rows, dict) and rows.get('view') == 'interruptions':
         return interruptions.render(rows)
+    if isinstance(rows, dict) and rows.get('view') == 'failures':
+        return _failure_modes.render(rows, width=width)
     if isinstance(rows, dict) and 'hooks' in rows:
         return _hooks.render(rows)
     if isinstance(rows, dict) and 'coverage' in rows and 'source' in rows:

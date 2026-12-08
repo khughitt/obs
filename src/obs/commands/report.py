@@ -153,7 +153,7 @@ def run(args, mode: str) -> int:
                 conn = None
                 index_unavailable = True
         else:
-            conn = (db.open_index_readonly(state_dir) if args.view in ("profile","usage-trend","trace")
+            conn = (db.open_index_readonly(state_dir) if args.view in ("profile","usage-trend","trace","failures")
                     else db.open_index(state_dir))
         try:
             if args.view == "profile":
@@ -175,7 +175,8 @@ def run(args, mode: str) -> int:
                 end = dates.until_ms(args.until) if args.until else None
                 handoff = interruptions.collect_handoff(
                     os.environ, harness=args.harness, since_ms=start, until_ms=end) if pause_view else None
-                with db.read_snapshot(conn) if pause_view and conn is not None else contextlib.nullcontext():
+                with (db.read_snapshot(conn) if (pause_view or args.view == 'failures') and conn is not None
+                      else contextlib.nullcontext()):
                     rows = runner.run_view(conn, args.view, args.project, args.harness,
                                             since_ms=start, task_id=args.task, until_ms=end, handoff=handoff, declarations=declarations)
                 if index_unavailable:

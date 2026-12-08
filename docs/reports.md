@@ -12,6 +12,7 @@ and judgments use followup-rubric-v2. Related: [evidence](evidence.md),
 obs report context --json
 obs report cost --task demo-000001 --json
 obs report tests --project demo --since 7d --json
+obs report failures --since 7d
 obs report usage-trend --days 14 --project demo --json
 obs report usage-trend --days 14 --compact
 obs report trace --task demo-000001 --json
@@ -19,7 +20,7 @@ obs outcomes report --since 30d --json
 ```
 
 Run `obs index` to refresh evidence first. Most report commands open the local
-index with its normal create/upgrade behavior; `profile`, `usage-trend` and `hooks` require a
+index with its normal create/upgrade behavior; `profile`, `usage-trend`, `failures` and `hooks` require a
 current read-only index for indexed evidence; so does `trace`. Hooks can still show available hq
 history when that index is unavailable. Outcomes reports read an existing index
 without migration. Temporary views and report parameters do not persist as a
@@ -35,6 +36,7 @@ second editable data store. No report silently opens missing source transcripts.
 | quiet | Expected idle-host recipes, observed or bounded execution intervals and claimed run notes, without splitting shared runs. |
 | hooks | Main-thread hook outcomes/durations and block rounds, plus separately qualified hq turn-pause history. |
 | tests | Logged tt invocation time, execution decisions, nonzero exits and inferred executor/task joins. |
+| failures | Failed calls by harness, failure mode and kind, ranked by the distinct tasks that own them, with calls, shared and unattributed calls, sessions, first and last call, up to three example task ids, and per-harness label, classification and ownership coverage. Session association is not cause; see [Failure modes by task](#failure-modes-by-task). |
 | recurrences | Claimed recurring tasks at least one day overdue, plus done tasks given recurrence after completion without a due timestamp. |
 | doc_findings | Claimed documentation findings and unfiled counts aging beyond the configured local threshold, with absent owners still visible. |
 | long_doing | Indexed age/recency and claimed park/wake evidence; no-start and done-on-branch are anomalies, not diagnoses of intent. |
@@ -47,6 +49,8 @@ second editable data store. No report silently opens missing source transcripts.
 session reports exclude subagents and superseded copies and select session end
 for `--since`. Cost selects tasks before narrowing owned responses by harness;
 tests selects logged run start/project/harness before exact inferred `--task`.
+Failures selects the call's time and harness, and the owning task's project (else the
+session's).
 Quiet selects the park time and the resumed window's harness. `--until` belongs
 to hooks and lore-context. Recurrences, doc_findings and long_doing accept project only; profile
 and trace require task and reject other scope filters. `--help` and usage errors keep
@@ -349,6 +353,26 @@ hook records remain unavailable. Turn-pause history separately records observed
 snapshots/terminal counters and inferred activity; counters or generic stop blocks
 alone do not prove why a task parked. OBS_HQ_PAUSE_FILE can supply an explicit
 absolute hq history handoff. Source coverage and index age qualify every result.
+
+## Failure modes by task
+
+`failures` reads each failed call once across transcript copies and attributes it
+through the response ownership cost uses (see [Response ownership and
+clocks](#response-ownership-and-clocks)). An owned call names its task; a shared call
+(several tasks own its response) and an unattributed call (no task owns it: no task
+window holds its response, or it has no recorded response) are counted beside the
+tasks, never spread across them, so `tasks` is a lower bound on how widely a mode
+recurs. A row whose `mode` is null (`unlabelled` in text) holds failed calls no label
+explains: calls read before labels, from a transcript now gone, or of a harness whose
+failure text is not decoded. `unclassified` is a label that explains nothing (no rule
+recognised the failure, see [evidence](evidence.md)), so coverage counts
+`labelled_calls` and, apart, `classified_calls`, whose mode is neither null nor
+`unclassified`; the text's percentage is the classified share. Kind `expected` marks
+failures that are ordinary outcomes, such as a search with no match. Labels come from
+the index's failure classification; this report adds none. `--since` is the shared
+UTC-midnight bound; without it the report covers the whole index. The text groups
+modes under each harness's coverage line and shows two example tasks per mode; JSON
+carries three, with sessions and first and last call times.
 
 ## Outcome sources and measures
 
