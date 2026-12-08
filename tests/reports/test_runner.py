@@ -1288,7 +1288,7 @@ class ReportTests(unittest.TestCase):
                                                "end_lo_ms": 1000, "end_ms": 10500}), (0, 10500))
 
     def test_declared_views_require_harness_declarations(self):
-        expected = ("context", "growth", "cache", "calibration", "cost", "tests")
+        expected = ("context", "growth", "cache", "calibration", "cost", "tests", "failures")
         self.assertEqual(set(runner.DECLARED_VIEWS), set(expected))
         for name in expected:
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, f"{name} requires harness declarations"):
