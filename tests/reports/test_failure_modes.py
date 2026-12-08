@@ -229,6 +229,20 @@ class FailuresCli(unittest.TestCase):
         self.assertEqual(before, list(conn.iterdump()))
         conn.close()
 
+    def test_pretty_output_is_the_failure_mode_text(self):
+        state = self.root / 'state'
+        conn = db.open_index(state)
+        add_file(conn, 1, 'codex')
+        add_session(conn, 1, 'codex', 'a', 'demo', 0, 100_000)
+        add_turn(conn, 1, 'codex', 'a', 'r1', 1, 1000)
+        add_call(conn, 1, 'codex', 'a', 'r1', 'c1', 1000, error=1)
+        conn.commit()
+        conn.close()
+        rc, out, err = self.invoke(state)
+        self.assertEqual(rc, 0, err)
+        self.assertTrue(out.startswith('Failure modes by affected task, all time (UTC)'), out)
+        self.assertIn('codex: 1 failed calls, 0 labelled, 0 classified (0%)', out)
+
     def test_missing_index_fails_without_creating_it(self):
         missing = self.root / 'absent'
         rc, out, err = self.invoke(missing, '--json')
