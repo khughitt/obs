@@ -683,10 +683,6 @@ class Placed(unittest.TestCase):
         self.assertEqual(derive.placed({"places": {}}, "s", (1000, 3000)), frozenset())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class Spans(unittest.TestCase):
     DAY = derive._Spans.WIDTH
 
@@ -715,3 +711,7 @@ class Spans(unittest.TestCase):
                 end = start + length
                 self.assertEqual(spans.overlapping(start, end),
                                  {key for key, (s, e) in found.items() if s <= end and e >= start})
+
+
+if __name__ == "__main__":
+    unittest.main()
