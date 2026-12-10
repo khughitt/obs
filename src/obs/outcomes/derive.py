@@ -247,6 +247,43 @@ def _declared(shells, writes, tasks, candidates):
     return paths
 
 
+def _sessions_by_checkout(places, sessions):
+    """Per-checkout span index: every session placed in `checkout`, from its first placement
+    there to its end. Covers every session active in an interval and placed in `checkout`
+    for that interval (including placements carried over from before the interval)."""
+    by_checkout = collections.defaultdict(dict)
+    for key, items in places.items():
+        end_ms = sessions[key]["end_ms"]
+        seen = set()
+        for at_ms, checkout in items:
+            if checkout not in seen:
+                seen.add(checkout)
+                by_checkout[checkout][key] = (at_ms, end_ms)
+    return {checkout: _Spans(spans) for checkout, spans in by_checkout.items()}
+
+
+def _index_writes(located):
+    """Located writes indexed by checkout and unresolved writes indexed by session."""
+    by_checkout = collections.defaultdict(list)
+    unresolved = collections.defaultdict(list)
+    for row in located:
+        if row["checkout"] is not None:
+            by_checkout[row["checkout"]].append(row)
+        else:
+            unresolved[row["session"]].append(row)
+    return ({checkout: _ByTime(rows) for checkout, rows in by_checkout.items()},
+            {session: _ByTime(rows) for session, rows in unresolved.items()})
+
+
+def _index_shells(shells):
+    """Shell calls that can ever count as uncleared or mkdir, indexed by session."""
+    by_session = collections.defaultdict(list)
+    for row in shells:
+        if not row["cleared"] or any(d.startswith("mkdir:") for d in row["destinations"]):
+            by_session[row["session"]].append(row)
+    return {session: _ByTime(rows) for session, rows in by_session.items()}
+
+
 def load(conn, place, now_ms):
     """The evidence bundle every outcome derivation reads. It depends on
     the index alone: a session's end is its last recorded time, never `now_ms`, which the
@@ -288,14 +325,22 @@ def load(conn, place, now_ms):
     located_places = place(_declared(shells, writes, tasks, candidates))
     resolve, locate = located_places.resolve, located_places.locate
     located = _placed_writes(writes, locate)
+    places = _places(sessions, shells, located, resolve)
+    shell_rows = [{"session": s["session"], "at_ms": s["at_ms"], "cleared": bool(s["cleared"]),
+                   "destinations": json.loads(s["destinations"]),
+                   "checkouts": _call_checkouts(s["places"], resolve)} for s in shells]
+    writes_by_checkout, unresolved_writes_by_session = _index_writes(located)
     return {"sessions": sessions, "canon": canon,
-            "active": _Spans({key: (entry["start_ms"], entry["end_ms"]) for key, entry in sessions.items()}), "parent_of": parent_of, "human_turns": human_turns,
+            "active": _Spans({key: (entry["start_ms"], entry["end_ms"]) for key, entry in sessions.items()}),
+            "sessions_by_checkout": _sessions_by_checkout(places, sessions),
+            "parent_of": parent_of, "human_turns": human_turns,
             "skills": sorted({row["skill"] for row in skill_rows}),
             "writes": _ByTime(located),
-            "places": _places(sessions, shells, located, resolve),
-            "shells": _ByTime({"session": s["session"], "at_ms": s["at_ms"], "cleared": bool(s["cleared"]),
-                               "destinations": json.loads(s["destinations"]),
-                               "checkouts": _call_checkouts(s["places"], resolve)} for s in shells),
+            "writes_by_checkout": writes_by_checkout,
+            "unresolved_writes_by_session": unresolved_writes_by_session,
+            "places": places,
+            "shells": _ByTime(shell_rows),
+            "shells_by_session": _index_shells(shell_rows),
             "commands": ok, "events": events, "tasks": tasks, "locate": locate,
             "windows": found, "holding": claims.Holding(found, parent_of),
             "factors_of": _factors_of(turns, skill_rows), "candidates": candidates}
@@ -344,12 +389,20 @@ def _task_start(bundle, task_id, fallback):
                default=fallback)
 
 
-def _checkouts(bundle, task_id, interval, recipient, claimants):
+def _checkouts(bundle, task_id, interval, recipient, claimants, claimant_places=None):
     """The task's project's checkouts its claimants in the interval, and the round's
     recipient, were placed in for the interval."""
     project = (bundle["tasks"].get(task_id) or {}).get("project")
-    keys = claimants | ({recipient} if recipient else set())
-    found = set().union(*(placed(bundle, key, interval) for key in keys))
+    found = set()
+    if claimant_places is not None:
+        for p in claimant_places.values():
+            found.update(p)
+        if recipient and recipient not in claimant_places:
+            found.update(placed(bundle, recipient, interval))
+    else:
+        keys = claimants | ({recipient} if recipient else set())
+        for key in keys:
+            found.update(placed(bundle, key, interval))
     return {checkout for checkout in found if checkout[0] == project}
 
 
@@ -365,15 +418,66 @@ def _repository_path(path, locate):
     return None if path in (".", "..") or path.startswith("../") else path
 
 
-def _placed_sessions(bundle, interval, claimants):
+def _placed_sessions(bundle, interval, claimants, roots=None, claimant_places=None):
     """The sessions active in the interval and its claimants, each with the checkouts it
-    was placed in for the interval in place of its starting checkout. A write's or shell
-    call's session is active: its bounds cover all its recorded times. A claimant need not
-    be (a window can outlast its session, a subagent inherits one), so it is added."""
-    keys = claimants | bundle["active"].overlapping(*interval)
-    return {key: {**{name: value for name, value in bundle["sessions"][key].items() if name != "checkout"},
-                  "checkouts": placed(bundle, key, interval)}
-            for key in keys}
+    was placed in for the interval in place of its starting checkout. When `roots` is given,
+    only claimants and active sessions placed in `roots` for the interval are included."""
+    if claimant_places is None:
+        claimant_places = {key: placed(bundle, key, interval) for key in claimants}
+    if roots is None:
+        keys = claimants | bundle["active"].overlapping(*interval)
+        return {key: {"start_ms": bundle["sessions"][key]["start_ms"],
+                      "end_ms": bundle["sessions"][key]["end_ms"],
+                      "checkouts": claimant_places[key] if key in claimant_places
+                      else placed(bundle, key, interval)}
+                for key in keys}
+    out = {key: {"start_ms": bundle["sessions"][key]["start_ms"],
+                 "end_ms": bundle["sessions"][key]["end_ms"],
+                 "checkouts": p}
+           for key, p in claimant_places.items()}
+    if not roots:
+        return out
+    by_checkout = bundle["sessions_by_checkout"]
+    candidates = set()
+    for checkout in roots:
+        spans = by_checkout.get(checkout)
+        if spans is not None:
+            candidates.update(spans.overlapping(*interval))
+    for key in candidates - claimants:
+        p = placed(bundle, key, interval)
+        if not p.isdisjoint(roots):
+            entry = bundle["sessions"][key]
+            out[key] = {"start_ms": entry["start_ms"], "end_ms": entry["end_ms"], "checkouts": p}
+    return out
+
+
+def _scoped_writes(bundle, interval, roots, sessions):
+    if not roots:
+        return []
+    writes = []
+    by_checkout = bundle["writes_by_checkout"]
+    for checkout in roots:
+        bucket = by_checkout.get(checkout)
+        if bucket is not None:
+            writes.extend(bucket.between(*interval))
+    unresolved = bundle["unresolved_writes_by_session"]
+    for key in sessions:
+        bucket = unresolved.get(key)
+        if bucket is not None:
+            writes.extend(bucket.between(*interval))
+    return writes
+
+
+def _scoped_shells(bundle, interval, roots, sessions):
+    if not roots:
+        return []
+    shells = []
+    by_session = bundle["shells_by_session"]
+    for key in sessions:
+        bucket = by_session.get(key)
+        if bucket is not None:
+            shells.extend(bucket.between(*interval))
+    return shells
 
 
 def _attribute(bundle, task_id, artifact, interval, path, recipient, own):
@@ -381,9 +485,18 @@ def _attribute(bundle, task_id, artifact, interval, path, recipient, own):
     attribution with its cross-check against it. `own` holds the task's own spec and plan
     paths, which are excluded from implementation attribution."""
     claimants = bundle["holding"].claimants(task_id, *interval)
-    args = (artifact, task_id, interval, path, _checkouts(bundle, task_id, interval, recipient, claimants),
-            claimants, _placed_sessions(bundle, interval, claimants),
-            bundle["writes"].between(*interval), bundle["shells"].between(*interval),
+    claimant_places = {key: placed(bundle, key, interval) for key in claimants}
+    checkouts = _checkouts(bundle, task_id, interval, recipient, claimants, claimant_places)
+    if artifact == "impl":
+        c_placed = set().union(*claimant_places.values()) & checkouts if claimant_places else set()
+        worktrees = {checkout for checkout in c_placed if checkout[1] != "main"}
+        roots = worktrees or {checkout for checkout in checkouts if checkout[1] == "main"}
+    else:
+        roots = checkouts
+    sessions = _placed_sessions(bundle, interval, claimants, roots=roots, claimant_places=claimant_places)
+    args = (artifact, task_id, interval, path, checkouts, claimants, sessions,
+            _scoped_writes(bundle, interval, roots, sessions),
+            _scoped_shells(bundle, interval, roots, sessions),
             bundle["holding"].holding, bundle["factors_of"], bundle["skills"])
     written = authorship.attribute(*args, own=own)
     return {"writes": written, "claims": authorship.claimed(*args, written, own=own)}

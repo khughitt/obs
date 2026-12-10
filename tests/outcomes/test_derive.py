@@ -713,5 +713,100 @@ class Spans(unittest.TestCase):
                                  {key for key, (s, e) in found.items() if s <= end and e >= start})
 
 
+class ScopedAttribution(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.conn = db.open_index(Path(tmp.name) / "obs")
+        self.addCleanup(self.conn.close)
+        c = self.conn
+        _insert(c, "task_records", project="demo", task_id="demo-000001", status="doing", title="t",
+                started_ms=1000, child_count=0, indexed_at_ms=0, spec="docs/specs/a-design.md")
+        add_event(c, "demo-000001", 0, 1000, "start", key="claude-code:a")
+        add_file(c, 1, "claude-code")
+        add_file(c, 2, "codex")
+        add_session(c, 1, "claude-code", "a", "demo", 1000, 9000, worktree="feat", cwd=WT)
+        add_turn(c, 1, "claude-code", "a", "r1", 1, 1500, model="opus")
+        # An unrelated project session active in the exact same interval.
+        add_session(c, 2, "codex", "other", "other", 1000, 9000, worktree="main", cwd="/c/other")
+        add_turn(c, 2, "codex", "other", "r2", 1, 1500, model="gpt")
+        write(c, 2, "other", "w-other", 2000, "/c/other/src/x.py", harness="codex")
+        shell(c, 2, "other", "s-other", 2000, ["/c/other"], cleared=0, harness="codex")
+        # A cleared shell with no mkdir destination in the task's own worktree.
+        shell(c, 1, "a", "s-cleared", 2100, [WT], cleared=1)
+        # A cleared shell WITH a mkdir destination in the task's own worktree.
+        _insert(c, "shell_calls", file_id=1, harness="claude-code", session_id="a", call_id="s-mkdir",
+                seq=0, at_ms=2200, cleared=1, destinations='["mkdir:docs/specs"]',
+                extractor="clear-v1", places=json.dumps([WT]))
+        # An uncleared shell on main only (same project, different checkout from feat).
+        add_session(c, 1, "claude-code", "main-only", "demo", 1000, 9000, worktree="main", cwd=MAIN)
+        shell(c, 1, "main-only", "s-main", 2300, [MAIN], cleared=0)
+        self.resolver = fixed({"demo": MAIN, "other": "/c/other"})
+
+    def test_attribute_excludes_unrelated_projects_and_cleared_non_mkdir_shells(self):
+        write(self.conn, 1, "a", "w1", 2000, WT + "/src/app.py")
+        bundle = derive.load(self.conn, self.resolver, 10_000)
+        seen = []
+        real_attr = derive.authorship.attribute
+
+        def spy(*args, **kw):
+            seen.append({"sessions": set(args[6]), "writes": list(args[7]), "shells": list(args[8])})
+            return real_attr(*args, **kw)
+
+        with patch.object(derive.authorship, "attribute", side_effect=spy):
+            credit = derive._attribute(bundle, "demo-000001", "impl", (1000, 3000), None, None, frozenset())
+        self.assertEqual(credit["writes"]["authors"], ["claude-code:a"])
+        self.assertEqual(len(seen), 1)
+        # Unrelated project and main-only session are excluded when impl scope is feat.
+        self.assertEqual(seen[0]["sessions"], {"claude-code:a"})
+        self.assertEqual([w["rel"] for w in seen[0]["writes"]], ["src/app.py"])
+        # Cleared shell with no mkdir is excluded; cleared shell with mkdir is kept.
+        self.assertEqual([s["at_ms"] for s in seen[0]["shells"]], [2200])
+
+    def test_attribute_keeps_carryover_placement_and_unresolved_writes_in_roots(self):
+        # Session b starts in feat at 500 (before interval), then has an unresolved relative
+        # write at 2000 and an uncleared shell at 2100 without re-entering feat inside [1000, 3000].
+        add_session(self.conn, 2, "codex", "b", "demo", 500, 9000, worktree="feat", cwd=WT)
+        write(self.conn, 2, "b", "w-rel", 2000, "src/rel.py", harness="codex")
+        shell(self.conn, 2, "b", "s-b", 2100, [], cleared=0, harness="codex")
+        # Session c visited feat at 500, moved to other at 800 (before interval), stays in other.
+        add_session(self.conn, 2, "codex", "c", "demo", 500, 9000, worktree="feat", cwd=WT)
+        shell(self.conn, 2, "c", "s-move", 800, ["/c/other"], cleared=1, harness="codex")
+        shell(self.conn, 2, "c", "s-other2", 2200, ["/c/other"], cleared=0, harness="codex")
+        bundle = derive.load(self.conn, self.resolver, 10_000)
+        seen = []
+        real_attr = derive.authorship.attribute
+
+        def spy(*args, **kw):
+            seen.append({"sessions": set(args[6])})
+            return real_attr(*args, **kw)
+
+        with patch.object(derive.authorship, "attribute", side_effect=spy):
+            credit = derive._attribute(bundle, "demo-000001", "impl", (1000, 3000), None, None, frozenset())
+        # b is still placed in feat by carryover; c left feat before the interval.
+        self.assertEqual(seen[0]["sessions"], {"claude-code:a", "codex:b"})
+        self.assertEqual(credit["writes"]["unresolved"], 1)
+        # Both a (via its mkdir shell in setUp) and b (carryover uncleared shell) are uncleared.
+        self.assertEqual(credit["writes"]["uncleared"], ["claude-code:a", "codex:b"])
+
+    def test_attribute_empty_roots_passes_no_writes_or_shells(self):
+        # Task in a project where claimant has no checkout placement.
+        _insert(self.conn, "task_records", project="empty", task_id="empty-000001", status="doing",
+                title="e", started_ms=1000, child_count=0, indexed_at_ms=0)
+        add_event(self.conn, "empty-000001", 0, 1000, "start", key="claude-code:a")
+        bundle = derive.load(self.conn, self.resolver, 10_000)
+        seen = []
+        real_attr = derive.authorship.attribute
+
+        def spy(*args, **kw):
+            seen.append({"sessions": set(args[6]), "writes": list(args[7]), "shells": list(args[8])})
+            return real_attr(*args, **kw)
+
+        with patch.object(derive.authorship, "attribute", side_effect=spy):
+            credit = derive._attribute(bundle, "empty-000001", "impl", (1000, 3000), None, None, frozenset())
+        self.assertEqual(seen[0], {"sessions": {"claude-code:a"}, "writes": [], "shells": []})
+        self.assertEqual(credit["writes"]["authors"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
