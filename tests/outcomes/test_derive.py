@@ -830,6 +830,9 @@ class LeanLoad(unittest.TestCase):
         add_turn(self.conn, 2, "claude-code", "b", "b1", 1, 2000, model="opus", effort="high")
         add_turn(self.conn, 2, "claude-code", "b", "b2", 2, 4000, model="sonnet", effort="high")
         add_turn(self.conn, 2, "claude-code", "b", "b3", 3, 6000, model="sonnet", effort=None)
+        # Constant session c with effort=None keeps model and returns None effort.
+        add_session(self.conn, 2, "claude-code", "c", "demo", 1000, 9000, worktree="main", cwd=MAIN)
+        add_turn(self.conn, 2, "claude-code", "c", "c1", 1, 2000, model="opus", effort=None)
         canon = derive.canonical_sessions(self.conn)
         turns = derive._load_turns(self.conn, canon)
         factors_of = derive._factors_of(turns, [])
@@ -840,6 +843,8 @@ class LeanLoad(unittest.TestCase):
                          {"harness": "claude-code", "model": None, "effort": None})
         self.assertEqual(factors_of("claude-code:a", (5000, 5000)),
                          {"harness": "claude-code", "model": "opus", "effort": "high"})
+        self.assertEqual(factors_of("claude-code:c", (2000, 2000)),
+                         {"harness": "claude-code", "model": "opus", "effort": None})
         # Varying session b: single turn, mixed models with shared effort, known + None effort.
         self.assertEqual(factors_of("claude-code:b", (1500, 2500)),
                          {"harness": "claude-code", "model": "opus", "effort": "high"})
@@ -861,8 +866,9 @@ class LeanLoad(unittest.TestCase):
                          [(1000, ("demo", "main")), (2000, ("demo", "main")), (2000, ("demo", "feat")),
                           (4000, ("demo", "feat"))])
         self.assertEqual(derive.placed(bundle, "claude-code:a", (2500, 3000)), {("demo", "feat")})
-        # Lazy shells view still exposes all unique shells sorted by time on demand.
+        # Lazy shells view stays unmaterialized until .rows/.between is accessed.
         self.assertIsInstance(bundle["shells"], derive._LazyShells)
+        self.assertIsNone(bundle["shells"]._built)
         self.assertEqual(len(bundle["shells"].rows), 3)
         self.assertEqual([r["at_ms"] for r in bundle["shells"].between(2000, 4000)], [2000, 2000, 4000])
         # Only the non-cleared shell c3 is indexed in shells_by_session.

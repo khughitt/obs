@@ -237,6 +237,8 @@ def _factors_of(turns_by_session, skills):
     model and effort from its turns inside it, skills invoked at or before its end."""
     compiled = {}
     for key, rows in turns_by_session.items():
+        if not rows:
+            continue
         rows.sort(key=lambda row: row[0])
         times = [row[0] for row in rows]
         first_model, first_effort = rows[0][1], rows[0][2]
@@ -602,6 +604,7 @@ def _attribute(bundle, task_id, artifact, interval, path, recipient, own):
     claimants = bundle["holding"].claimants(task_id, *interval)
     claimant_places = {key: placed(bundle, key, interval) for key in claimants}
     checkouts = _checkouts(bundle, task_id, interval, recipient, claimants, claimant_places)
+    # Mirrors authorship._impl_scope so scoping never narrows past what attribute/claimed read.
     if artifact == "impl":
         c_placed = set().union(*claimant_places.values()) & checkouts if claimant_places else set()
         worktrees = {checkout for checkout in c_placed if checkout[1] != "main"}
