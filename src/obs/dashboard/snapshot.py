@@ -252,6 +252,14 @@ def recurrences(conn):
             "stale_records": apply.stale_records(conn, "recurrences")}
 
 
+def revisits(conn):
+    """Elapsed deferrals as of the build, with coverage of the indexed task records."""
+    cursor = conn.execute("SELECT * FROM revisits")
+    return {"columns": [column[0] for column in cursor.description],
+            "rows": [list(row) for row in cursor],
+            "stale_records": apply.stale_records(conn, "revisits")}
+
+
 def doc_findings(conn):
     """Documentation-review findings open views.apply.DOC_FINDINGS_DAYS or more as of the build
     (`report doc_findings`), with that threshold and the count of task records indexed
@@ -467,9 +475,9 @@ SECTIONS = {
                     "evidence": {"usage": "observed", "adjustment": "inferred", "ratings": "claimed"}},
     "health": {"tables": HEALTH_TABLES,
                "evidence": {"sessions": "observed", "hooks": "observed", "changes": "observed"}},
-    "attention": {"tables": ("attention", "recurrences", "doc_findings", "long_doing"),
+    "attention": {"tables": ("attention", "recurrences", "revisits", "doc_findings", "long_doing"),
                   "evidence": {"live": "per entry", "drift": "inferred", "spikes": "inferred",
-                               "recurrences": "claimed", "doc_findings": "claimed",
+                               "recurrences": "claimed", "revisits": "per entry", "doc_findings": "claimed",
                                "long_doing": "per entry"}},
     "spend": {"tables": ("usage", "task_usage"),
               "evidence": {"tokens": "observed", "attributed_share": "inferred"}},
@@ -637,6 +645,7 @@ def snapshot(conn, state_dir, now_ms, days, tz, env, host, *, settled_only=False
             ("tasks", lambda: tasks(conn, tables)),
             ("task_stages", lambda: task_stages(conn, win, tables, cost)),
             ("recurrences", lambda: recurrences(conn)),
+            ("revisits", lambda: revisits(conn)),
             ("doc_findings", lambda: doc_findings(conn)),
             ("long_doing", lambda: long_doing(conn)),
         )
@@ -821,7 +830,7 @@ def summary(state_dir, out_dir, now_ms, window="24h"):
     live_complete = live["live"]["status"]=="ok" and live["live"]["complete"] is not False
     drift_complete = live["drift"]["status"]=="ok" and live["drift"]["complete"] is not False
     live_status = "incomplete" if live["live"]["status"]=="ok" and not live_complete else live["live"]["status"]
-    elsewhere = {"recurrences":None,"doc_findings":None,"doc_finding_count":None,"long_doing":None,
+    elsewhere = {**dict.fromkeys(TASK_RECORD_FIELDS), "doc_finding_count":None,
                  "drift_open":len(live["drift"]["entries"]) if drift_complete else None,
                  "live":{"status":live_status,"stale":live["live"]["stale"],
                          "open":len(live["live"]["entries"]) if live_complete else None}}
@@ -843,8 +852,8 @@ def summary(state_dir, out_dir, now_ms, window="24h"):
             "health":health_view.health(snap,window),"elsewhere":elsewhere}
 
 
-TASK_RECORD_FIELDS = {"recurrences": ("stale_records",), "doc_findings": ("min_days", "stale_records"),
-                      "long_doing": ()}
+TASK_RECORD_FIELDS = {"recurrences": ("stale_records",), "revisits": ("stale_records",),
+                      "doc_findings": ("min_days", "stale_records"), "long_doing": ()}
 
 
 def _task_record_table(tables, name):

@@ -106,7 +106,7 @@ OUTCOME_COLUMNS = {
                      "evidence_version": "INTEGER NOT NULL DEFAULT 0",
                      "every": "TEXT", "last_done_ms": "INTEGER", "due_ms": "INTEGER",
                      "source": "TEXT", "lane": "INTEGER NOT NULL DEFAULT 0",
-                     "root_status": "TEXT", "depends": "TEXT NOT NULL DEFAULT '[]'"},
+                     "root_status": "TEXT", "depends": "TEXT NOT NULL DEFAULT '[]'", "defer_ms": "INTEGER"},
     "shell_calls": {"places": "TEXT NOT NULL DEFAULT '[]'"},
     # Schema 22's failure labels follow schema 16's truncation. A file read before them has
     # NULL (unlabelled), distinct from 'unclassified'.
@@ -210,7 +210,7 @@ CREATE TABLE IF NOT EXISTS task_records (
   checkout TEXT, divergent TEXT, copies TEXT, spec TEXT, plan TEXT,
   evidence_version INTEGER NOT NULL DEFAULT 0, every TEXT, last_done_ms INTEGER,
   due_ms INTEGER, source TEXT, lane INTEGER NOT NULL DEFAULT 0,
-  root_status TEXT, depends TEXT NOT NULL DEFAULT '[]');
+  root_status TEXT, depends TEXT NOT NULL DEFAULT '[]', defer_ms INTEGER);
 CREATE TABLE IF NOT EXISTS task_events (
   task_id TEXT NOT NULL REFERENCES task_records(task_id), note_index INTEGER NOT NULL,
   at_ms INTEGER NOT NULL, kind TEXT NOT NULL, session_key TEXT, state TEXT, detail TEXT,

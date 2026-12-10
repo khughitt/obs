@@ -38,6 +38,7 @@ second editable data store. No report silently opens missing source transcripts.
 | tests | Logged tt invocation time, execution decisions, nonzero exits and inferred executor/task joins. |
 | failures | Failed calls by harness, failure mode and kind, ranked by the distinct tasks that own them, with calls, shared and unattributed calls, sessions, first and last call, up to three example task ids, and per-harness label, classification and ownership coverage. Session association is not cause; see [Failure modes by task](#failure-modes-by-task). |
 | recurrences | Claimed recurring tasks at least one day overdue, plus done tasks given recurrence after completion without a due timestamp. |
+| revisits | Elapsed deferrals on indexed todo and blocked tasks, ranked by open dependents and then by days since the defer date. |
 | doc_findings | Claimed documentation findings and unfiled counts aging beyond the configured local threshold, with absent owners still visible. |
 | long_doing | Indexed age/recency and claimed park/wake evidence; no-start and done-on-branch are anomalies, not diagnoses of intent. |
 | usage-trend | Task-associated session cohorts, raw mean/median, half-window median and top-tree concentration alongside mean changes, size/complexity-adjusted usage and metric-specific coverage; usage growth alone is not a quality regression. |
@@ -52,9 +53,16 @@ tests selects logged run start/project/harness before exact inferred `--task`.
 Failures selects the call's time and harness, and the owning task's project (else the
 session's).
 Quiet selects the park time and the resumed window's harness. `--until` belongs
-to hooks and lore-context. Recurrences, doc_findings and long_doing accept project only; profile
+to hooks and lore-context. Recurrences, revisits, doc_findings and long_doing accept project only. Profile
 and trace require task and reject other scope filters. `--help` and usage errors keep
 unsupported combinations explicit. Dates or `Nd`/`Nw` are accepted where offered.
+
+`obs report revisits --project <prefix>` uses the claimed defer date from `tasks show`.
+A deferral elapses at midnight UTC on its date, when the row shows zero days
+elapsed. The date marks when the task can return to attention. The report
+counts distinct open indexed tasks across projects whose `depends` name it.
+It includes the parent and the latest recorded park's claimed actor and reason.
+Stale-record diagnostics count records indexed before defer dates were collected.
 
 Internal `outputs`, `sessions_summary` and `interruptions` views are Python reader
 interfaces, not additional `obs report` choices. Output truncation keeps dropped,

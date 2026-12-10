@@ -67,11 +67,12 @@ TREE_RE = re.compile(r"tree:([0-9a-f]{40})")
 
 # The version of the task evidence task_index_rows derives; bump it whenever that
 # derivation changes, so `obs index` re-reads records it would otherwise skip.
-EVIDENCE_VERSION = 9   # 2: close events carry their kind in `state`; 3: task mentions;
+EVIDENCE_VERSION = 10  # 2: close events carry their kind in `state`; 3: task mentions;
                        # 4: a recurrence's cadence, last completion and due time;
                        # 5: curate-docs review, resolution and confirmation notes;
                        # 6: task source and lane eligibility; 7: note sessions and occurrences;
-                       # 8: main status, dependencies and park dates; 9: `tools:` declarations
+                       # 8: main status, dependencies and park dates; 9: `tools:` declarations;
+                       # 10: one-time deferral dates
 
 
 def normalize_session(value: str, harness: str | None) -> str | None:
@@ -418,6 +419,7 @@ def task_index_rows(show: dict, indexed_at_ms: int, checkout) -> tuple[dict, lis
         return epoch_ms(task[name]) if task.get(name) else None
 
     every, last_done_ms, due_ms = _schedule(task, show.get("periodic"))
+    defer = task.get("defer")
     record = {
         "project": prefix, "task_id": task_id, "status": task["status"],
         "title": task["title"], "parent": task.get("parent"),
@@ -429,6 +431,7 @@ def task_index_rows(show: dict, indexed_at_ms: int, checkout) -> tuple[dict, lis
         "checkout": str(checkout), "divergent": None, "copies": None,
         "spec": task.get("spec"), "plan": task.get("plan"), "evidence_version": EVIDENCE_VERSION,
         "every": every, "last_done_ms": last_done_ms, "due_ms": due_ms,
+        "defer_ms": epoch_ms(f"{defer}T00:00:00Z") if defer is not None else None,
         "source": task.get("source"), "lane": task.get("lane", False),
         "depends": json.dumps(depends),
     }

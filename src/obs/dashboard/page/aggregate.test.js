@@ -207,8 +207,8 @@ if (S.host === "fixture") {
     assert.deepEqual(parent.children.map((n) => n.key).sort(), ["claude-code:s2", "claude-code:s3"]);
   });
 
-  test("fixture: missed recurrences and aged doc findings filter by project only", () => {
-    for (const [name, key] of [["recurrences", "task_id"], ["doc_findings", "review_task"]]) {
+  test("fixture: task attention filters by project only", () => {
+    for (const [name, key] of [["recurrences", "task_id"], ["revisits", "task_id"], ["doc_findings", "review_task"]]) {
       const all = A.rows(S, name);
       assert.deepEqual(all.map((r) => r.project).sort(), ["a", "b"], name);
       const mine = A.select(all, {project: "a"}, "attention");

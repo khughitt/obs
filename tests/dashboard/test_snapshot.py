@@ -70,13 +70,13 @@ class Snapshot(unittest.TestCase):
         self.with_activity()
         snap = self.build()
         self.assertEqual(set(snap), {"schema", "host", "built_at_ms", "tz", "window", "index",
-                                     "measures", "attention", "tables", "sections"})
+                                     "measures", "attention", "tables", "sections", "harness_colors"})
         self.assertEqual((snap["schema"], snap["host"], snap["tz"], snap["built_at_ms"]),
                          (1, "fixture", "America/New_York", NOW))
         self.assertEqual(snap["index"]["last_complete_run_ms"], NOW - 3_600_000)
         self.assertEqual(set(snap["tables"]), {"usage", "tools", "skills", "failed_calls", "sessions",
                                                "coverage", "task_usage", "task_diagnostics",
-                                               "tasks", "task_stages", "recurrences", "doc_findings",
+                                               "tasks", "task_stages", "recurrences", "revisits", "doc_findings",
                                                "long_doing", *snapshot.HEALTH_TABLES, *snapshot.OUTCOME_TABLES, *snapshot.USAGE_TREND_TABLES})
         for name, section in snap["sections"].items():
             self.assertTrue(set(section["evidence"].values()) <= snapshot.EVIDENCE, name)
@@ -110,6 +110,18 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(table["stale_records"], 2)   # both rows predate evidence version 4
         self.assertIn("recurrences", snapshot.SECTIONS["attention"]["tables"])
         self.assertEqual(snap["sections"]["attention"]["evidence"]["recurrences"], "claimed")
+
+    def test_attention_lists_elapsed_deferrals_as_of_the_build(self):
+        _insert(self.conn, "task_records", project="demo", task_id="demo-revisit", title="Revisit",
+                status="todo", child_count=0, indexed_at_ms=1,
+                defer_ms=ms(2026, 8, 1), evidence_version=10)
+        add_task(self.conn, "demo-stale", "demo", status="todo")
+        snap = self.build()
+        table = snap["tables"]["revisits"]
+        rows = [dict(zip(table["columns"], row)) for row in table["rows"]]
+        self.assertEqual([(r["task_id"], r["defer"]) for r in rows], [("demo-revisit", "2026-08-01")])
+        self.assertEqual(table["stale_records"], 1)
+        self.assertEqual(snap["sections"]["attention"]["evidence"]["revisits"], "per entry")
 
     def test_attention_lists_aged_doc_findings_as_of_the_build(self):
         day = 86_400_000
