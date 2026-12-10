@@ -1728,19 +1728,22 @@ class CoverageQueryPlansTests(unittest.TestCase):
     def test_effort_coverage_uses_sequential_turns_scan(self):
         self.conn.execute(
             "INSERT INTO files (file_id, harness, path, inode, size, mtime_ms, indexed_at_ms, indexed_schema) "
-            "VALUES (1, 'codex', '/a', 1, 1, 1, 1, ?)", (db.CURRENT_SCHEMA,),
+            "VALUES (1, 'codex', '/a', 1, 1, 1, 1, ?), (2, 'claude-code', '/b', 2, 1, 1, 1, ?)",
+            (db.CURRENT_SCHEMA, db.CURRENT_SCHEMA),
         )
         self.conn.execute(
             "INSERT INTO turns (file_id, harness, session_id, response_id, seq, at_ms, context_tokens, "
             "cached_tokens, cache_write_tokens, uncached_tokens, output_tokens, thinking_tokens, "
             "after_compaction, output_text_bytes, prompt_bytes, native, effort) VALUES "
             "(1, 'codex', 's1', 'r1', 1, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, '{}', 'high'), "
-            "(1, 'codex', 's1', 'r2', 2, 2, 1, 0, 0, 1, 1, 0, 0, 1, 1, '{}', NULL)"
+            "(1, 'codex', 's1', 'r2', 2, 2, 1, 0, 0, 1, 1, 0, 0, 1, 1, '{}', NULL), "
+            "(2, 'claude-code', 's2', 'r3', 1, 3, 1, 0, 0, 1, 1, 0, 0, 1, 1, '{}', 'low')"
         )
         result, plans = self._explain_calls(lambda: db.effort_coverage(self.conn, "codex"))
         self.assertEqual(result, {"effort_known": 1, "effort_unknown": 1, "history_without_effort": 0})
         turns_plan = next(p for sql, p in plans if "FROM turns" in sql)
-        self.assertFalse(any("turns_by_session" in step for step in turns_plan), turns_plan)
+        self.assertIn("SCAN turns", turns_plan)
+        self.assertFalse(any("USING INDEX" in step for step in turns_plan), turns_plan)
 
     def test_mark_missing_skips_unchanged_rows_and_handles_large_present_sets(self):
         self.conn.execute(
@@ -1748,26 +1751,44 @@ class CoverageQueryPlansTests(unittest.TestCase):
             "VALUES (1, 'codex', '/present', 1, 1, 1, 1, NULL), "
             "(2, 'codex', '/reappear', 2, 1, 1, 1, 10), "
             "(3, 'codex', '/vanish', 3, 1, 1, 1, NULL), "
-            "(4, 'claude-code', '/other', 4, 1, 1, 1, NULL)"
+            "(4, 'codex', '/still-missing', 4, 1, 1, 1, 7), "
+            "(5, 'claude-code', '/other', 5, 1, 1, 1, NULL)"
         )
         # Normal steady state for claude-code: zero writes when nothing changed.
         before = self.conn.total_changes
         self.assertEqual(db.mark_missing(self.conn, "claude-code", {"/other"}, 99), 0)
         self.assertEqual(self.conn.total_changes, before)
-        # Reappear + vanish + >32,766 present paths without SQLite variable-limit error.
+        # Reappear + vanish + still-missing preserved + >32,766 present paths without variable-limit error.
         large_present = {"/present", "/reappear", *(f"/extra/{i}" for i in range(40_000))}
         self.assertEqual(db.mark_missing(self.conn, "codex", large_present, 50), 1)
         rows = dict(self.conn.execute("SELECT path, missing_since_ms FROM files ORDER BY file_id").fetchall())
-        self.assertEqual(rows, {"/present": None, "/reappear": None, "/vanish": 50, "/other": None})
+        self.assertEqual(rows, {
+            "/present": None, "/reappear": None, "/vanish": 50, "/still-missing": 7, "/other": None,
+        })
+        # Repeating the same call writes nothing.
+        before = self.conn.total_changes
+        self.assertEqual(db.mark_missing(self.conn, "codex", large_present, 60), 0)
+        self.assertEqual(self.conn.total_changes, before)
+        # Empty present marks remaining present rows missing without touching already-missing timestamps.
+        self.assertEqual(db.mark_missing(self.conn, "codex", set(), 70), 2)
+        rows = dict(self.conn.execute("SELECT path, missing_since_ms FROM files ORDER BY file_id").fetchall())
+        self.assertEqual(rows, {
+            "/present": 70, "/reappear": 70, "/vanish": 50, "/still-missing": 7, "/other": None,
+        })
 
     def test_command_coverage_sums_diagnostics_only_from_matching_harness(self):
         self.conn.execute(
             "INSERT INTO files (file_id, harness, path, inode, size, mtime_ms, indexed_at_ms, parser_state) VALUES "
             "(1, 'codex', '/a', 1, 1, 1, 1, '{}'), "
             "(2, 'codex', '/b', 2, 1, 1, 1, '{\"command_diagnostics\":{\"commands_unattributed\":3,\"commands_ambiguous\":1,\"late_event_unmatched\":2}}'), "
-            "(3, 'claude-code', '/c', 3, 1, 1, 1, '{\"command_diagnostics\":{\"commands_unattributed\":9}}')"
+            "(3, 'codex', '/b2', 3, 1, 1, 1, '{\"command_diagnostics\":{\"commands_unattributed\":4,\"commands_ambiguous\":0,\"late_event_unmatched\":1}}'), "
+            "(4, 'claude-code', '/c', 4, 1, 1, 1, '{\"command_diagnostics\":{\"commands_unattributed\":9}}')"
         )
         self.assertEqual(db.command_coverage(self.conn, "codex"), {
             "commands_total": 0, "history_without_outcomes": 0,
-            "commands_unattributed": 3, "commands_ambiguous": 1, "late_event_unmatched": 2,
+            "commands_unattributed": 7, "commands_ambiguous": 1, "late_event_unmatched": 3,
+        })
+        self.assertEqual(db.command_coverage(self.conn, "agy"), {
+            "commands_total": 0, "history_without_outcomes": 0,
+            "commands_unattributed": 0, "commands_ambiguous": 0, "late_event_unmatched": 0,
         })

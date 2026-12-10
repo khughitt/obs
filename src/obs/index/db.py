@@ -785,13 +785,13 @@ def command_coverage(conn, harness):
 def truncation_coverage(conn, harness):
     """Calls whose output the harness cut short, by kind; calls whose output was never
     seen (NULL); and missing files whose rows predate truncation parsing (schema 16)."""
-    # CROSS JOIN drives from `files` into `tool_calls`'s (file_id, call_id) primary key so SQLite
-    # avoids scanning tool_calls_by_call in call_id order with random lookups into `files`.
+    # CROSS JOIN + `+c.harness` drives from `files` into `tool_calls`'s (file_id, call_id) primary
+    # key even under ANALYZE skew, avoiding tool_calls_by_call scans with random lookups into `files`.
     dropped, persisted, unknown = conn.execute(
         "SELECT COUNT(*) FILTER (WHERE c.truncation = 'dropped'), "
         "COUNT(*) FILTER (WHERE c.truncation = 'persisted'), "
         "COUNT(*) FILTER (WHERE c.truncation IS NULL) FROM files f CROSS JOIN tool_calls c "
-        "ON c.file_id = f.file_id WHERE f.harness = ? AND f.indexed_schema >= ? AND c.harness = ?",
+        "ON c.file_id = f.file_id WHERE f.harness = ? AND f.indexed_schema >= ? AND +c.harness = ?",
         (harness, TRUNCATION_SCHEMA, harness)).fetchone()
     history = conn.execute(
         "SELECT COUNT(*) FROM files WHERE harness = ? AND missing_since_ms IS NOT NULL "
