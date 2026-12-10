@@ -56,3 +56,16 @@ class Holdings(unittest.TestCase):
         holding = Holding(found, {})
         self.assertEqual(holding.review_target("claude-code:a", 60), frozenset({"t-000009"}))
         self.assertEqual(holding.review_target("claude-code:b", 60), frozenset())
+
+    def test_claimants_and_first_start_read_only_the_tasks_own_windows(self):
+        found = windows([event(30, "start", "claude-code:a"), event(50, "park", "claude-code:a"),
+                         event(10, "start", "claude-code:b", "t-000009"), event(70, "resume", "codex:c"),
+                         event(90, "close", None)], [], END.get)
+        holding = Holding(found, {})
+        self.assertEqual(holding.claimants("t-000001", 0, 40), {"claude-code:a"})
+        self.assertEqual(holding.claimants("t-000001", 51, 69), set())
+        self.assertEqual(holding.claimants("t-000001", 90, 95), {"codex:c"})
+        self.assertEqual(holding.claimants("t-000009", 0, 5), set())
+        self.assertEqual(holding.claimants("t-000009", 10, 10), {"claude-code:b"})
+        self.assertEqual((holding.first_start("t-000001"), holding.first_start("t-000009")), (30, 10))
+        self.assertIsNone(holding.first_start("t-000404"))

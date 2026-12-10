@@ -50,6 +50,31 @@ class _ByTime:
         return self.rows[bisect.bisect_left(self.times, start):bisect.bisect_right(self.times, end)]
 
 
+class _Spans:
+    """Keys by their inclusive [start_ms, end_ms] span, found by overlap with an inclusive
+    interval without scanning every span: each key is filed under every bucket of WIDTH
+    milliseconds its span touches."""
+
+    WIDTH = 86_400_000
+
+    def __init__(self, spans):
+        self.spans = spans
+        self.buckets = collections.defaultdict(list)
+        for key, (start, end) in spans.items():
+            for bucket in range(start // self.WIDTH, end // self.WIDTH + 1):
+                self.buckets[bucket].append(key)
+
+    def overlapping(self, start, end):
+        found = set()
+        for bucket in range(start // self.WIDTH, end // self.WIDTH + 1):
+            for key in self.buckets.get(bucket, ()):
+                if key not in found:
+                    first, last = self.spans[key]
+                    if first <= end and last >= start:
+                        found.add(key)
+        return found
+
+
 def canonical_sessions(conn):
     """Every session key, superseded copies included, -> its canonical session key. Public:
     the trace report groups copied session evidence by the same mapping."""
@@ -263,7 +288,8 @@ def load(conn, place, now_ms):
     located_places = place(_declared(shells, writes, tasks, candidates))
     resolve, locate = located_places.resolve, located_places.locate
     located = _placed_writes(writes, locate)
-    return {"sessions": sessions, "canon": canon, "parent_of": parent_of, "human_turns": human_turns,
+    return {"sessions": sessions, "canon": canon,
+            "active": _Spans({key: (entry["start_ms"], entry["end_ms"]) for key, entry in sessions.items()}), "parent_of": parent_of, "human_turns": human_turns,
             "skills": sorted({row["skill"] for row in skill_rows}),
             "writes": _ByTime(located),
             "places": _places(sessions, shells, located, resolve),
@@ -313,14 +339,16 @@ def _recorded(bundle):
 
 
 def _task_start(bundle, task_id, fallback):
-    starts = [w["start_ms"] for w in bundle["windows"] if w["task_id"] == task_id]
     started = (bundle["tasks"].get(task_id) or {}).get("started_ms")
-    return min([t for t in (started, *starts) if t is not None], default=fallback)
+    return min([t for t in (started, bundle["holding"].first_start(task_id)) if t is not None],
+               default=fallback)
 
 
-def _checkouts(bundle, task_id, interval, recipient):
+def _checkouts(bundle, task_id, interval, recipient, claimants):
+    """The task's project's checkouts its claimants in the interval, and the round's
+    recipient, were placed in for the interval."""
     project = (bundle["tasks"].get(task_id) or {}).get("project")
-    keys = bundle["holding"].claimants(task_id, *interval) | ({recipient} if recipient else set())
+    keys = claimants | ({recipient} if recipient else set())
     found = set().union(*(placed(bundle, key, interval) for key in keys))
     return {checkout for checkout in found if checkout[0] == project}
 
@@ -342,8 +370,7 @@ def _placed_sessions(bundle, interval, claimants):
     was placed in for the interval in place of its starting checkout. A write's or shell
     call's session is active: its bounds cover all its recorded times. A claimant need not
     be (a window can outlast its session, a subagent inherits one), so it is added."""
-    keys = claimants | {key for key, entry in bundle["sessions"].items()
-                        if entry["start_ms"] <= interval[1] and entry["end_ms"] >= interval[0]}
+    keys = claimants | bundle["active"].overlapping(*interval)
     return {key: {**{name: value for name, value in bundle["sessions"][key].items() if name != "checkout"},
                   "checkouts": placed(bundle, key, interval)}
             for key in keys}
@@ -354,7 +381,7 @@ def _attribute(bundle, task_id, artifact, interval, path, recipient, own):
     attribution with its cross-check against it. `own` holds the task's own spec and plan
     paths, which are excluded from implementation attribution."""
     claimants = bundle["holding"].claimants(task_id, *interval)
-    args = (artifact, task_id, interval, path, _checkouts(bundle, task_id, interval, recipient),
+    args = (artifact, task_id, interval, path, _checkouts(bundle, task_id, interval, recipient, claimants),
             claimants, _placed_sessions(bundle, interval, claimants),
             bundle["writes"].between(*interval), bundle["shells"].between(*interval),
             bundle["holding"].holding, bundle["factors_of"], bundle["skills"])

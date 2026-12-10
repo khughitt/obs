@@ -64,8 +64,10 @@ class Holding:
     def __init__(self, found, parent_of):
         self.parent_of = parent_of
         self.by_session = collections.defaultdict(list)
+        self.by_task = collections.defaultdict(list)
         for window in found:
             self.by_session[window["session"]].append(window)
+            self.by_task[window["task_id"]].append(window)
         self.children = collections.defaultdict(set)
         for child, parent in parent_of.items():
             self.children[parent].add(child)
@@ -98,10 +100,13 @@ class Holding:
             return frozenset()
         return frozenset(w["task_id"] for w in ended if w["end_ms"] == last)
 
+    def first_start(self, task_id):
+        """The earliest start of the task's claim windows; None when it has none."""
+        return min((w["start_ms"] for w in self.by_task.get(task_id, ())), default=None)
+
     def claimants(self, task_id, start_ms, end_ms):
-        direct = {session for session, found in self.by_session.items()
-                  if any(w["task_id"] == task_id and w["start_ms"] <= end_ms and w["end_ms"] >= start_ms
-                         for w in found)}
+        direct = {w["session"] for w in self.by_task.get(task_id, ())
+                  if w["start_ms"] <= end_ms and w["end_ms"] >= start_ms}
         out, stack = set(direct), list(direct)
         while stack:
             for child in self.children.get(stack.pop(), ()):

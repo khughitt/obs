@@ -326,9 +326,11 @@ class Derive(unittest.TestCase):
         write(self.conn, 3, "b", "p1", 2500, MAIN + "/.worktrees/y/docs/specs/a-design.md", harness="codex")
         shell(self.conn, 2, "a", "b1", 3500, [MAIN + "/.worktrees/y"], cleared=1)
         bundle = derive.load(self.conn, RESOLVER, 10_000)
-        self.assertEqual(derive._checkouts(bundle, "demo-000001", (1000, 3000), "claude-code:a"),
+        self.assertEqual(derive._checkouts(bundle, "demo-000001", (1000, 3000), "claude-code:a",
+                                          bundle["holding"].claimants("demo-000001", *(1000, 3000))),
                          {("demo", "feat")})
-        self.assertEqual(derive._checkouts(bundle, "demo-000001", (3001, 5000), "claude-code:a"),
+        self.assertEqual(derive._checkouts(bundle, "demo-000001", (3001, 5000), "claude-code:a",
+                                          bundle["holding"].claimants("demo-000001", *(3001, 5000))),
                          {("demo", "feat"), ("demo", "y")})
         derive.derive(self.conn, RESOLVER, 10_000)
         self.assertEqual((credit(self.conn, 1)["authors"], credit(self.conn, 1)["factors"]["harness"]["state"]),
@@ -683,3 +685,33 @@ class Placed(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Spans(unittest.TestCase):
+    DAY = derive._Spans.WIDTH
+
+    def test_overlap_is_inclusive_at_both_ends(self):
+        spans = derive._Spans({"a": (100, 200), "b": (201, 300), "c": (50, 99)})
+        self.assertEqual(spans.overlapping(200, 200), {"a"})
+        self.assertEqual(spans.overlapping(99, 100), {"a", "c"})
+        self.assertEqual(spans.overlapping(301, 400), set())
+
+    def test_long_spans_and_long_intervals_cross_buckets(self):
+        day = self.DAY
+        spans = derive._Spans({"long": (0, 40 * day), "late": (30 * day + 5, 30 * day + 9),
+                               "edge": (day - 1, day), "far": (90 * day, 90 * day)})
+        self.assertEqual(spans.overlapping(20 * day, 20 * day), {"long"})
+        self.assertEqual(spans.overlapping(day, day), {"long", "edge"})
+        self.assertEqual(spans.overlapping(30 * day + 9, 89 * day), {"long", "late"})
+        self.assertEqual(spans.overlapping(41 * day, 95 * day), {"far"})
+
+    def test_matches_a_scan_of_every_span(self):
+        day = self.DAY
+        found = {f"s{i}": (start, start + (i * 7919) % (3 * day))
+                 for i, start in enumerate(range(0, 20 * day, day // 3 + 17))}
+        spans = derive._Spans(found)
+        for start in range(-day, 22 * day, day // 2 + 31):
+            for length in (0, 1, day // 5, 2 * day, 9 * day):
+                end = start + length
+                self.assertEqual(spans.overlapping(start, end),
+                                 {key for key, (s, e) in found.items() if s <= end and e >= start})
