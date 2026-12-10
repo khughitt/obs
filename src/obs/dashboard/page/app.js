@@ -168,6 +168,7 @@
     const drift = A.select(blocks.drift.entries, filters(s), "attention");
     const spikes = A.select(A.spikes(S), filters(s), "attention");
     const missed = A.select(A.rows(S, "recurrences"), filters(s), "attention");
+    const revisits = A.select(A.rows(S, "revisits"), filters(s), "attention");
     const aged = A.select(A.rows(S, "doc_findings"), filters(s), "attention");
     const long = A.select(A.rows(S, "long_doing"), filters(s), "attention");
     // Task records a held or failed re-read left at an older evidence version cannot appear
@@ -205,6 +206,14 @@
       table(["task", "title", "every", "last done", "due", "days overdue", "status"],
         missed.rows.map((r) => [taskLink(r.task_id), r.title, r.every, r.last_done || "–",
           r.due || "never completed", r.days_overdue ?? "–", r.status])),
+      el("h3", null, "Elapsed deferrals"),
+      stale("revisits", "Elapsed deferrals"),
+      S.tables.revisits
+        ? table(["task", "title", "defer date", "days elapsed", "open dependents", "parent",
+            "last park: waiting on (claimed)", "last park: reason (claimed)"],
+          revisits.rows.map((r) => [taskLink(r.task_id), r.title, r.defer, r.days_elapsed, r.open_dependents,
+            r.parent ? taskLink(r.parent) : "–", r.claimed_waiting_on || "–", r.claimed_reason || "–"]))
+        : el("p", {class: "note"}, "Run obs dashboard build to include elapsed deferrals."),
       el("h3", null, `Aged documentation findings (claimed, as of the index the build read: recorded by a review ${minDays} days or more ago, and the owner task is still open, not indexed, or never filed)`),
       stale("doc_findings", "Aged documentation findings"),
       table(["owner", "status", "review", "first recorded", "days unresolved", "findings", "finding"],

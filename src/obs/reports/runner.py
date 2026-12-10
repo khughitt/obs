@@ -22,7 +22,8 @@ INTERNAL_VIEWS = ('sessions_summary', 'outputs', 'interruptions')
 # Reports whose views read which token counters a harness records, or its turn owners.
 DECLARED_VIEWS = ('context', 'growth', 'cache', 'calibration', 'cost', 'tests', 'failures')
 PUBLIC_VIEWS = ('context', 'growth', 'cache', 'calibration', 'skills', 'cost', 'quiet', 'hooks', 'tests', 'failures',
-                'recurrences', 'doc_findings', 'long_doing', 'profile', 'usage-trend', 'trace', 'lore-context')
+                'recurrences', 'revisits', 'doc_findings', 'long_doing', 'profile', 'usage-trend', 'trace', 'lore-context')
+PROJECT_ONLY_VIEWS = ('recurrences', 'revisits', 'doc_findings', 'long_doing')
 
 COST_DIAGNOSTICS = {
     'unstamped_transitions': """
@@ -170,7 +171,7 @@ def run_view(conn, name, project=None, harness=None, since_ms=None, now_ms=None,
         raise ValueError('--task is only valid for the cost, quiet, tests and profile reports')
     if until_ms is not None and name not in ('hooks', 'interruptions'):
         raise ValueError('--until is only valid for the hooks report or interruptions report')
-    if name in ('recurrences', 'doc_findings', 'long_doing') and (harness is not None or since_ms is not None):
+    if name in PROJECT_ONLY_VIEWS and (harness is not None or since_ms is not None):
         raise ValueError(f'the {name} report takes --project only')
     if name == 'hooks':
         return _hooks.report(conn, project, harness, since_ms, until_ms, handoff=handoff)

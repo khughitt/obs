@@ -1168,6 +1168,44 @@ class ReportTests(unittest.TestCase):
                          [("demo-cccccc", "unfiled", 50.0, 1), ("demo-aaaaaa", "unfiled", 40.0, 2),
                           ("demo-bbbbbb", "unfiled", 30.0, 1), ("demo-dddddd", "unfiled", 20.0, 2)])
 
+    def test_revisits_orders_elapsed_deferrals_by_open_dependents_then_age(self):
+        for task, project, status, days in (
+            ("demo-priority", "demo", "blocked", -2),
+            ("demo-today", "demo", "todo", 0),
+            ("demo-early", "demo", "todo", 1),
+            ("demo-closed", "demo", "done", -4),
+            ("demo-shelved", "demo", "shelved", -5),
+            ("demo-missing", "demo", "todo", -5),
+            ("other-oldest", "other", "todo", -9),
+        ):
+            self.add_record(task, status, project)
+            self.conn.execute("UPDATE task_records SET defer_ms = ?, evidence_version = 10 WHERE task_id = ?",
+                              (self.NOW + days * self.DAY, task))
+        self.conn.execute("UPDATE task_records SET missing_since_ms = 1 WHERE task_id = 'demo-missing'")
+        self.conn.execute("UPDATE task_records SET parent = 'demo-parent' WHERE task_id = 'demo-priority'")
+        for task, status in (("other-open", "idea"), ("other-done", "done"), ("other-gone", "blocked")):
+            self.add_record(task, status, "other")
+            self.conn.execute("UPDATE task_records SET depends = ? WHERE task_id = ?",
+                              (json.dumps(["demo-priority", "demo-priority"]), task))
+        self.conn.execute("UPDATE task_records SET missing_since_ms = 1 WHERE task_id = 'other-gone'")
+        self.add_task_event("demo-priority", 0, self.NOW - 10, "park",
+                            detail='{"waiting_on":"user","reason":"review"}')
+        self.add_task_event("demo-priority", 1, self.NOW - 10, "park",
+                            detail='{"waiting_on":"agent","reason":"dependency"}')
+        self.add_task_event("demo-priority", 2, self.NOW, "note")
+
+        result = runner.run_view(self.conn, "revisits", now_ms=self.NOW)
+        self.assertEqual([(row["task_id"], row["days_elapsed"], row["open_dependents"]) for row in result["rows"]],
+                         [("demo-priority", 2, 1), ("other-oldest", 9, 0), ("demo-today", 0, 0)])
+        first = result["rows"][0]
+        self.assertEqual((first["defer"], first["parent"], first["claimed_waiting_on"], first["claimed_reason"]),
+                         ("2026-10-22", "demo-parent", "agent", "dependency"))
+        self.assertIsNone(result["rows"][1]["claimed_waiting_on"])
+        filtered = runner.run_view(self.conn, "revisits", project="demo", now_ms=self.NOW)
+        self.assertEqual([(row["task_id"], row["open_dependents"]) for row in filtered["rows"]],
+                         [("demo-priority", 1), ("demo-today", 0)])
+        self.assertEqual(filtered["diagnostics"], {"stale_records": 0})
+
     def test_doc_findings_age_threshold_is_the_one_constant(self):
         self.add_record("demo-aaaaaa", "todo", title="Documentation review")
         self.add_doc_note("demo-aaaaaa", 0, 20, "resolution", [("README.md: x", "demo-000001")])
@@ -1178,13 +1216,15 @@ class ReportTests(unittest.TestCase):
 
     def test_task_record_reports_refuse_other_scopes_as_usage_errors(self):
         env = {"PATH": os.environ["PATH"], "HOME": str(self.root)}
-        for view in ("recurrences", "doc_findings", "long_doing"):
+        for view in ("recurrences", "revisits", "doc_findings", "long_doing"):
             for option in (("--harness", "codex"), ("--since", "7d"), ("--task", "demo-x"),
                            ("--until", "2026-10-01")):
                 with self.subTest(view=view, option=option):
                     proc = subprocess.run([sys.executable, "bin/obs", "--state-dir", str(self.root / "obs"),
                                            "report", view, *option], capture_output=True, text=True, env=env)
                     self.assertEqual(proc.returncode, 2, proc.stderr)
+                    if view == "revisits" and option[0] in ("--harness", "--since"):
+                        self.assertIn("report revisits takes --project only", proc.stderr)
 
     def test_doc_findings_refuses_filters_it_cannot_apply(self):
         for option in ({"harness": "codex"}, {"since_ms": 1}, {"task_id": "demo-x"}):

@@ -585,6 +585,7 @@ options = [
   { names = ["--process"], value = "enum", values = ["direct", "planned", "none"], repeatable = true },
   { names = ["--origin"], value = "enum", values = ["user", "agent", "mixed", "none"], repeatable = true },
   { shared = "tag", role = "filter", value = "string", repeatable = true, exception = "repeats narrow: a task must carry every tag given (all-of), kept from before the vocabulary so existing callers keep their meaning; see tasks docs/user-guide.md (Select work without losing context)" },
+  { names = ["--exclude-tag"], value = "string", repeatable = true, exception = "Exclude tasks carrying any named tag" },
   { names = ["--need"], value = "string", repeatable = true },
   { names = ["--owner"], value = "string" },
   { names = ["--source"], value = "string" },
@@ -626,6 +627,7 @@ options = [
   { names = ["--process"], value = "enum", values = ["direct", "planned", "none"], repeatable = true },
   { names = ["--origin"], value = "enum", values = ["user", "agent", "mixed", "none"], repeatable = true },
   { shared = "tag", role = "filter", value = "string", repeatable = true, exception = "repeats narrow: a task must carry every tag given (all-of), kept from before the vocabulary so existing callers keep their meaning; see tasks docs/user-guide.md (Select work without losing context)" },
+  { names = ["--exclude-tag"], value = "string", repeatable = true, exception = "Exclude tasks carrying any named tag" },
   { names = ["--need"], value = "string", repeatable = true },
   { names = ["--owner"], value = "string" },
   { names = ["--source"], value = "string" },
@@ -665,6 +667,7 @@ options = [
   { names = ["--process"], value = "enum", values = ["direct", "planned", "none"], repeatable = true },
   { names = ["--origin"], value = "enum", values = ["user", "agent", "mixed", "none"], repeatable = true },
   { shared = "tag", role = "filter", value = "string", repeatable = true, exception = "repeats narrow: a task must carry every tag given (all-of), kept from before the vocabulary so existing callers keep their meaning; see tasks docs/user-guide.md (Select work without losing context)" },
+  { names = ["--exclude-tag"], value = "string", repeatable = true, exception = "Exclude tasks carrying any named tag" },
   { names = ["--need"], value = "string", repeatable = true },
   { names = ["--owner"], value = "string" },
   { names = ["--source"], value = "string" },
@@ -1058,6 +1061,7 @@ options = [
   { shared = "status", role = "filter", value = "enum", values = ["idea", "todo", "doing", "blocked", "shelved", "done", "dropped", "moved"], repeatable = true },
   { names = ["--priority", "-p"], value = "enum", values = ["0", "1", "2", "3", "4"], repeatable = true },
   { names = ["--min-priority"], value = "enum", values = ["0", "1", "2", "3", "4"] },
+  { names = ["--exclude-tag"], value = "string", repeatable = true, exception = "Exclude tasks carrying any named tag; conflicts with --deps and --frontier" },
   { shared = "since", role = "bound", value = "time", repeatable = false, exception = "Instant-precision lower bound (inclusive) on the selected task timestamp; accepts YYYY-MM-DD, explicit-offset RFC3339 (0-9 fractional digits), positive <n>h/<n>d/<n>w back from invocation now, now, or unbounded; conflicts with --deps and --frontier" },
   { shared = "until", role = "bound", value = "time", repeatable = false, exception = "Instant-precision upper bound (exclusive for instants/relative/now, whole UTC day for YYYY-MM-DD) on the selected task timestamp; accepts YYYY-MM-DD, explicit-offset RFC3339 (0-9 fractional digits), positive <n>h/<n>d/<n>w back from invocation now, now, or unbounded; conflicts with --deps and --frontier" },
   { names = ["--date-field"], value = "enum", values = ["created", "updated", "completed", "closed"], exception = "Defaults to updated when --since or --until is active; requires an active --since or --until bound; conflicts with --deps and --frontier" },
@@ -1319,8 +1323,8 @@ summary = "snapshot static harness context"
 
 [[cli.obs.commands]]
 path = ["report"]
-summary = "query context, growth, cache, calibration, skills, cost, quiet, hooks, tests, failures, recurrences, doc_findings, long_doing, profile, usage-trend, trace or lore-context"
-args = [{ name = "view", value = "enum", values = ["context", "growth", "cache", "calibration", "skills", "cost", "quiet", "hooks", "tests", "failures", "recurrences", "doc_findings", "long_doing", "profile", "usage-trend", "trace", "lore-context"], required = true }]
+summary = "query context, growth, cache, calibration, skills, cost, quiet, hooks, tests, failures, recurrences, revisits, doc_findings, long_doing, profile, usage-trend, trace or lore-context"
+args = [{ name = "view", value = "enum", values = ["context", "growth", "cache", "calibration", "skills", "cost", "quiet", "hooks", "tests", "failures", "recurrences", "revisits", "doc_findings", "long_doing", "profile", "usage-trend", "trace", "lore-context"], required = true }]
 options = [
   { shared = "project", role = "select", value = "string", repeatable = false },
   { shared = "harness", role = "filter", value = "enum", values = ["claude-code", "codex", "agy", "pi"], repeatable = false },
@@ -1409,7 +1413,7 @@ options = [
 
 [[cli.obs.commands]]
 path = ["dashboard", "tasks"]
-summary = "print missed recurrences, aged doc findings and long-doing tasks"
+summary = "print missed recurrences, elapsed deferrals, aged doc findings and long-doing tasks"
 options = [
   { names = ["--out"], value = "path" },
 ]

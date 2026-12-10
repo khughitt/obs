@@ -240,8 +240,15 @@ fit, a compact warning line precedes the plain border. At 24 columns it can show
 first. At least one warning remains on the first line, and at 24 columns or more
 all applicable warnings do.
 
-`tasks` covers missed recurrences, aged documentation
-findings and long-doing tasks. `attention --all` prints each drift finding; otherwise
+`tasks` lists missed recurrences, elapsed deferrals, aged documentation findings
+and long-doing tasks as of the snapshot build. The `revisits` table ranks elapsed
+deferrals by open dependents and days elapsed, with the claimed defer date,
+parent and latest park. Long-doing rows show their inferred shape and the
+claimed waiting actor and reason. These tables also appear in the web Attention
+section, and the summary includes their counts. Run `obs index` before building
+to populate defer dates on records indexed by earlier versions.
+
+`attention --all` prints each drift finding; otherwise
 pretty output groups drift by harness, series and cause. `changes` lists markers
 and integrated tooling feat/fix commits (7d default, 30d optional).
 

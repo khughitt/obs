@@ -130,6 +130,10 @@ const snapshot = {
                           "unowned_responses", "unowned_calls", "unowned_skill_calls"], rows: []},
     recurrences: {columns: ["task_id", "project", "title", "every", "last_done", "due", "days_overdue", "status"], rows: [],
                   stale_records: 2},
+    revisits: {columns: ["task_id", "project", "title", "defer", "days_elapsed", "open_dependents",
+                         "parent", "claimed_waiting_on", "claimed_reason"],
+               rows: [["demo-000071", "demo", "Reassess", "2026-09-21", 4, 2, "demo-000069", "agent", "dependency"]],
+               stale_records: 0},
     doc_findings: {columns: ["owner", "project", "state", "owner_status", "review_task", "first_recorded", "days_unresolved", "findings", "finding"], rows: [],
                    min_days: 30, stale_records: 0},
     long_doing: {columns: ["task_id", "project", "title", "status", "root_status", "size", "observed_age_days",
@@ -180,6 +184,11 @@ assert.equal(sandbox.OBS_SNAPSHOT.tables.task_stages.rows.length, 65);
 const attention = main.findAll((n) => n.tag === "section" && n.attrs.id === "attention")[0];
 const headings = attention.findAll((n) => n.tag === "h3").map((n) => n.text());
 assert.ok(headings.some((t) => t.includes("recorded by a review 30 days or more ago")), JSON.stringify(headings));
+assert.ok(headings.some((t) => t.startsWith("Elapsed deferrals")), JSON.stringify(headings));
+const revisits = attention.findAll((n) => n.tag === "table")
+  .find((t) => t.findAll((n) => n.tag === "th").some((h) => h.text() === "open dependents"));
+assert.deepEqual(revisits.findAll((n) => n.tag === "td").map((n) => n.text()),
+                 ["demo-000071", "Reassess", "2026-09-21", "4", "2", "demo-000069", "agent", "dependency"]);
 const longHeading = headings.find((t) => t.startsWith("Long in doing"));
 assert.ok(longHeading, JSON.stringify(headings));
 const longTable = attention.findAll((n) => n.tag === "table")

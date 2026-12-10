@@ -73,7 +73,7 @@ class UsageCli(unittest.TestCase):
         payload = {'recurrences': {'stale_records': 0, 'rows': [{
             'task_id': 'demo-000001', 'days_overdue': 4, 'every': 'weekly',
             'due': '2026-11-26', 'title': 'Long task title with several words to wrap',
-        }]}, 'doc_findings': None, 'long_doing': None}
+        }]}, 'revisits': None, 'doc_findings': None, 'long_doing': None}
         with patch('obs.commands.dashboard.snapshot.task_records', return_value=payload), \
                 patch.object(render, 'terminal_size', return_value=(33, None)):
             rc, pretty, err = self.invoke('dashboard', 'tasks', '--pretty')

@@ -284,7 +284,7 @@ class AssociationTests(unittest.TestCase):
             "checkout": "/checkout", "divergent": None, "copies": None,
             "spec": None, "plan": None, "evidence_version": join.EVIDENCE_VERSION,
             "every": None, "last_done_ms": None, "due_ms": None, "source": None, "lane": False,
-            "depends": "[]",
+            "depends": "[]", "defer_ms": None,
         })
         self.assertEqual([event["note_index"] for event in events], list(range(7)))
         self.assertEqual([event["kind"] for event in events],
@@ -458,7 +458,7 @@ class OutcomeNotes(unittest.TestCase):
         self.assertEqual(events[0]["session_key"], "codex:t1")
         # The malformed note is its own event and diagnostic; the declaration before it is unchanged.
         self.assertEqual(diagnostics, [{"kind": "tools_malformed", "source": "task:demo-000001:note:1"}])
-        self.assertEqual(join.EVIDENCE_VERSION, 9)
+        self.assertEqual(join.EVIDENCE_VERSION, 10)
 
     def test_spec_plan_links_and_evidence_version_are_recorded(self):
         data = show()
@@ -486,6 +486,12 @@ class OutcomeNotes(unittest.TestCase):
         ]), 1, "/checkout")
         self.assertEqual([(e["kind"], e["state"], e["detail"]) for e in events],
                          [("close", "done", None), ("close", None, "ambiguous")])
+
+    def test_records_the_defer_date_at_midnight_utc(self):
+        data = show(status="todo", started=None)
+        data["task"]["defer"] = "2026-10-24"
+        record, _, _ = task_index_rows(data, 1, "/checkout")
+        self.assertEqual(record["defer_ms"], 1792800000000)
 
     def test_a_recurrence_records_its_cadence_last_completion_and_due_time(self):
         data = show(status="done")

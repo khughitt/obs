@@ -13,6 +13,7 @@ from support.health_render import payload, unboxed
 class Render(unittest.TestCase):
     def test_four_panels_in_order_without_blank_lines(self):
         text=render.render_health(payload(),False)
+        self.assertIn('2 elapsed deferrals', text)
         tops=[line for line in text.splitlines() if line.startswith('╭')]
         self.assertEqual(len(tops),4)
         for line,title in zip(tops,['obs · last 24h · typical session','hooks · turn-end samples',
@@ -468,9 +469,16 @@ class Render(unittest.TestCase):
              'days_unresolved':15.0,'findings':1,'finding':'README.md: x'},
             {'owner':None,'review_task':'ops-aaaaaa','state':'unfiled','owner_status':None,
              'days_unresolved':14.0,'findings':2,'finding':'counted by the review note'}]},
-           'long_doing':{'rows':[{'done_on_branch':True,'no_start':False},
-                                {'done_on_branch':False,'no_start':True},
-                                {'done_on_branch':False,'no_start':False}]}}
+           'revisits':{'stale_records':1,'rows':[
+            {'task_id':'ops-000003','title':'Reassess','defer':'2026-09-20','days_elapsed':4,
+             'open_dependents':2,'parent':'ops-000010','claimed_waiting_on':'agent','claimed_reason':'dependency'}]},
+           'long_doing':{'rows':[
+            {'task_id':'ops-000004','title':'Ready to merge','inferred_shape':'done-on-branch',
+             'claimed_waiting_on':None,'claimed_reason':None,'done_on_branch':True,'no_start':False},
+            {'task_id':'ops-000005','title':'Missing start','inferred_shape':'no-start',
+             'claimed_waiting_on':None,'claimed_reason':None,'done_on_branch':False,'no_start':True},
+            {'task_id':'ops-000006','title':'Waiting for review','inferred_shape':'user-wait',
+             'claimed_waiting_on':'user','claimed_reason':'review','done_on_branch':False,'no_start':False}]}}
         text=render.render_tasks(p,width=160)
         self.assertIn('recurrences: 2 missed, as of the snapshot\'s index; may be incomplete: 1 task record '
                       'indexed before this evidence',text)
@@ -481,12 +489,16 @@ class Render(unittest.TestCase):
         self.assertIn('ops-000001     review=ops-aaaaaa todo open=15.0d findings=1 README.md: x',text)
         self.assertIn('-              review=ops-aaaaaa unfiled open=14.0d findings=2 counted by the review note',text)
         self.assertIn('long doing: 3 tasks (1 done-on-branch, 1 no-start)',text)
+        self.assertIn('revisits: 1 elapsed deferral',text)
+        self.assertIn('ops-000003     defer=2026-09-20 elapsed=4d open dependents=2 parent=ops-000010 '
+                      'waiting on=agent reason=dependency Reassess',text)
+        self.assertIn('ops-000006     shape=user-wait waiting on=user reason=review Waiting for review',text)
         p['doc_findings']['min_days']=30
         self.assertIn('findings unresolved 30 days or more',render.render_tasks(p))
 
     def test_tasks_name_missing_parts(self):
-        text=render.render_tasks(dict.fromkeys(('recurrences','doc_findings','long_doing')))
-        for label in ('recurrences','doc findings','long doing'):
+        text=render.render_tasks(dict.fromkeys(('recurrences','revisits','doc_findings','long_doing')))
+        for label in ('recurrences','revisits','doc findings','long doing'):
             self.assertIn(label+': not built',text)
         self.assertIn('obs dashboard build',text)
 
