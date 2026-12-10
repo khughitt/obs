@@ -808,5 +808,66 @@ class ScopedAttribution(unittest.TestCase):
         self.assertEqual(credit["writes"]["authors"], [])
 
 
+class LeanLoad(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.conn = db.open_index(Path(tmp.name) / "obs")
+        self.addCleanup(self.conn.close)
+        add_file(self.conn, 1, "claude-code")
+        add_file(self.conn, 2, "claude-code")
+        add_session(self.conn, 1, "claude-code", "a-old", "demo", 1000, 3000, worktree="main", cwd=MAIN,
+                    superseded_by="a")
+        add_session(self.conn, 2, "claude-code", "a", "demo", 1000, 9000, worktree="main", cwd=MAIN)
+
+    def test_load_turns_dedupes_latest_file_and_factors_handle_constant_and_varying_sessions(self):
+        # Duplicate response r1: file 2 (opus/high) beats file 1 (haiku/low).
+        add_turn(self.conn, 1, "claude-code", "a-old", "r1", 1, 2000, model="haiku", effort="low")
+        add_turn(self.conn, 2, "claude-code", "a", "r1", 1, 2000, model="opus", effort="high")
+        add_turn(self.conn, 2, "claude-code", "a", "r2", 2, 5000, model="opus", effort="high")
+        # Session b varies model/effort across turns, including a None effort.
+        add_session(self.conn, 2, "claude-code", "b", "demo", 1000, 9000, worktree="main", cwd=MAIN)
+        add_turn(self.conn, 2, "claude-code", "b", "b1", 1, 2000, model="opus", effort="high")
+        add_turn(self.conn, 2, "claude-code", "b", "b2", 2, 4000, model="sonnet", effort="high")
+        add_turn(self.conn, 2, "claude-code", "b", "b3", 3, 6000, model="sonnet", effort=None)
+        canon = derive.canonical_sessions(self.conn)
+        turns = derive._load_turns(self.conn, canon)
+        factors_of = derive._factors_of(turns, [])
+        # Constant session a: inclusive endpoints, gap between turns returns None.
+        self.assertEqual(factors_of("claude-code:a", (2000, 2000)),
+                         {"harness": "claude-code", "model": "opus", "effort": "high"})
+        self.assertEqual(factors_of("claude-code:a", (2001, 4999)),
+                         {"harness": "claude-code", "model": None, "effort": None})
+        self.assertEqual(factors_of("claude-code:a", (5000, 5000)),
+                         {"harness": "claude-code", "model": "opus", "effort": "high"})
+        # Varying session b: single turn, mixed models with shared effort, known + None effort.
+        self.assertEqual(factors_of("claude-code:b", (1500, 2500)),
+                         {"harness": "claude-code", "model": "opus", "effort": "high"})
+        self.assertEqual(factors_of("claude-code:b", (1500, 4500)),
+                         {"harness": "claude-code", "model": None, "effort": "high"})
+        self.assertEqual(factors_of("claude-code:b", (3500, 6500)),
+                         {"harness": "claude-code", "model": "sonnet", "effort": None})
+
+    def test_shell_same_timestamp_tie_breaking_and_lazy_shells_view(self):
+        # Two shells at identical at_ms=2000 with different call_id; higher call_id sorts last
+        # and becomes the last placement before (2500, 3000).
+        shell(self.conn, 2, "a", "c2", 2000, [WT], cleared=1)
+        shell(self.conn, 2, "a", "c1", 2000, [MAIN], cleared=1)
+        # Duplicate call_id c3 across files: file 2 wins over file 1.
+        shell(self.conn, 1, "a-old", "c3", 4000, [MAIN], cleared=0)
+        shell(self.conn, 2, "a", "c3", 4000, [WT], cleared=0)
+        bundle = derive.load(self.conn, RESOLVER, 10_000)
+        self.assertEqual(bundle["places"]["claude-code:a"],
+                         [(1000, ("demo", "main")), (2000, ("demo", "main")), (2000, ("demo", "feat")),
+                          (4000, ("demo", "feat"))])
+        self.assertEqual(derive.placed(bundle, "claude-code:a", (2500, 3000)), {("demo", "feat")})
+        # Lazy shells view still exposes all unique shells sorted by time on demand.
+        self.assertIsInstance(bundle["shells"], derive._LazyShells)
+        self.assertEqual(len(bundle["shells"].rows), 3)
+        self.assertEqual([r["at_ms"] for r in bundle["shells"].between(2000, 4000)], [2000, 2000, 4000])
+        # Only the non-cleared shell c3 is indexed in shells_by_session.
+        self.assertEqual([r["at_ms"] for r in bundle["shells_by_session"]["claude-code:a"].rows], [4000])
+
+
 if __name__ == "__main__":
     unittest.main()
