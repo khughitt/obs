@@ -520,8 +520,8 @@ def _run(state_dir, env, harnesses, project, full, now_ms, clock, pairs, *,
                             )
                         """).fetchone()[0]
                     counts["history_without_skills"] = conn.execute(
-                        "SELECT COUNT(*) FROM files WHERE harness = ? AND indexed_schema < ? "
-                        "AND missing_since_ms IS NOT NULL", (harness, db.SKILL_SCHEMA)).fetchone()[0]
+                        "SELECT COUNT(*) FROM files WHERE harness = ? AND missing_since_ms IS NOT NULL "
+                        "AND indexed_schema < ?", (harness, db.SKILL_SCHEMA)).fetchone()[0]
                     counts.update(db.effort_coverage(conn, harness))
                     counts["history_without_coverage"] = db.coverage_history(conn, harness)
                     counts.update(db.run_coverage(conn, harness))
