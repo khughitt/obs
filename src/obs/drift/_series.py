@@ -3,11 +3,18 @@ computed from the index as it is now (docs/drift.md).
 
 Staging copies the observation window into TEMP tables once: main-line sessions, and
 their turns, tool calls, skill calls, injections, turn ends and hook runs with one row
-per response, call or turn end (the first file holding it). Record counts and field presence cover every file."""
+per response, call or turn end (the first file holding it). Record counts and field presence cover every file.
+
+Families that read the same staged table share its scans (`_Scans`): one grouped pass per
+level gives every rate, null share and denominator of the table, and one pass per median
+column gives both levels."""
 
 from collections import defaultdict
 from dataclasses import dataclass
 import datetime
+import statistics
+
+from obs.drift._catalog import UNIT_TABLE
 
 NO_MODEL = "(none)"
 
@@ -21,13 +28,16 @@ class Cell:
 
 
 def _live(table, alias, partition):
+    # The live sessions drive the join (CROSS JOIN pins that order), so only their files'
+    # rows are read, through the table's (file_id, ...) primary key. The window's sort
+    # leaves the staged rows in partition order.
     return f"""CREATE TEMP TABLE drift_{alias} AS
       SELECT * FROM (
         SELECT x.*, date(x.at_ms / 1000, 'unixepoch') AS day,
                COALESCE({'x.model' if table == 'turns' else 's.model_first'}, '{NO_MODEL}') AS mkey,
                ROW_NUMBER() OVER (PARTITION BY {partition} ORDER BY x.file_id) AS copy
-        FROM {table} x JOIN live_sessions s
-          ON s.file_id = x.file_id AND s.session_id = x.session_id
+        FROM live_sessions s CROSS JOIN {table} x
+          ON x.file_id = s.file_id AND x.session_id = s.session_id
         WHERE date(x.at_ms / 1000, 'unixepoch') BETWEEN :first AND :last)
       WHERE copy = 1"""
 
@@ -54,12 +64,15 @@ STAGE = (
     # mkey follows the joined drift_turns row's own model (the turn that carried the
     # injection), not the session's model_first: drift_turns is what drift_bytes_by_kind's
     # denominator (COUNT(*) FROM drift_turns) groups by, so the numerator and denominator
-    # must key on the same model.
+    # must key on the same model. Each injection probes its one staged turn through
+    # drift_turns_by_file (CROSS JOIN pins that order): injections has no index on
+    # response_id, so the other order rereads a file's injections for every turn in it.
+    "CREATE INDEX temp.drift_turns_by_file ON drift_turns (file_id, response_id)",
     """CREATE TEMP TABLE drift_injections AS
       SELECT x.*, date(x.at_ms / 1000, 'unixepoch') AS day, t.mkey AS mkey
       FROM injections x
-      JOIN drift_turns t
-        ON t.harness = x.harness AND t.file_id = x.file_id AND t.response_id = x.response_id
+      CROSS JOIN drift_turns t
+        ON t.file_id = x.file_id AND t.response_id = x.response_id AND t.harness = x.harness
       WHERE date(x.at_ms / 1000, 'unixepoch') BETWEEN :first AND :last""",
     "DROP TABLE IF EXISTS temp.drift_records",
     "CREATE TEMP TABLE drift_records AS SELECT * FROM record_counts WHERE day BETWEEN :first AND :last",
@@ -80,6 +93,58 @@ DEN = {"sessions": "COUNT(*)", "human_turns": "SUM(human_turns)", "questions": "
 LEVELS = (("NULL", "day, harness"), ("mkey", "day, harness, mkey"))
 
 
+def _numerator(family):
+    return f"SUM({family.column}{' IS NULL' if family.rule == 'null_share' else ''})"
+
+
+class _Scans:
+    """The reads of the staged tables that several families share, each run once per
+    compute."""
+
+    def __init__(self, conn, catalog):
+        self.conn, self.catalog = conn, catalog
+        self._totals, self._medians = {}, {}
+
+    def totals(self, table, model, group, *terms):
+        """Rows of (day, harness, model, *terms) for one level of `table`, in group order,
+        from the single grouped scan that evaluates every sum and denominator the catalog's
+        rate and null-share families read from it."""
+        if (table, group) not in self._totals:
+            shared = list(dict.fromkeys((
+                "COUNT(*)",
+                *(DEN[unit] for unit, counted in UNIT_TABLE.items() if counted == table and unit in DEN),
+                *(_numerator(family) for family in self.catalog.families
+                  if family.table == table and family.rule in ("rate", "null_share")))))
+            rows = self.conn.execute(
+                f"SELECT day, harness, {model}, {', '.join(shared)} "
+                f"FROM {STAGE_TABLE[table]} GROUP BY {group}").fetchall()
+            self._totals[(table, group)] = shared, rows
+        shared, rows = self._totals[(table, group)]
+        positions = [3 + shared.index(term) for term in terms]
+        return [(*row[:3], *(row[position] for position in positions)) for row in rows]
+
+    def medians(self, family, model):
+        """Rows of (day, harness, model, median, values) for one level, in group order. One
+        pass over the column serves both levels: a harness-level group is its models'
+        values together. The median of an even count is the mean of the middle two."""
+        key = (family.table, family.column)
+        if key not in self._medians:
+            by_model = defaultdict(list)
+            for day, harness, mkey, value in self.conn.execute(
+                    f"SELECT day, harness, {'mkey' if family.model_cell else 'NULL'}, {family.column} "
+                    f"FROM {STAGE_TABLE[family.table]} WHERE {family.column} IS NOT NULL"):
+                by_model[(day, harness, mkey)].append(value)
+            by_harness = defaultdict(list)
+            for (day, harness, _), values in by_model.items():
+                by_harness[(day, harness)].extend(values)
+            self._medians[key] = {
+                "NULL": [(day, harness, None, statistics.median(by_harness[day, harness]),
+                          len(by_harness[day, harness])) for day, harness in sorted(by_harness)],
+                "mkey": [(*group, statistics.median(by_model[group]), len(by_model[group]))
+                         for group in sorted(by_model)]}
+        return self._medians[key][model]
+
+
 def compute(conn, catalog, first, last):
     params = {"first": first.isoformat(), "last": last.isoformat()}
     for statement in STAGE:
@@ -87,11 +152,11 @@ def compute(conn, catalog, first, last):
             conn.execute(statement, params)
         else:
             conn.execute(statement)
-    cells = {}
+    cells, scans = {}, _Scans(conn, catalog)
     for family in catalog.families:
         builder = BUILDERS[family.transform or family.rule]
         for model, group in (LEVELS if family.model_cell else LEVELS[:1]):
-            builder(conn, catalog, family, model, group, cells)
+            builder(scans, catalog, family, model, group, cells)
     return cells
 
 
@@ -119,46 +184,33 @@ def _categorical(cells, catalog, family, rows, denominators):
                  counts.get((day, harness, model, category), 0), denominator)
 
 
-def _rate(conn, catalog, family, model, group, cells):
-    table = STAGE_TABLE[family.table]
-    for day, harness, key, numerator, denominator in conn.execute(
-            f"SELECT day, harness, {model}, SUM({family.column}), {DEN[family.unit]} "
-            f"FROM {table} GROUP BY {group}"):
+def _rate(scans, catalog, family, model, group, cells):
+    for day, harness, key, numerator, denominator in scans.totals(
+            family.table, model, group, _numerator(family), DEN[family.unit]):
         _put(cells, catalog, family, day, harness, key, None, numerator, denominator)
 
 
-def _null_share(conn, catalog, family, model, group, cells):
-    table = STAGE_TABLE[family.table]
-    for day, harness, key, numerator, denominator in conn.execute(
-            f"SELECT day, harness, {model}, SUM({family.column} IS NULL), COUNT(*) "
-            f"FROM {table} GROUP BY {group}"):
+def _null_share(scans, catalog, family, model, group, cells):
+    for day, harness, key, numerator, denominator in scans.totals(
+            family.table, model, group, _numerator(family), "COUNT(*)"):
         _put(cells, catalog, family, day, harness, key, None, numerator, denominator)
 
 
-def _median(conn, catalog, family, model, group, cells):
-    table, column = STAGE_TABLE[family.table], family.column
-    for day, harness, key, median, rows in conn.execute(f"""
-            WITH base AS (SELECT day, harness, {model} AS m, {column} AS v FROM {table}
-                          WHERE {column} IS NOT NULL),
-            ranked AS (SELECT day, harness, m, v,
-                              ROW_NUMBER() OVER (PARTITION BY day, harness, m ORDER BY v) AS rn,
-                              COUNT(*) OVER (PARTITION BY day, harness, m) AS n FROM base)
-            SELECT day, harness, m, AVG(v), MAX(n) FROM ranked
-            WHERE rn IN ((n + 1) / 2, (n + 2) / 2) GROUP BY day, harness, m"""):
+def _median(scans, catalog, family, model, group, cells):
+    for day, harness, key, median, rows in scans.medians(family, model):
         _put(cells, catalog, family, day, harness, key, None, median, rows, value=float(median))
 
 
-def _share(conn, catalog, family, model, group, cells):
-    table = STAGE_TABLE[family.table]
-    rows = conn.execute(
+def _share(scans, catalog, family, model, group, cells):
+    rows = scans.conn.execute(
         f"SELECT day, harness, {model}, COALESCE(CAST({family.column} AS TEXT), 'NULL'), "
-        f"COUNT(*) FROM {table} GROUP BY {group}, 4").fetchall()
-    denominators = conn.execute(
-        f"SELECT day, harness, {model}, {DEN[family.unit]} FROM {table} GROUP BY {group}").fetchall()
+        f"COUNT(*) FROM {STAGE_TABLE[family.table]} GROUP BY {group}, 4").fetchall()
+    denominators = scans.totals(family.table, model, group, DEN[family.unit])
     _categorical(cells, catalog, family, rows, denominators)
 
 
-def _kind_share(conn, catalog, family, model, group, cells):
+def _kind_share(scans, catalog, family, model, group, cells):
+    conn = scans.conn
     rows = conn.execute(
         "SELECT day, harness, NULL, CASE WHEN known THEN record_kind ELSE '(unrecognized)' END, "
         "SUM(records) FROM drift_records GROUP BY day, harness, 4").fetchall()
@@ -167,38 +219,35 @@ def _kind_share(conn, catalog, family, model, group, cells):
     _categorical(cells, catalog, family, rows, denominators)
 
 
-def _presence(conn, catalog, family, model, group, cells):
-    for day, harness, category, present, seen in conn.execute(
+def _presence(scans, catalog, family, model, group, cells):
+    for day, harness, category, present, seen in scans.conn.execute(
             "SELECT day, harness, record_kind || '/' || field, SUM(present), SUM(seen) "
             "FROM drift_presence GROUP BY day, harness, 3"):
         _put(cells, catalog, family, day, harness, None, category, present, seen)
 
 
-def _command_rates(conn, catalog, family, model, group, cells):
-    rows = conn.execute(
+def _command_rates(scans, catalog, family, model, group, cells):
+    rows = scans.conn.execute(
         f"SELECT day, harness, {model}, command.key, SUM(command.value) "
         f"FROM drift_sessions, json_each(drift_sessions.tasks_cmds) AS command "
         f"GROUP BY {group}, 4").fetchall()
-    denominators = conn.execute(
-        f"SELECT day, harness, {model}, SUM(human_turns) FROM drift_sessions "
-        f"GROUP BY {group}").fetchall()
+    denominators = scans.totals("sessions", model, group, DEN["human_turns"])
     _categorical(cells, catalog, family, rows, denominators)
 
 
-def _long_waits(conn, catalog, family, model, group, cells):
-    for day, harness, key, numerator, denominator in conn.execute(
+def _long_waits(scans, catalog, family, model, group, cells):
+    for day, harness, key, numerator, denominator in scans.conn.execute(
             f"SELECT day, harness, {model}, SUM((SELECT COUNT(*) FROM json_each(drift_sessions.waits) AS w "
             f"WHERE json_extract(w.value, '$[1]') - json_extract(w.value, '$[0]') > 600000)), "
             f"SUM(human_turns) FROM drift_sessions GROUP BY {group}"):
         _put(cells, catalog, family, day, harness, key, None, numerator, denominator)
 
 
-def _bytes_by_kind(conn, catalog, family, model, group, cells):
-    rows = conn.execute(
+def _bytes_by_kind(scans, catalog, family, model, group, cells):
+    rows = scans.conn.execute(
         f"SELECT day, harness, {model}, kind, SUM(bytes) FROM drift_injections "
         f"GROUP BY {group}, 4").fetchall()
-    denominators = conn.execute(
-        f"SELECT day, harness, {model}, COUNT(*) FROM drift_turns GROUP BY {group}").fetchall()
+    denominators = scans.totals("turns", model, group, "COUNT(*)")
     _categorical(cells, catalog, family, rows, denominators)
 
 
