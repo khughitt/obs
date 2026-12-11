@@ -72,7 +72,7 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(set(snap), {"schema", "host", "built_at_ms", "tz", "window", "index",
                                      "measures", "attention", "tables", "sections", "harness_colors"})
         self.assertEqual((snap["schema"], snap["host"], snap["tz"], snap["built_at_ms"]),
-                         (1, "fixture", "America/New_York", NOW))
+                         (snapshot.SCHEMA, "fixture", "America/New_York", NOW))
         self.assertEqual(snap["index"]["last_complete_run_ms"], NOW - 3_600_000)
         self.assertEqual(set(snap["tables"]), {"usage", "tools", "skills", "failed_calls", "sessions",
                                                "coverage", "task_usage", "task_diagnostics",

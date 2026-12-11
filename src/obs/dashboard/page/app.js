@@ -735,9 +735,9 @@
       main.replaceChildren(el("p", {class: "error"}, "No snapshot here: run obs dashboard build."));
       return;
     }
-    if (S.schema !== 1) {
+    if (S.schema !== 2) {
       main.replaceChildren(el("p", {class: "error"},
-        `This page reads snapshot schema 1; snapshot.js has schema ${S.schema}. Rebuild with a matching obs.`));
+        `This page reads snapshot schema 2; snapshot.js has schema ${S.schema}. Rebuild with a matching obs.`));
       return;
     }
     const s = state();

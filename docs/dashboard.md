@@ -1,6 +1,6 @@
 # Dashboard use and evidence limits
 
-Type: guide; document types 1. This describes the schema-1 snapshot, static page,
+Type: guide; document types 1. This describes the schema-2 snapshot, static page,
 CLI health and attention views, and how to investigate their coverage. Related:
 [operations](operations.md), [reports](reports.md) and [findings](findings.md).
 
@@ -103,11 +103,23 @@ size/complexity adjustment, field-presence completeness and coverage rules.
 
 The additive snapshot tables are usage_trends, usage_trend_composition,
 usage_trend_skills, usage_trend_skill_summary, usage_trend_versions and
-usage_trend_diagnostics. Serialization
-uses optional lossless per-column dictionaries where repeated values save bytes;
-Python's snapshot reader and the page's row reader decode them. In-memory fact
-rows retain their existing contracts. The 16 MiB cap still applies without
-truncating any selection, and old snapshots need rebuilding for the new panel.
+usage_trend_diagnostics. In-memory fact rows retain their existing contracts.
+The 16 MiB cap still applies without truncating any selection, and old snapshots
+need rebuilding for the new panel.
+
+`snapshot.js` carries each table as `columns`, a row `count` and `data`, one packed
+column per name, beside the table's own fields; it has no `rows`. A column is written
+in the shortest of three lossless forms: its cells as a list; an object of its distinct
+cells (`values`) and one code per row (`codes`); or `values` and `runs`, pairs of a code
+and the number of consecutive rows that take it. Cells are told apart by their JSON
+text, so an object cell keeps its own key order. A table's own fields may not be named
+`count` or `data`; the writer refuses one. Python's snapshot reader and the page's row
+reader rebuild the rows and refuse a table whose columns are not these forms with one
+cell per row: a code outside its values, a run that is not a pair, or runs that do not
+add up to the row count. Snapshot schema 2 names this packing: a
+reader of another schema says so and asks for a rebuild, and any other program that
+reads the file decodes the same three forms. A build over the cap is refused with the
+three largest tables and the bytes each takes as packed.
 A session's failed calls show each call's stored mode and kind; a dash for both
 means unlabelled, and for kind alone that the mode does not settle it
 (see [evidence](evidence.md)), and `failure_labels` is unavailable for Antigravity.
