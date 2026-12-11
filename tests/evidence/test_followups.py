@@ -60,7 +60,7 @@ class Judgments(unittest.TestCase):
         self.assertEqual(len(followups.load_judgments(self.state, names.IDENTITY)), 1)
 
     def test_a_judgment_under_an_older_rubric_loads_but_cannot_be_appended(self):
-        self.assertEqual(followups.RUBRIC, "followup-rubric-v2")
+        self.assertEqual(followups.RUBRIC, "followup-rubric-v3")
         old = {"followup": "a-000002", "concerned": "a-000001", "kind": "defect",
                "rubric": "followup-rubric-v1", "judge": "j"}
         (self.state / "followup-judgments.jsonl").write_text(json.dumps(old) + "\n")
@@ -94,11 +94,47 @@ class Judgments(unittest.TestCase):
 
     def test_export_reads_through_show(self):
         texts = {"a-000002": {"title": "Fix x", "body": "b", "notes": [{"text": "n1"}]},
-                 "a-000001": {"title": "Build x", "body": "c", "notes": [{"text": "not for the judge"}]}}
+                 "a-000001": {"title": "Build x", "body": "c", "notes": [{"text": "a concerned note"}]}}
         rows = followups.export([{"followup": "a-000002", "concerned": "a-000001"}], texts.__getitem__)
         self.assertEqual(rows[0]["followup_text"], {"title": "Fix x", "body": "b", "notes": ["n1"]})
-        # The judge reads notes only from the follow-up task.
-        self.assertEqual(rows[0]["concerned_text"], {"title": "Build x", "body": "c"})
+        # The follow-up gives its first notes; the concerned task gives its whole record.
+        self.assertEqual(rows[0]["concerned_text"], {"title": "Build x", "body": "c",
+                                                     "notes": [{"at": None, "text": "a concerned note"}]})
+
+    def test_export_gives_the_concerned_record_lifecycle_documents_and_notes(self):
+        concerned = {
+            "title": "Build x", "body": "c", "created": "2026-10-01T10:00:00Z",
+            "started": "2026-10-01T11:00:00Z", "completed": "2026-10-01T12:00:00Z",
+            "closed": "2026-10-01T12:00:00Z", "spec": "docs/specs/x.md", "plan": "docs/plans/x.md",
+            "refs": [{"handle": "plan", "relation": "input", "required": True, "kind": "plan",
+                      "reference": "docs/plans/x.md", "description": "the plan"}],
+            "notes": [{"at": "2026-10-01T10:00:00Z", "by": "add", "text": "created"},
+                      {"at": "2026-10-01T11:00:00Z", "by": "main", "text": "started"},
+                      {"at": "2026-10-01T11:01:00Z", "by": "main", "text": "resumed"},
+                      {"at": "2026-10-01T11:02:00Z", "by": "main", "text": "took over Unix session (owner x, stale)"},
+                      {"at": "2026-10-01T11:03:00Z", "by": "main", "text": "arm: flow-trial-1 \u2014 unit a-000001 \u2014 flow on"},
+                      {"at": "2026-10-01T11:04:00Z", "by": "main", "text": "retained: {\"version\":1}"},
+                      {"at": "2026-10-01T11:05:00Z", "by": "main", "text": "retention checkpoint: {}"},
+                      {"at": "2026-10-01T11:06:00Z", "by": "main", "text": "attached: r.md (10 bytes)"},
+                      {"at": "2026-10-01T11:50:00Z", "by": "main",
+                       "text": "review: impl round 1 \u2014 verdict: revise; findings: important 1"},
+                      {"at": "2026-10-01T12:00:00Z", "by": "main", "text": "Landed x with one typed prompt"}]}
+        texts = {"a-000002": {"title": "Fix x", "body": "b", "created": "2026-10-02T09:00:00Z",
+                              "closed": "2026-10-03T09:00:00Z", "notes": [{"text": "n1"}]},
+                 "a-000001": concerned}
+        rows = followups.export([{"followup": "a-000002", "concerned": "a-000001"}], texts.__getitem__)
+        self.assertEqual(rows[0]["followup_text"], {"title": "Fix x", "body": "b",
+                                                    "created": "2026-10-02T09:00:00Z",
+                                                    "closed": "2026-10-03T09:00:00Z", "notes": ["n1"]})
+        self.assertEqual(rows[0]["concerned_text"], {
+            "title": "Build x", "body": "c", "created": "2026-10-01T10:00:00Z",
+            "started": "2026-10-01T11:00:00Z", "closed": "2026-10-01T12:00:00Z",
+            "spec": "docs/specs/x.md", "plan": "docs/plans/x.md",
+            "refs": [{"relation": "input", "reference": "docs/plans/x.md", "description": "the plan"}],
+            # Lifecycle markers and retention bookkeeping stay out; review and outcome notes stay in.
+            "notes": [{"at": "2026-10-01T11:50:00Z",
+                       "text": "review: impl round 1 \u2014 verdict: revise; findings: important 1"},
+                      {"at": "2026-10-01T12:00:00Z", "text": "Landed x with one typed prompt"}]})
 
     def test_export_carries_long_title_and_tldr_when_present(self):
         texts = {"a-000002": {"title": "Fix", "long_title": "Fix the x loader", "tldr": "x reads once",
@@ -107,7 +143,7 @@ class Judgments(unittest.TestCase):
         rows = followups.export([{"followup": "a-000002", "concerned": "a-000001"}], texts.__getitem__)
         self.assertEqual(rows[0]["followup_text"], {"title": "Fix", "long_title": "Fix the x loader",
                                                     "tldr": "x reads once", "body": "b", "notes": []})
-        self.assertEqual(rows[0]["concerned_text"], {"title": "Build x", "body": "c"})
+        self.assertEqual(rows[0]["concerned_text"], {"title": "Build x", "body": "c", "notes": []})
 
 
 class Candidates(unittest.TestCase):
