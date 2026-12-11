@@ -55,7 +55,7 @@ def candidates(conn, judgments):
 MARKERS = ("created", "started", "resumed")
 BOOKKEEPING = ("took over ", "arm:", "trial:", "retained:", "retained branch ref:",
                "retention operation:", "retention checkpoint:", "attached:")
-LIFECYCLE = ("created", "started", "closed")
+LIFECYCLE = ("created", "started", "completed", "closed")
 
 
 def _record_notes(task):
@@ -68,7 +68,7 @@ def _record_notes(task):
 def export(pairs, show):
     """Each pair with the judge's inputs (see docs/rubrics/followup-links-v3.md), through `show(task_id)`:
     both tasks' titles (with `long_title` and `tldr` when set), bodies and lifecycle times
-    (`created`, `started`, `closed` when set); the follow-up's first notes; and the
+    (`created`, `started`, `completed`, `closed` when set); the follow-up's first notes; and the
     concerned task's record: its `spec`, `plan` and references when set and every note but
     lifecycle markers and bookkeeping, each with its time."""
     def text(task_id, concerned):

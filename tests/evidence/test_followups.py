@@ -120,17 +120,18 @@ class Judgments(unittest.TestCase):
                       {"at": "2026-10-01T11:50:00Z", "by": "main",
                        "text": "review: impl round 1 \u2014 verdict: revise; findings: important 1"},
                       {"at": "2026-10-01T12:00:00Z", "by": "main", "text": "Landed x with one typed prompt"}]}
+        # An older record carries `completed` without `closed`.
         texts = {"a-000002": {"title": "Fix x", "body": "b", "created": "2026-10-02T09:00:00Z",
-                              "closed": "2026-10-03T09:00:00Z", "notes": [{"text": "n1"}]},
+                              "completed": "2026-10-03T09:00:00Z", "notes": [{"text": "n1"}]},
                  "a-000001": concerned}
         rows = followups.export([{"followup": "a-000002", "concerned": "a-000001"}], texts.__getitem__)
         self.assertEqual(rows[0]["followup_text"], {"title": "Fix x", "body": "b",
                                                     "created": "2026-10-02T09:00:00Z",
-                                                    "closed": "2026-10-03T09:00:00Z", "notes": ["n1"]})
+                                                    "completed": "2026-10-03T09:00:00Z", "notes": ["n1"]})
         self.assertEqual(rows[0]["concerned_text"], {
             "title": "Build x", "body": "c", "created": "2026-10-01T10:00:00Z",
-            "started": "2026-10-01T11:00:00Z", "closed": "2026-10-01T12:00:00Z",
-            "spec": "docs/specs/x.md", "plan": "docs/plans/x.md",
+            "started": "2026-10-01T11:00:00Z", "completed": "2026-10-01T12:00:00Z",
+            "closed": "2026-10-01T12:00:00Z", "spec": "docs/specs/x.md", "plan": "docs/plans/x.md",
             "refs": [{"relation": "input", "reference": "docs/plans/x.md", "description": "the plan"}],
             # Lifecycle markers and retention bookkeeping stay out; review and outcome notes stay in.
             "notes": [{"at": "2026-10-01T11:01:30Z", "text": "started from base abc123"},

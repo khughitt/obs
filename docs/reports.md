@@ -465,7 +465,7 @@ is a diagnostic comparison, with no rollout admission threshold.
 Export with `obs outcomes candidates --out candidates.jsonl`; apply the current
 [rubric](rubrics/followup-links-v3.md), then import with
 `obs outcomes judge --input judgments.jsonl`. Candidates contain both tasks' titles,
-bodies and created/started/closed times, the follow-up's first three notes, and the
+bodies and created/started/completed/closed times, the follow-up's first three notes, and the
 concerned task's spec, plan, references and notes with their times (lifecycle markers
 and retention or attachment bookkeeping left out). They contain private task text.
 

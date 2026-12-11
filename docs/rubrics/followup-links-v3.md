@@ -7,7 +7,7 @@ See [reports and outcome evidence](../reports.md) for export, import and record 
 ## Judge one pair
 
 Read the follow-up's title, body, times and supplied notes, and the earlier task's
-record: title, body, times (created, started, closed), spec, plan and references,
+record: title, body, times (created, started, completed, closed), spec, plan and references,
 and its notes with their times. Identify the follow-up's primary reason, even when
 it does several things. A mention alone does not establish a link.
 
