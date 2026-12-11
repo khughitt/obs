@@ -10,8 +10,10 @@ WITH window_sessions AS (
   SELECT DISTINCT t.harness, t.response_id
   FROM turns t JOIN window_sessions s
     ON s.file_id = t.file_id AND s.session_id = t.session_id
-), samples AS (
-  SELECT u.* FROM window_responses w JOIN turns_unique u
+-- Both selects below read the samples: kept once, the deduplicated turns are read once.
+), samples AS MATERIALIZED (
+  SELECT u.model, u.output_text_bytes, u.output_tokens, u.thinking_tokens
+  FROM window_responses w JOIN turns_unique u
     ON u.harness = w.harness AND u.response_id = w.response_id
   WHERE u.output_text_bytes > 0 AND u.output_tokens > u.thinking_tokens
 )

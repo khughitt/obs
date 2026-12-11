@@ -74,6 +74,16 @@ class Composition(unittest.TestCase):
         self.assertEqual(rows['/outside-later']['flag'],'not_in_sweep')
         self.assertIsNone(rows['/outside-later']['estimated_tokens'])
 
+    def test_the_calibration_samples_are_read_once_per_statement(self):
+        # The calibration population joins every windowed response to its deduplicated turn,
+        # the costly read here: a view that names its samples twice, or a statement that
+        # names the view twice, repeats it. The plan shows each such read as one search of
+        # turns by response.
+        for view in ('calibration','context_pieces','context','growth'):
+            plan=[row[3] for row in self.conn.execute(f'EXPLAIN QUERY PLAN SELECT * FROM {view}')]
+            with self.subTest(view=view):
+                self.assertEqual(len([line for line in plan if 'turns_by_response' in line]),1,plan)
+
 
 class Calibration(unittest.TestCase):
     """A calibration population is the samples with a holder still open at the selection's start, in
