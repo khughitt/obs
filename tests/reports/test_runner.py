@@ -656,6 +656,41 @@ class ReportTests(unittest.TestCase):
         self.assertEqual((by_key[("demo-cycle-b", "tree", "*")]["turns"],
                           by_key[("demo-cycle-b", "tree", "*")]["output_tokens"]), (2, 30))
 
+    def test_cost_gives_the_tree_scope_to_parents_only_from_one_read_of_the_children(self):
+        c = self.conn
+        for task_id in ("demo-parent", "demo-child", "demo-grandchild", "demo-solo"):
+            self.add_task(task_id)
+            c.execute("UPDATE task_records SET status = 'done', completed_ms = 2000 "
+                      "WHERE task_id = ?", (task_id,))
+        c.execute("UPDATE task_records SET parent = 'demo-parent' WHERE task_id = 'demo-child'")
+        c.execute("UPDATE task_records SET parent = 'demo-child' WHERE task_id = 'demo-grandchild'")
+        # The childless task has a turn before its first gate: an unstaged row of its own
+        # scope, which a tree scope given to every root would repeat.
+        self.add_cost_session(50, "codex", "solo")
+        self.add_task_event("demo-solo", 0, 100, "start", "codex:solo")
+        self.add_cost_turn(50, "codex", "solo", "before-the-gate", 150)
+        self.add_task_event("demo-solo", 1, 200, "gate", state="scoped")
+        self.add_task_event("demo-solo", 2, 400, "close", "codex:solo")
+        rows = runner.run_view(c, "cost", project="demo", now_ms=3000, declarations=DECLARATIONS)["rows"]
+        self.assertEqual(sorted((row["task_id"], row["scope"], row["stage"]) for row in rows), [
+            ("demo-child", "own", "*"), ("demo-child", "tree", "*"),
+            ("demo-grandchild", "own", "*"),
+            ("demo-parent", "own", "*"), ("demo-parent", "tree", "*"),
+            ("demo-solo", "own", "*"), ("demo-solo", "own", "scoped"), ("demo-solo", "own", "unstaged")])
+        self.assertEqual({(row["scope"], row["stage"]): row["turns"] for row in rows
+                          if row["task_id"] == "demo-solo"},
+                         {("own", "*"): 1, ("own", "scoped"): 0, ("own", "unstaged"): 1})
+        # Whether a task has children is one read of task_records for the statement, never
+        # a scan of it for each member or selected task (obs-81d100: two thirds of the
+        # view's work). Nothing in the view scans a table once per row of another.
+        with apply.frozen_turn_owners(c, declarations=DECLARATIONS):
+            plan = {row[0]: row for row in c.execute("EXPLAIN QUERY PLAN SELECT * FROM cost")}
+        under = [(row[3], plan[row[1]][3]) for row in plan.values() if row[1] in plan]
+        self.assertEqual([node for node, parent in under
+                          if node.startswith("SCAN") and parent.startswith("CORRELATED")], [])
+        self.assertTrue(any(node == "SCAN task_records" and parent.startswith("LIST SUBQUERY")
+                            for node, parent in under))
+
     def test_cost_since_and_ordering_time_dropped_tasks_by_their_last_close_event(self):
         c = self.conn
         self.add_task("demo-done-early")
