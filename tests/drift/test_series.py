@@ -283,8 +283,17 @@ class SeriesTests(unittest.TestCase):
             self.tool(1, "a", f"a{number}", D1, duration_ms=duration)
         self.tool(2, "b", "b0", D1, duration_ms=8)
         self.tool(2, "b", "b1", D1, duration_ms=None)
-        self.tool(1, "a", "a9", D2, duration_ms=4)
+        # staged before the D1 calls (rows stage in call-id order), so only the sort puts D1 first
+        self.tool(1, "a", "A0", D2, duration_ms=4)
+        # the same column name in another table keeps its own medians
+        for seq, duration in enumerate((1000, 3000)):
+            self.insert("hook_runs", {"file_id": 1, "harness": "codex", "session_id": "a",
+                                      "turn_end_id": "te1", "seq": seq, "at_ms": ms(D1),
+                                      "command": "h", "duration_ms": duration, "blocked": 0,
+                                      "reason_bytes": None})
         cells = self.compute()
+        self.assertEqual(cells[("hook_runs.duration_ms:median", "codex", None, None)][D1],
+                         _series.Cell(2000.0, 2.0, 2000.0, True))
         name = "tool_calls.duration_ms:median"
         self.assertEqual(cells[(name, "codex", None, None)][D1], _series.Cell(6.5, 4.0, 6.5, True))
         self.assertEqual(cells[(name, "codex", "m1", None)][D1], _series.Cell(5.0, 3.0, 5.0, True))
