@@ -691,6 +691,41 @@ class ReportTests(unittest.TestCase):
         self.assertTrue(any(node == "SCAN task_records" and parent.startswith("LIST SUBQUERY")
                             for node, parent in under))
 
+    def test_cost_lists_keys_without_sessions_from_one_read_of_the_sessions(self):
+        c = self.conn
+        self.add_task("demo-keys")
+        self.add_task("other-keys")
+        c.execute("UPDATE task_records SET project = 'other' WHERE task_id = 'other-keys'")
+        self.add_cost_session(20, "claude-code", "held")
+        self.add_cost_session(21, "claude-code", "held")      # the same session in a second file
+        self.add_cost_session(22, "codex", "held")
+        for event in ((0, 100, "start", "claude-code:held"), (1, 200, "note", "claude-code:gone"),
+                      (2, 300, "note", "claude-code:gone"), (3, 400, "note", "codex:gone"),
+                      (4, 500, "note", None), (5, 600, "note", "codex:held")):
+            self.add_task_event("demo-keys", *event)
+        self.add_task_event("other-keys", 0, 250, "note", "claude-code:elsewhere")
+
+        def keys(**scope):
+            report = runner.run_view(c, "cost", now_ms=3000, declarations=DECLARATIONS, **scope)
+            return [(row["session_key"], row["events"])
+                    for row in report["diagnostics"]["keys_without_sessions"]]
+
+        self.assertEqual(keys(), [("claude-code:elsewhere", 1), ("claude-code:gone", 2), ("codex:gone", 1)])
+        self.assertEqual(keys(project="demo"), [("claude-code:gone", 2), ("codex:gone", 1)])
+        self.assertEqual(keys(harness="codex"), [("codex:gone", 1)])
+        self.assertEqual(keys(since_ms=300), [("claude-code:gone", 1), ("codex:gone", 1)])
+        # The session keys are read once for the statement. No index serves
+        # harness || ':' || session_id, so a lookup per event scanned every session: 10.7 of
+        # the report's 12 billion VM steps on the 2026-12-11 copy, under every scope
+        # (obs-ce8d92).
+        plan = list(c.execute("EXPLAIN QUERY PLAN " + runner.COST_DIAGNOSTICS["keys_without_sessions"]))
+        by_id = {row[0]: row[3] for row in plan}
+        under = [(row[3], by_id.get(row[1], "")) for row in plan]
+        self.assertEqual([node for node, parent in under
+                          if node.startswith("SCAN") and parent.startswith("CORRELATED")], [])
+        self.assertTrue(any(node.startswith("SCAN s") and parent.startswith("LIST SUBQUERY")
+                            for node, parent in under), under)
+
     def test_cost_since_and_ordering_time_dropped_tasks_by_their_last_close_event(self):
         c = self.conn
         self.add_task("demo-done-early")

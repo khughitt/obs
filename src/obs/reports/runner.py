@@ -49,8 +49,10 @@ COST_DIAGNOSTICS = {
           AND (p.project IS NULL OR t.project = p.project)
           AND (p.harness IS NULL OR e.session_key LIKE p.harness || ':%')
           AND (p.since_ms IS NULL OR e.at_ms >= p.since_ms)
-          AND NOT EXISTS (SELECT 1 FROM sessions s
-                          WHERE s.harness || ':' || s.session_id = e.session_key)
+          -- NOT IN reads the session keys once for the statement; both sides are non-null.
+          -- No index serves harness || ':' || session_id, so a lookup per event scanned
+          -- every session (obs-ce8d92), as the dashboard's copy of this rule once did.
+          AND e.session_key NOT IN (SELECT s.harness || ':' || s.session_id FROM sessions s)
         GROUP BY e.session_key ORDER BY e.session_key
     """,
     'unattributed_turns': """
