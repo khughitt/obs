@@ -304,12 +304,18 @@ Timing never changes acceptance or the exit status. The flag marks substantial
 off-CPU time; I/O waits can also trip it, and frequency, memory or milder
 interference can slow a run whose share stays high.
 
-The profile run times each dashboard step exclusively, including the health producers
-(`health_sessions`, `health_hooks`, `health_daily`, `health_markers`, `health_commits`)
-and `prepare:health`, the 62-day owner preparation inside the health build. A `nested`
-block beside it reports `health_tables` in total and the SQL of each `_health` query
-(`health_query:<view>`); these are contained in the steps above and stay out of the
-`other` residual.
+The profile run times each dashboard step exclusively: every table producer of the
+snapshot, the health producers (`health_sessions`, `health_hooks`, `health_daily`,
+`health_markers`, `health_commits`), `prepare:health`, the 62-day owner preparation
+inside the health build, and `apply_views` wherever the view definitions are applied.
+A step that runs inside another is reported as `<step>:<caller>`
+(`apply_views:cost_rows`, `prepare:usage_trend_tables`) and its seconds are taken out
+of its caller's, so the steps add up to the time they cover and `other` is what no step
+covers. A `nested` block beside it reports `health_tables` in total, the SQL of each
+`_health` query (`health_query:<view>`), and the trend stage's cohort load and
+per-selection normalization (`usage_trend_collect`, `usage_trend_summarize`); these are
+contained in the steps above and stay out of the `other` residual. The plans run files
+each statement under the innermost step running.
 
 `test.html` beside the page exercises aggregation; code changes use the
 repository's protected focused test route. Neither benchmark

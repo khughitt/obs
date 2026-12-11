@@ -57,12 +57,22 @@ DEFAULT_LIMIT = 1000
 HEADROOM = 0.9
 CURSOR_CEILING = int(DEFAULT_LIMIT * HEADROOM)
 # Step functions `snapshot` resolves through the dashboard module's globals at call time,
-# so wrapping the attribute times every call. None of them calls another listed one.
+# so wrapping the attribute times every call. A step that runs inside another (`prepare` in
+# usage_trend_tables) is timed as `<step>:<caller>` and taken out of its caller's seconds.
 # freeze_task_turns and thaw_task_turns are the names before obs-a2d95f; listing them lets the
 # bench compare commits from before it (steps a commit lacks are skipped by hasattr).
 STEPS = ("prepare", "freeze_turn_owners", "freeze_task_turns", "cost_rows", "facts",
          "failed_calls", "sessions", "coverage", "task_diagnostics", "tasks", "task_stages",
-         "outcome_tables", "attention", "thaw_turn_owners", "thaw_task_turns")
+         "recurrences", "revisits", "doc_findings", "long_doing", "outcome_tables", "attention",
+         "usage_trend_tables", "thaw_turn_owners", "thaw_task_turns")
+# Steps of other modules, resolved through the module the dashboard imports (attribute, name):
+# every caller's `apply.apply_views`, the snapshot's own and the ones inside its steps.
+MODULE_STEPS = (("apply", "apply_views"),)
+# Nested timings inside usage_trend_tables (attribute of the dashboard module, name, key): the
+# one cohort load and the per-selection normalization, both contained in that step's seconds
+# and in the `prepare` and `apply_views` steps the load calls.
+TREND_STEPS = (("usage_trend", "collect", "usage_trend_collect"),
+               ("usage_trend", "summarize", "usage_trend_summarize"))
 KEYED = {"facts", "health_query"}   # timed per view name: facts:usage, facts:tools, ...
 # The health tables (obs-4f054a) are built inside `snapshot` by health_tables. Their producers
 # are timed as leaf steps beside STEPS (module, attribute); `prepare` inside health_tables is
@@ -118,21 +128,33 @@ def tables_hash(tables):
     return hashlib.sha256(json.dumps(tables, sort_keys=True).encode()).hexdigest()
 
 
-def _timed(profile, key, function, nested=False, health=None):
+def _timed(profile, key, function, nested=False, health=None, running=None):
     """Wrap `function` to add its seconds to profile[name], or profile["nested"][name]. With
     `health` (a one-item list holding whether health_tables is running), a call made while it
-    runs is recorded as `key:health`."""
+    runs is recorded as `key:health`. With `running` (the list every step shares, holding the
+    steps in progress), a call made inside another step is recorded as `key:<caller>` and its
+    seconds are taken out of that caller's, so the steps add up to the time they cover once."""
     def wrapper(*args, **kwargs):
         name = f"{key}:{args[1]}" if key in KEYED else key
         if health is not None and health[0]:
             name += ":health"
+        elif running:
+            name += f":{running[-1]['key']}"
+        frame = {"key": key, "called": 0.0}
+        if running is not None:
+            running.append(frame)
         started = time.perf_counter()
         try:
             return function(*args, **kwargs)
         finally:
+            seconds = time.perf_counter() - started
+            if running is not None:
+                running.pop()
+                if running:
+                    running[-1]["called"] += seconds
             target = profile.setdefault("nested", {}) if nested else profile
             entry = target.setdefault(name, {"seconds": 0.0, "calls": 0})
-            entry["seconds"] += time.perf_counter() - started
+            entry["seconds"] += seconds - frame["called"]
             entry["calls"] += 1
     return wrapper
 
@@ -156,7 +178,8 @@ class Rows:
 
 class Recorder:
     """A connection that explains and measures each statement before handing back its rows.
-    The step functions set `step`; statements outside them count under "snapshot"."""
+    The step functions set `step`, the innermost one while it runs; statements outside them
+    count under "snapshot"."""
 
     TICK = 1000   # virtual-machine instructions per progress callback
 
@@ -223,11 +246,12 @@ class Recorder:
 
 def _stepped(recorder, key, function):
     def wrapper(*args, **kwargs):
+        caller = recorder.step
         recorder.step = f"{key}:{args[1]}" if key in KEYED else key
         try:
             return function(*args, **kwargs)
         finally:
-            recorder.step = "snapshot"
+            recorder.step = caller
     return wrapper
 
 
@@ -268,16 +292,21 @@ def worker(tree, state, now_ms, days, mode):
         profile, reader = {}, conn
         if mode == "plans":
             reader = Recorder(conn)
-        in_health = [False]
-        for name in STEPS if mode != "time" else ():
-            module = (dashboard_module.holders if name == "prepare" and
-                      hasattr(dashboard_module, "holders") else dashboard_module)
+        in_health, running = [False], []
+        steps = [(dashboard_module.holders if name == "prepare" and
+                  hasattr(dashboard_module, "holders") else dashboard_module, name) for name in STEPS]
+        steps += [(getattr(dashboard_module, attribute, None), name) for attribute, name in MODULE_STEPS]
+        for module, name in steps if mode != "time" else ():
             if hasattr(module, name):
                 function = getattr(module, name)
                 setattr(module, name, _stepped(reader, name, function) if mode == "plans"
-                        else _timed(profile, name, function,
+                        else _timed(profile, name, function, running=running,
                                     health=in_health if name == "prepare" else None))
         if mode == "profile":
+            for attribute, name, key in TREND_STEPS:
+                module = getattr(dashboard_module, attribute, None)
+                if hasattr(module, name):
+                    setattr(module, name, _timed(profile, key, getattr(module, name), nested=True))
             # Commits before the health view lack these; their steps are skipped.
             def health_module(name):
                 return dashboard_module if name == "snapshot" else getattr(dashboard_module, name, None)
