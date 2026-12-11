@@ -35,12 +35,14 @@ earlier task's own record before answering defect:
 
 - A fault the follow-up attributes to the earlier task, but which the record
   shows existed before that task started (its times, notes or base commit),
-  is not that task's defect: answer none, or change when the earlier task's
-  purpose was to remove it.
+  is not that task's defect: answer none. The exception is a fault the
+  earlier task's own purpose was to remove; when it survives, the earlier
+  task fell short of its purpose, which is defect.
 - A requirement the follow-up says the earlier task missed, but which its
-  approved spec or plan contradicts or leaves out, is not a defect: answer
-  change when the requirement is new, none when the follow-up is about
-  something else.
+  approved spec or plan contradicts, is not a defect: answer change when the
+  requirement is new, none when the follow-up is about something else. A
+  requirement the task's own stated purpose carried stays a defect when it is
+  missed, even if the plan left it out.
 
 If the evidence does not settle defect versus change, choose change. This is
 conservative for M4: it can undercount defects when a task describes the requested

@@ -116,6 +116,8 @@ class Judgments(unittest.TestCase):
                       {"at": "2026-10-01T11:03:00Z", "by": "main", "text": "arm: flow-trial-1 \u2014 unit a-000001 \u2014 flow on"},
                       {"at": "2026-10-01T11:04:00Z", "by": "main", "text": "retained: {\"version\":1}"},
                       {"at": "2026-10-01T11:05:00Z", "by": "main", "text": "retention checkpoint: {}"},
+                      {"at": "2026-10-01T11:05:30Z", "by": "main", "text": "retention resolution: {}"},
+                      {"at": "2026-10-01T12:00:01Z", "by": "main", "text": "done"},
                       {"at": "2026-10-01T11:06:00Z", "by": "main", "text": "attached: r.md (10 bytes)"},
                       {"at": "2026-10-01T11:50:00Z", "by": "main",
                        "text": "review: impl round 1 \u2014 verdict: revise; findings: important 1"},

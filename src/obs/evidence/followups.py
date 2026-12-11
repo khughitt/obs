@@ -52,9 +52,9 @@ def candidates(conn, judgments):
 
 # The concerned task's notes the judge does not read: lifecycle markers whose times the
 # record already carries, and retention and attachment bookkeeping.
-MARKERS = ("created", "started", "resumed")
+MARKERS = ("created", "started", "resumed", "done")
 BOOKKEEPING = ("took over ", "arm:", "trial:", "retained:", "retained branch ref:",
-               "retention operation:", "retention checkpoint:", "attached:")
+               "retention ", "attached:")
 LIFECYCLE = ("created", "started", "completed", "closed")
 
 
