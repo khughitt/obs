@@ -117,13 +117,17 @@ class Ownership(unittest.TestCase):
         add_turn(self.conn, 2, "codex", "parent", "r-start", 5, start)
         add_turn(self.conn, 2, "codex", "parent", "r-prior", 4, start - 60_000)
         add_call(self.conn, 2, "codex", "parent", "r-prior", "c-start", start)
+        # A response only a skill call names from inside the window, its turn before it.
+        add_turn(self.conn, 2, "codex", "parent", "r-skilled", 3, start - 120_000)
+        add_skill(self.conn, 2, "codex", "parent", "r-skilled", "c-skilled", start + 60_000, "flow")
         add_skill(self.conn, 2, "codex", "parent", None, "c-start", start, "tasks", "inferred")
         own = {days: self.prepared(calendar.window(NOW, days, TZ)) for days in (1, 6, 7, 8, 30, 120)}
         week = own[7][0]
         self.assertEqual({row[1]: row[4] for row in week["response_owner"]},
-                         {"r1": 1, "r2": 1, "r3": 1, "r-start": 1, "r-prior": 0, "r-edge": 0})
+                         {"r1": 1, "r2": 1, "r3": 1, "r-start": 1, "r-prior": 0, "r-skilled": 0,
+                          "r-edge": 0})
         self.assertEqual({row[1] for row in week["call_owner"]}, {"c2", "c-orphan", "c-edge", "c-start"})
-        self.assertEqual({row[1] for row in week["skill_owner"]}, {"c2", "c-start"})
+        self.assertEqual({row[1] for row in week["skill_owner"]}, {"c2", "c-start", "c-skilled"})
         self.assertEqual({row[1]: row[4] for row in own[8][0]["response_owner"]}["r-edge"], 1)
         self.assertEqual(own[1][0], {"dash_params": own[1][0]["dash_params"], "response_owner": [],
                                      "call_owner": [], "skill_owner": []})
@@ -157,6 +161,25 @@ class Ownership(unittest.TestCase):
         # The 30-day rows are still there; nothing may read them as the 120 days'.
         self.assertEqual(self.prepared(wide, shared=True), own)
         self.assertIn("r-old", self.owners("response_owner", "response_id"))
+
+    def test_a_resolution_that_failed_before_naming_its_span_is_not_shared(self):
+        class FailsToNameTheSpan:
+            def __init__(self, conn):
+                self.conn = conn
+
+            def execute(self, sql, *parameters):
+                if sql.startswith("INSERT INTO holder_span"):
+                    raise sqlite3.OperationalError("disk I/O error")
+                return self.conn.execute(sql, *parameters)
+
+        narrow, wide = calendar.window(NOW, 30, TZ), calendar.window(NOW, 120, TZ)
+        own = self.prepared(wide)
+        holders.resolve(self.conn, narrow)
+        with self.assertRaises(sqlite3.OperationalError):
+            holders.resolve(FailsToNameTheSpan(self.conn), wide)
+        self.assertEqual(self.conn.execute(
+            "SELECT COUNT(*) FROM sqlite_temp_master WHERE name = 'holder_span'").fetchone()[0], 0)
+        self.assertEqual(self.prepared(wide, shared=True), own)
 
     def test_without_sharing_every_preparation_resolves_again(self):
         win = calendar.window(NOW, 30, TZ)

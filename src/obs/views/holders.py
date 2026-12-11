@@ -26,9 +26,9 @@ def resolve(conn, win):
     holder_span names the span only while its tables are whole: a resolution that fails
     takes the span with it, so no later preparation reads half of one."""
     conn.execute("DROP TABLE IF EXISTS temp.holder_span")
-    conn.execute("CREATE TEMP TABLE holder_span(start_ms INTEGER, end_ms INTEGER)")
-    conn.execute("INSERT INTO holder_span VALUES (?, ?)", (win["start_ms"], win["end_ms"]))
     try:
+        conn.execute("CREATE TEMP TABLE holder_span(start_ms INTEGER, end_ms INTEGER)")
+        conn.execute("INSERT INTO holder_span VALUES (?, ?)", (win["start_ms"], win["end_ms"]))
         _run(conn, SQL)
     except BaseException:
         conn.execute("DROP TABLE IF EXISTS temp.holder_span")
@@ -47,8 +47,9 @@ def prepare(conn, win, *, shared=False):
     """The window parameters and owner mappings, as temporary tables.
 
     Owners are resolved over the window, unless `shared` and an earlier `resolve` on this
-    connection holds it: then its rows are read instead. Sharing is for one build over one
-    read of the index, since a resolution does not follow later indexing."""
+    connection holds it: then its rows are read instead. A resolution does not follow later
+    indexing, so a shared window's owners are as old as that `resolve`: sharing is for the
+    stages of one build, which resolves at its start."""
     if not (shared and _resolved(conn, win)):
         resolve(conn, win)
     conn.execute("DROP TABLE IF EXISTS temp.dash_params")
