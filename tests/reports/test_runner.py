@@ -656,6 +656,31 @@ class ReportTests(unittest.TestCase):
         self.assertEqual((by_key[("demo-cycle-b", "tree", "*")]["turns"],
                           by_key[("demo-cycle-b", "tree", "*")]["output_tokens"]), (2, 30))
 
+    def test_cost_gives_the_tree_scope_to_parents_only_from_one_read_of_the_children(self):
+        c = self.conn
+        for task_id in ("demo-parent", "demo-child", "demo-grandchild", "demo-solo"):
+            self.add_task(task_id)
+            c.execute("UPDATE task_records SET status = 'done', completed_ms = 2000 "
+                      "WHERE task_id = ?", (task_id,))
+        c.execute("UPDATE task_records SET parent = 'demo-parent' WHERE task_id = 'demo-child'")
+        c.execute("UPDATE task_records SET parent = 'demo-child' WHERE task_id = 'demo-grandchild'")
+        rows = runner.run_view(c, "cost", project="demo", now_ms=3000, declarations=DECLARATIONS)["rows"]
+        self.assertEqual(sorted((row["task_id"], row["scope"], row["stage"]) for row in rows), [
+            ("demo-child", "own", "*"), ("demo-child", "tree", "*"),
+            ("demo-grandchild", "own", "*"),
+            ("demo-parent", "own", "*"), ("demo-parent", "tree", "*"),
+            ("demo-solo", "own", "*")])
+        # Whether a task has children is one read of task_records for the statement, never
+        # a scan of it for each member or selected task (obs-81d100: 37% of the view's work).
+        with apply.frozen_turn_owners(c, declarations=DECLARATIONS):
+            plan = {row[0]: row for row in c.execute("EXPLAIN QUERY PLAN SELECT * FROM cost")}
+        per_row = [row[3] for row in plan.values()
+                   if row[3] in ("SCAN child", "SCAN task_records")
+                   and plan[row[1]][3].startswith("CORRELATED")]
+        self.assertEqual(per_row, [])
+        self.assertTrue(any(row[3] == "SCAN task_records" and plan[row[1]][3].startswith("LIST SUBQUERY")
+                            for row in plan.values()))
+
     def test_cost_since_and_ordering_time_dropped_tasks_by_their_last_close_event(self):
         c = self.conn
         self.add_task("demo-done-early")

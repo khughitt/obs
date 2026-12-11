@@ -64,9 +64,13 @@ gates AS MATERIALIZED (
   -- query went from 16 s to 52 s on the 2026-10-06 copy).
   SELECT d.root_id, d.member_id, k.scope FROM descendants d
   CROSS JOIN (SELECT 'own' AS scope UNION ALL SELECT 'tree') k
+  -- Whether a root has children is a membership test in the set of parents, which SQLite
+  -- reads once for the statement. task_records has no index on parent, so an EXISTS
+  -- correlated on it scanned every task for each member row, and again for each selected
+  -- task in scopes below: 37% of the view's work on the 2026-12-11 copy (obs-81d100).
   WHERE (k.scope = 'own' AND d.root_id = d.member_id)
      OR (k.scope = 'tree'
-         AND EXISTS (SELECT 1 FROM task_records child WHERE child.parent = d.root_id))
+         AND d.root_id IN (SELECT parent FROM task_records WHERE parent IS NOT NULL))
 ), member_rows AS MATERIALIZED (
   -- turn_owners is read once, here: every reader freezes it first, so a second read
   -- would only scan the frozen table again.
@@ -162,7 +166,7 @@ gates AS MATERIALIZED (
   SELECT s.task_id AS root_id, k.scope FROM selected s
   CROSS JOIN (SELECT 'own' AS scope UNION ALL SELECT 'tree') k
   WHERE k.scope = 'own'
-     OR EXISTS (SELECT 1 FROM task_records child WHERE child.parent = s.task_id)
+     OR s.task_id IN (SELECT parent FROM task_records WHERE parent IS NOT NULL)
 ), row_keys AS (
   SELECT root_id, scope, '*' AS stage FROM scopes
   UNION
