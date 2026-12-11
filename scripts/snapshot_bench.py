@@ -61,10 +61,14 @@ CURSOR_CEILING = int(DEFAULT_LIMIT * HEADROOM)
 # usage_trend_tables) is timed as `<step>:<caller>` and taken out of its caller's seconds.
 # freeze_task_turns and thaw_task_turns are the names before obs-a2d95f; listing them lets the
 # bench compare commits from before it (steps a commit lacks are skipped by hasattr).
-STEPS = ("prepare", "freeze_turn_owners", "freeze_task_turns", "cost_rows", "facts",
+STEPS = ("prepare", "resolve", "freeze_turn_owners", "freeze_task_turns", "cost_rows", "facts",
          "failed_calls", "sessions", "coverage", "task_diagnostics", "tasks", "task_stages",
          "recurrences", "revisits", "doc_findings", "long_doing", "outcome_tables", "attention",
          "usage_trend_tables", "thaw_turn_owners", "thaw_task_turns")
+# The steps of the holders module: each window's owner tables (`prepare`) and, since
+# obs-80268f, the one owner resolution the windows read (`resolve`, which a `prepare` whose
+# window it does not hold runs again as `resolve:prepare`).
+HOLDER_STEPS = ("prepare", "resolve")
 # Steps of other modules, resolved through the module the dashboard imports (attribute, name):
 # every caller's `apply.apply_views`, the snapshot's own and the ones inside its steps.
 MODULE_STEPS = (("apply", "apply_views"),)
@@ -293,7 +297,7 @@ def worker(tree, state, now_ms, days, mode):
         if mode == "plans":
             reader = Recorder(conn)
         in_health, stack = [False], []
-        steps = [(dashboard_module.holders if name == "prepare" and
+        steps = [(dashboard_module.holders if name in HOLDER_STEPS and
                   hasattr(dashboard_module, "holders") else dashboard_module, name) for name in STEPS]
         steps += [(getattr(dashboard_module, attribute, None), name) for attribute, name in MODULE_STEPS]
         for module, name in steps if mode != "time" else ():

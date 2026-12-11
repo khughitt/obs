@@ -433,9 +433,10 @@ USAGE_TREND_FIELDS = {"rows": "usage_trends", "composition": "usage_trend_compos
 USAGE_TREND_TABLES = tuple(USAGE_TREND_FIELDS.values())
 
 
-def usage_trend_tables(conn, win, now_ms, tz, declarations):
+def usage_trend_tables(conn, win, now_ms, tz, declarations, *, shared_owners=False):
     """Collect once, then normalize each supported static selection in Python."""
-    facts = usage_trend.collect(conn, start_ms=win["start_ms"], now_ms=now_ms, declarations=declarations)
+    facts = usage_trend.collect(conn, start_ms=win["start_ms"], now_ms=now_ms, declarations=declarations,
+                                shared_owners=shared_owners)
     records = {name: [] for name in USAGE_TREND_TABLES}
     for days in sorted({min(n, win["days"]) for n in (1, 7, 30)}):
         start = calendar.window(now_ms, days, tz)["start_ms"]
@@ -574,18 +575,19 @@ def section_status(spec, failed):
 
 
 def health_tables(conn, now_ms, tz, env, *, settled_only=False,
-                  run=subprocess.run, run_names=subprocess.run, declarations):
+                  run=subprocess.run, run_names=subprocess.run, declarations, shared_owners=False):
     """The five health tables and per-table failures on a read-only index connection.
 
     Registers obs_day and replaces TEMP owner tables over 62 calendar days; it needs
     no cost/outcome preparation. The main index is unchanged. Failed tables are absent
-    and named in the returned error mapping, exactly as in the full snapshot.
+    and named in the returned error mapping, exactly as in the full snapshot. With
+    `shared_owners` the owner tables are read from the caller's resolution (`holders.prepare`).
     """
     tables, failed = {}, {}
     calendar.register_day(conn,tz)
     try:
         health_win = calendar.window(now_ms, HEALTH_DAYS, tz)
-        holders.prepare(conn, health_win)
+        holders.prepare(conn, health_win, shared=shared_owners)
         errors_recorded = frozenset(m["harness"] for m in measures(declarations)
                                     if m["measure"] == "tool_errors" and m["available"])
         daily_win = calendar.window(now_ms, 30, tz)
@@ -617,7 +619,12 @@ def snapshot(conn, state_dir, now_ms, days, tz, env, host, *, settled_only=False
     sections that read it; everything else still builds."""
     win = calendar.window(now_ms, days, tz)
     calendar.register_day(conn, tz)
-    holders.prepare(conn, win)
+    # Owners are resolved once over the wider of this window and the health window; each stage
+    # reads its own window from that. The trend's cohort resolves again only when one of its
+    # sessions has an event before both.
+    health_start = calendar.window(now_ms, HEALTH_DAYS, tz)["start_ms"]
+    holders.resolve(conn, {"start_ms": min(win["start_ms"], health_start), "end_ms": win["end_ms"]})
+    holders.prepare(conn, win, shared=True)
     apply.apply_views(conn, now_ms=now_ms, declarations=declarations)
     tables, failed = {}, {}
     try:
@@ -669,7 +676,8 @@ def snapshot(conn, state_dir, now_ms, days, tz, env, host, *, settled_only=False
         except (sqlite3.Error, ValueError, KeyError, OSError, AttributeError, TypeError) as error:
             failed.update(dict.fromkeys(OUTCOME_TABLES, cost_failed or type(error).__name__))
         health, health_failed = health_tables(conn,now_ms,tz,env,settled_only=settled_only,
-                                                run=run,run_names=run_names, declarations=declarations)
+                                                run=run,run_names=run_names, declarations=declarations,
+                                                shared_owners=True)
         tables.update(health)
         failed.update(health_failed)
         try:
@@ -679,7 +687,7 @@ def snapshot(conn, state_dir, now_ms, days, tz, env, host, *, settled_only=False
             attention_block = None
         # Last table stage: trend collection replaces holder parameters and report views.
         try:
-            tables.update(usage_trend_tables(conn, win, now_ms, tz, declarations))
+            tables.update(usage_trend_tables(conn, win, now_ms, tz, declarations, shared_owners=True))
         except (sqlite3.Error, ValueError, KeyError, OSError, TypeError) as error:
             failed.update(dict.fromkeys(USAGE_TREND_TABLES, type(error).__name__))
         last_run = conn.execute(

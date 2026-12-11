@@ -419,6 +419,9 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual({step: entry["calls"] for step, entry in version["profile"].items()
                           if step.startswith("prepare")},
                          {"prepare": 1, "prepare:health": 1, "prepare:usage_trend_tables": 1})
+        # All three read one owner resolution, timed apart from them.
+        self.assertEqual({step: entry["calls"] for step, entry in version["profile"].items()
+                          if step.startswith("resolve")}, {"resolve": 1})
         # The views are applied by the snapshot itself and inside three of its steps; the outcome
         # report is handed its costs, so it applies none.
         self.assertEqual({step: entry["calls"] for step, entry in version["profile"].items()
@@ -443,6 +446,9 @@ class EndToEnd(unittest.TestCase):
         owners = version["plans"]["prepare"]["statements"]
         built = [s for s in owners if s["sql"].startswith("CREATE TEMP TABLE response_owner")]
         self.assertEqual(len(built), 3)  # Dashboard, 62-day health and task-tree lifetime windows.
+        resolved = [s for s in version["plans"]["resolve"]["statements"]
+                    if s["sql"].startswith("CREATE TEMP TABLE holder_responses")]
+        self.assertEqual(len(resolved), 1)
         for statement in built:
             self.assertTrue(statement["plan"])
             self.assertIn("vm_steps", statement)

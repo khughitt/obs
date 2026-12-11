@@ -28,7 +28,9 @@ def day(at):
     return dt.datetime.fromtimestamp(at/1000,dt.timezone.utc).date().isoformat()
 
 
-def load(conn, start_ms, now_ms, *, declarations):
+def load(conn, start_ms, now_ms, *, declarations, shared_owners=False):
+    """The trend cohort's facts. With `shared_owners` the owner tables are read from the caller's
+    resolution when it holds the cohort's window (`holders.prepare`)."""
     physical=list(rows(conn,SQL.read_text()))
     sessions={(r['harness'],r['session_id']):r for r in physical if r['holder_rank']==1}
     unknown={key for key,s in sessions.items() if s['subagent'] == 1 and s['start_ms'] is None}
@@ -92,7 +94,8 @@ def load(conn, start_ms, now_ms, *, declarations):
     earliest=conn.execute('SELECT MIN(at_ms) FROM ('+' UNION ALL '.join(
         'SELECT t.at_ms '+MEMBER_EVENTS.format(source=source,members='usage_members')
         for source in EVENT_SOURCES)+')').fetchone()[0]
-    holders.prepare(conn,{'start_ms':min(start_ms,earliest if earliest is not None else start_ms),'end_ms':now_ms})
+    holders.prepare(conn,{'start_ms':min(start_ms,earliest if earliest is not None else start_ms),'end_ms':now_ms},
+                    shared=shared_owners)
     owned=collections.defaultdict(list)
     for r in rows(conn,'SELECT u.harness,u.response_id,u.at_ms,u.context_tokens,u.cached_tokens,'
             'u.cache_write_tokens,u.uncached_tokens,u.output_tokens,'

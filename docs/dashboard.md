@@ -318,8 +318,9 @@ interference can slow a run whose share stays high.
 
 The profile run times each dashboard step exclusively: every table producer of the
 snapshot, the health producers (`health_sessions`, `health_hooks`, `health_daily`,
-`health_markers`, `health_commits`), `prepare:health`, the 62-day owner preparation
-inside the health build, and `apply_views` wherever the view definitions are applied.
+`health_markers`, `health_commits`), `resolve`, the one owner resolution the build's
+windows read, `prepare:health`, the health window's owner tables read from it inside
+the health build, and `apply_views` wherever the view definitions are applied.
 A step that runs inside another is reported as `<step>:<caller>`
 (`apply_views:cost_rows`, `prepare:usage_trend_tables`) and its seconds are taken out
 of its caller's, so the steps add up to the time they cover and `other` is what no step
