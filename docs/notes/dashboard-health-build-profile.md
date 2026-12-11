@@ -66,4 +66,4 @@ Not a change to the health view. The smallest evidence-backed step is to extend 
 
 ## Limits
 
-One sample per run kind; load on the host averaged 9 to 11 throughout. External Git heads and the clock were fixed only by recording them (markers and commits read live checkouts). Raw result: attached `snapshot-bench-pilot.json`.
+One sample per run kind; load on the host averaged 9 to 11 throughout. External Git heads and the clock were fixed only by recording them (markers and commits read live checkouts). Raw result: attached `snapshot-bench-pilot.json` (per-statement plans omitted for size).
