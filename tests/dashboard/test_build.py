@@ -112,6 +112,18 @@ class Build(unittest.TestCase):
                            declarations=DECLARATIONS, lore_context_receipt=path)
         self.assertEqual((self.out / "snapshot.js").read_bytes(), previous)
 
+    def test_the_cap_is_measured_on_the_bytes_written(self):
+        self.build()
+        written = (self.out / "snapshot.js").read_bytes()
+        unpacked = snapshot.PREFIX + json.dumps(snapshot.read_snapshot(self.out), separators=(",", ":")) + snapshot.SUFFIX
+        self.assertLess(len(written), len(unpacked.encode()))  # the two sizes differ, so the boundary tells them apart
+        with patch.object(snapshot, "MAX_BYTES", len(written)):
+            self.build()
+        self.assertEqual((self.out / "snapshot.js").read_bytes(), written)
+        with patch.object(snapshot, "MAX_BYTES", len(written) - 1):
+            with self.assertRaisesRegex(snapshot.TooLarge, f"^snapshot is {len(written)} bytes, over {len(written) - 1};"):
+                self.build()
+
     def test_missing_index_keeps_the_previous_snapshot(self):
         self.out.mkdir()
         (self.out / "snapshot.js").write_text("previous")
@@ -456,6 +468,19 @@ class Encoding(unittest.TestCase):
         # Row-wise packing wrote a code and a comma for each of a row's twelve cells at best.
         self.assertLess(len(encoded), len(rows) * 12 * 2 * 0.2)
 
+    def test_object_cells_that_differ_only_in_key_order_stay_apart(self):
+        rows = [[{"cell": 1, "size": 2}], [{"size": 2, "cell": 1}], [{"cell": 1, "size": 2}]]
+        text = snapshot.encode({"schema": snapshot.SCHEMA, "tables": {"example": {"columns": ["fallback"], "rows": rows}}})
+        back = self.read(text)["tables"]["example"]["rows"]
+        self.assertEqual([list(row[0]) for row in back], [["cell", "size"], ["size", "cell"], ["cell", "size"]])
+
+    def test_a_table_field_named_for_the_packing_is_refused(self):
+        for field in ("count", "data"):
+            with self.subTest(field=field), self.assertRaisesRegex(
+                    ValueError, f"example table: its field '{field}' is a name the packing writes"):
+                snapshot.encode({"schema": snapshot.SCHEMA, "tables": {
+                    "example": {"columns": ["k"], "rows": [["a"]], field: 3}}})
+
     def test_a_row_of_another_width_is_refused(self):
         for rows in ([["a", 1], ["b"]], [["a", 1], ["b", 2, 3]]):
             with self.subTest(rows=rows), self.assertRaisesRegex(
@@ -476,9 +501,41 @@ class Encoding(unittest.TestCase):
                 ("long codes", {"columns": ["k"], "count": 1, "data": [{"values": ["a"], "codes": [0, 0]}]}),
                 ("short runs", {"columns": ["k"], "count": 3, "data": [{"values": ["a"], "runs": [0, 2]}]}),
                 ("missing column", {"columns": ["k", "v"], "count": 1, "data": [["a"]]}),
-                ("extra column", {"columns": ["k"], "count": 1, "data": [["a"], ["b"]]})):
-            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "example table"):
+                ("extra column", {"columns": ["k"], "count": 1, "data": [["a"], ["b"]]}),
+                ("short second column", {"columns": ["k", "v"], "count": 2, "data": [["a", "b"], ["x"]]}),
+                ("long last column", {"columns": ["k", "v", "w"], "count": 1, "data": [["a"], ["x"], {"values": ["y"], "codes": [0, 0]}]})):
+            with self.subTest(name=name), self.assertRaisesRegex(
+                    ValueError, "example table: its packed columns do not hold"):
                 self.packed(table)
+
+    def test_the_reader_refuses_a_column_that_is_not_one_of_the_three_forms(self):
+        coded = lambda codes, values=("a", "b"): {"columns": ["k"], "count": len(codes),
+                                                  "data": [{"values": values, "codes": codes}]}
+        runs = lambda runs, count: {"columns": ["k"], "count": count, "data": [{"values": ["a", "b"], "runs": runs}]}
+        for name, table in (
+                ("negative code", coded([0, -1])), ("code past the values", coded([0, 2])),
+                ("fractional code", coded([0, 1.0])), ("text code", coded([0, "1"])), ("true as a code", coded([0, True])),
+                ("codes not a list", coded("01")), ("values not a list", coded([0, 1], values="ab")),
+                ("no values", {"columns": ["k"], "count": 1, "data": [{"codes": [0]}]}),
+                ("neither codes nor runs", {"columns": ["k"], "count": 1, "data": [{"values": ["a"]}]}),
+                ("text column", {"columns": ["k"], "count": 2, "data": ["ab"]}),
+                ("null column", {"columns": ["k"], "count": 0, "data": [None]}),
+                ("odd runs", runs([0, 1, 1], 1)), ("negative run code", runs([-1, 2], 2)),
+                ("run code past the values", runs([2, 2], 2)), ("negative run length", runs([0, 3, 1, -1], 2)),
+                ("fractional run length", runs([0, 2.0], 2)), ("runs not a list", runs({"0": 2}, 2)),
+                ("a run far longer than the table", runs([0, 10 ** 12], 2)),
+                ("data not a list", {"columns": ["k"], "count": 1, "data": {"0": ["a"]}}),
+                ("no data", {"columns": ["k"], "count": 1}), ("no count", {"columns": ["k"], "data": [["a"]]}),
+                ("text count", {"columns": ["k"], "count": "1", "data": [["a"]]}),
+                ("true count", {"columns": ["k"], "count": True, "data": [["a"]]}),
+                ("negative count", {"columns": [], "count": -1, "data": []})):
+            with self.subTest(name=name), self.assertRaisesRegex(
+                    ValueError, "example table: its packed columns do not hold"):
+                self.packed(table)
+
+    def test_an_empty_run_reads_as_no_rows(self):
+        table = self.packed({"columns": ["k"], "count": 2, "data": [{"values": ["a", "b"], "runs": [1, 0, 0, 2]}]})
+        self.assertEqual(table["tables"]["example"]["rows"], [["a"], ["a"]])
 
     def test_each_packed_form_reads_back(self):
         table = self.packed({"columns": ["plain", "coded", "run"], "count": 4, "note": "kept", "data": [

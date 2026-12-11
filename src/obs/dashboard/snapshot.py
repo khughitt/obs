@@ -719,10 +719,10 @@ def _column(cells):
     """One column for the file: its cells as they are, or its distinct cells (`values`) with
     one code per row (`codes`) or with run-length pairs of code and count (`runs`), whichever
     serializes shortest. Cells are told apart by their JSON text, so 0, 0.0 and false stay
-    three values."""
+    three values and an object keeps its own key order."""
     values, indexes, codes, runs = [], {}, [], []
     for cell in cells:
-        key = json.dumps(cell, separators=(",", ":"), sort_keys=True)
+        key = json.dumps(cell, separators=(",", ":"))
         if key not in indexes:
             indexes[key] = len(values)
             values.append(cell)
@@ -743,26 +743,46 @@ def _packed(name, table):
     for number, row in enumerate(table["rows"]):
         if len(row) != width:
             raise ValueError(f"{name} table: row {number} has {len(row)} cells for {width} columns")
+    for field in ("count", "data"):
+        if field in table:
+            raise ValueError(f"{name} table: its field {field!r} is a name the packing writes")
     packed = {key: value for key, value in table.items() if key != "rows"}
     packed["count"] = len(table["rows"])
     packed["data"] = [_column([row[col] for row in table["rows"]]) for col in range(width)]
     return packed
 
 
-def _cells(column):
+def _whole(numbers, limit=None):
+    """Whether `numbers` is a list of integers from 0, each below `limit` when one is given."""
+    return isinstance(numbers, list) and all(type(number) is int for number in numbers) and (
+        not numbers or (min(numbers) >= 0 and (limit is None or max(numbers) < limit)))
+
+
+def _cells(column, count):
+    """A packed column's cells, or None when it is not one of the three forms holding `count`
+    cells. Runs are added up before any is expanded, so a wrong length costs nothing."""
     if isinstance(column, list):
         return column
+    if not isinstance(column, dict) or not isinstance(column.get("values"), list):
+        return None
     values = column["values"]
     if "codes" in column:
-        return [values[code] for code in column["codes"]]
-    runs = column["runs"]
+        codes = column["codes"]
+        return [values[code] for code in codes] if _whole(codes, len(values)) else None
+    runs = column.get("runs")
+    if not isinstance(runs, list) or len(runs) % 2 or not _whole(runs[::2], len(values)) \
+            or not _whole(runs[1::2]) or sum(runs[1::2]) != count:
+        return None
     return [values[code] for code, length in zip(runs[::2], runs[1::2]) for _ in range(length)]
 
 
 def _unpacked(name, table):
     """The table as the builder made it, from its packed columns."""
-    count, columns = table["count"], [_cells(column) for column in table["data"]]
-    if len(columns) != len(table["columns"]) or any(len(cells) != count for cells in columns):
+    count, data = table.get("count"), table.get("data")
+    columns = [_cells(column, count) for column in data] \
+        if type(count) is int and count >= 0 and isinstance(data, list) else None
+    if columns is None or len(columns) != len(table["columns"]) \
+            or any(cells is None or len(cells) != count for cells in columns):
         raise ValueError(f"{name} table: its packed columns do not hold {count} rows of "
                          f"{len(table['columns'])} columns")
     unpacked = {key: value for key, value in table.items() if key not in ("count", "data")}

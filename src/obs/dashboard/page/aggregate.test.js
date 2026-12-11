@@ -198,10 +198,38 @@ if (S.host === "fixture") {
       {columns: ["a"], count: 2, data: [{values: ["x"], codes: [0, 0, 0]}]},
       {columns: ["a"], count: 2, data: [{values: ["x"], runs: [0, 1]}]},
       {columns: ["a", "b"], count: 1, data: [["x"]]},
+      {columns: ["a", "b"], count: 2, data: [["x", "y"], ["z"]]},
+      {columns: ["a", "b"], count: 1, data: [["x"], {values: ["y"], codes: [0, 0]}]},
+      {columns: ["a"], count: 2, data: [{values: ["x"], codes: [0, -1]}]},
+      {columns: ["a"], count: 2, data: [{values: ["x"], codes: [0, 1]}]},
+      {columns: ["a"], count: 2, data: [{values: ["x", "y"], codes: [0, 0.5]}]},
+      {columns: ["a"], count: 2, data: [{values: ["x", "y"], codes: [0, "1"]}]},
+      {columns: ["a"], count: 2, data: [{values: ["x", "y"], codes: [0, true]}]},
+      {columns: ["a"], count: 2, data: [{values: ["x", "y"], codes: "01"}]},
+      {columns: ["a"], count: 2, data: [{values: "xy", codes: [0, 1]}]},
+      {columns: ["a"], count: 1, data: [{codes: [0]}]},
+      {columns: ["a"], count: 1, data: [{values: ["x"]}]},
+      {columns: ["a"], count: 2, data: ["xy"]},
+      {columns: ["a"], count: 0, data: [null]},
+      {columns: ["a"], count: 1, data: [{values: ["x"], runs: [0, 1, 0]}]},
+      {columns: ["a"], count: 2, data: [{values: ["x"], runs: [-1, 2]}]},
+      {columns: ["a"], count: 2, data: [{values: ["x"], runs: [1, 2]}]},
+      {columns: ["a"], count: 2, data: [{values: ["x", "y"], runs: [0, 3, 1, -1]}]},
+      {columns: ["a"], count: 2, data: [{values: ["x"], runs: [0, 2.5]}]},
+      {columns: ["a"], count: 2, data: [{values: ["x"], runs: [0, 1e12]}]},
+      {columns: ["a"], count: 1, data: {0: ["x"]}},
+      {columns: ["a"], count: "1", data: [["x"]]},
+      {columns: [], count: -1, data: []},
       {columns: ["a"], rows: [["x"]]}]) {
-      assert.equal(refused(table), "snapshot table test is not packed as 1 column of its rows"
-        .replace("1 column", table.columns.length === 1 ? "1 column" : "2 columns"), JSON.stringify(table));
+      const width = table.columns.length;
+      assert.equal(refused(table), `snapshot table test is not packed as ${width} column${width === 1 ? "" : "s"} of its rows`,
+        JSON.stringify(table));
     }
+  });
+
+  test("an empty run holds no rows", () => {
+    assert.deepEqual(A.rows({tables: {test: {columns: ["a"], count: 2, data: [{values: ["x", "y"], runs: [1, 0, 0, 2]}]}}}, "test"),
+      [{a: "x"}, {a: "x"}]);
   });
 
   test("fixture: a skill link selects only its skill", () => {

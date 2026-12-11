@@ -112,8 +112,11 @@ column per name, beside the table's own fields; it has no `rows`. A column is wr
 in the shortest of three lossless forms: its cells as a list; an object of its distinct
 cells (`values`) and one code per row (`codes`); or `values` and `runs`, pairs of a code
 and the number of consecutive rows that take it. Cells are told apart by their JSON
-text. Python's snapshot reader and the page's row reader rebuild the rows and refuse
-a column that does not hold one cell per row. Snapshot schema 2 names this packing: a
+text, so an object cell keeps its own key order. A table's own fields may not be named
+`count` or `data`; the writer refuses one. Python's snapshot reader and the page's row
+reader rebuild the rows and refuse a table whose columns are not these forms with one
+cell per row: a code outside its values, a run that is not a pair, or runs that do not
+add up to the row count. Snapshot schema 2 names this packing: a
 reader of another schema says so and asks for a rebuild, and any other program that
 reads the file decodes the same three forms. A build over the cap is refused with the
 three largest tables and the bytes each takes as packed.

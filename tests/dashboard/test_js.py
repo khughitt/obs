@@ -19,7 +19,7 @@ from dashboard.test_snapshot import DRIFT, LIVE
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = ROOT / "src/obs/dashboard/page"
-CHECKS = 22
+CHECKS = 23
 
 BROWSER = r"""
 const fs = require("node:fs"), vm = require("node:vm"), path = require("node:path");
