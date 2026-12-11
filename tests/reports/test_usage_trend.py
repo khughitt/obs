@@ -375,6 +375,27 @@ class UsageTrend(unittest.TestCase):
         self.assertEqual(metric(p,'requests')['mean'],2)
         self.assertEqual(metric(p,'subagents')['mean'],1)
 
+    def test_member_event_reads_never_search_a_source_by_harness_alone(self):
+        """Each read of the members' turns, tool calls and skill calls reaches the source by file or
+        session. Bound by harness alone, every member walks all of its harness's rows."""
+        c=self.conn
+        session(c,1,'root');session(c,2,'observed',parent='root',qualified=False)
+        add_skill(c,2,'claude-code','observed','r2-1','read',DAY+500,'tasks','inferred')
+        c.execute('UPDATE sessions SET start_ms=NULL WHERE file_id=2')
+        seen=[]
+        c.set_trace_callback(seen.append);self.addCleanup(c.set_trace_callback,None)
+        usage_trend.collect(c,start_ms=START,now_ms=NOW, declarations=DECLARATIONS)
+        c.set_trace_callback(None)
+        reads=[s for s in seen if re.search(r'FROM (turns|tool_calls|skill_calls) t JOIN usage_(members|unknown)',s)]
+        joined={pair for s in reads for pair in re.findall(r'FROM (\w+) t JOIN usage_(members|unknown)',s)}
+        self.assertEqual(joined,{(source,table) for source in ('turns','tool_calls','skill_calls')
+                                 for table in ('members','unknown')})
+        for statement in reads:
+            plan=[row[3] for row in c.execute('EXPLAIN QUERY PLAN '+statement)]
+            searches=[line for line in plan if line.startswith('SEARCH t ')]
+            self.assertEqual([line for line in searches if 'file_id=?' not in line and 'session_id=?' not in line],
+                             [],statement)
+
     def test_missing_member_diagnostics_retain_harness_and_child_identity(self):
         for h,offset in [('claude-code',0),('codex',2)]:
             session(self.conn,offset+1,'root',harness=h,size=None)
