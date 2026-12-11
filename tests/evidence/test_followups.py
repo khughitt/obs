@@ -111,6 +111,7 @@ class Judgments(unittest.TestCase):
             "notes": [{"at": "2026-10-01T10:00:00Z", "by": "add", "text": "created"},
                       {"at": "2026-10-01T11:00:00Z", "by": "main", "text": "started"},
                       {"at": "2026-10-01T11:01:00Z", "by": "main", "text": "resumed"},
+                      {"at": "2026-10-01T11:01:30Z", "by": "main", "text": "started from base abc123"},
                       {"at": "2026-10-01T11:02:00Z", "by": "main", "text": "took over Unix session (owner x, stale)"},
                       {"at": "2026-10-01T11:03:00Z", "by": "main", "text": "arm: flow-trial-1 \u2014 unit a-000001 \u2014 flow on"},
                       {"at": "2026-10-01T11:04:00Z", "by": "main", "text": "retained: {\"version\":1}"},
@@ -132,7 +133,8 @@ class Judgments(unittest.TestCase):
             "spec": "docs/specs/x.md", "plan": "docs/plans/x.md",
             "refs": [{"relation": "input", "reference": "docs/plans/x.md", "description": "the plan"}],
             # Lifecycle markers and retention bookkeeping stay out; review and outcome notes stay in.
-            "notes": [{"at": "2026-10-01T11:50:00Z",
+            "notes": [{"at": "2026-10-01T11:01:30Z", "text": "started from base abc123"},
+                      {"at": "2026-10-01T11:50:00Z",
                        "text": "review: impl round 1 \u2014 verdict: revise; findings: important 1"},
                       {"at": "2026-10-01T12:00:00Z", "text": "Landed x with one typed prompt"}]})
 
