@@ -162,7 +162,7 @@ class OutcomesCli(unittest.TestCase):
         self.assertEqual(sorted(row["task"] for row in found["units"]),
                          [f"a-00010{i}" for i in range(1, 7)] + [f"a-00020{i}" for i in range(1, 7)])
         self.assertEqual(found["coverage"]["cohort_unknown_start"], 1)
-        self.assertEqual(found["unvalidated"]["measures"]["m4"], "E2")
+        self.assertNotIn("m4", found["unvalidated"]["measures"])
         rows = cohort_fixture.shown(found["comparisons"], "skill:flow", "m4_defective")
         self.assertEqual(cohort_fixture.recount(found["units"], "skill:flow", lambda u: int(u["defects"] > 0)),
                          rows)
@@ -184,6 +184,7 @@ class OutcomesCli(unittest.TestCase):
             self.assertEqual(lines[0], "outcomes evidence=inferred")
             self.assertIn("m1 rounds to acceptance: series=0 censored=0 accepted=0 mean_revisions=- "
                           "[unvalidated: E1]", lines)
+            # never derived: no links were made under the validated rubric
             self.assertIn("m4 defects after close: tasks=0 with_defects=0 defects=0 [unvalidated: E2]", lines)
             self.assertIn("comparisons: -", lines)
             self.assertIn("skill comparisons: factors=0 with_shown=0", lines)

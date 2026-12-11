@@ -3,7 +3,7 @@
 Type: guide, data model; document types 1. This covers report selection, attribution,
 clocks, review/concern notes and judgment records. Report payloads and note grammars
 are currently unversioned; write/claim attribution uses authorship-v4/claims-v4,
-and judgments use followup-rubric-v3. Related: [evidence](evidence.md),
+and judgments use followup-rubric-v4. Related: [evidence](evidence.md),
 [operations](operations.md) and [task profiles](postmortems.md).
 
 ## Choose a report
@@ -396,7 +396,7 @@ carries three, with sessions and first and last call times.
 | M1 | Revisions before acceptance of a complete review series; unaccepted series are censored. |
 | M2 | First-round findings by severity rank, with unknown labels separate. |
 | M3 | Findings by review round and rank. |
-| M4 | Tasks with post-close defects and their linked defect counts, without task-to-commit exposure adjustment. |
+| M4 | Tasks with post-close defects and their linked defect counts, without task-to-commit exposure adjustment. The defect count is defect follow-up links, so several reports of one fault each count; the task count takes a task once. |
 | M5 | Post-close changes and extensions, kept separate. |
 | M6 | Reopened tasks and reopen counts in the observation window. |
 | M7 | Claimed important/minor addressed/deferred dispositions at flow closure, with missing/unparsed verdict coverage and `review_deferred` planned children, whose verified gate defers their review to the parent's whole-branch review (counted apart: no review, so no dispositions). A gate counts as `review_deferred` only when flows' parser reads it as a deferral (exactly `review: deferred to <task-id>`, `reviewer: none`, fields `checks`, `review` and `reviewer` once each); any other deferral attempt is `unparsed`. |
@@ -411,10 +411,15 @@ beside comparisons, rather than treating all unattributed work as one model.
 
 Comparison cells carry exact sum and n; fewer than five units carry no rate.
 A compared value retaining less than half its units is suppressed, as are relevant
-unassigned strata. Current M1–M3/E1 and M4/E2 measures and comparisons remain
-unvalidated under validation-2026-09-29. M4 and m4_defective require a hand-checked
-current-rubric defect-link precision Wilson 95% lower bound of at least 0.7.
-Recorded concerns do not bypass this gate; defect recall remains unmeasured.
+unassigned strata. Current M1–M3/E1 measures and comparisons remain unvalidated,
+as the 2026-09-29 validation found. M4 and m4_defective show under
+validation-2026-12-11: hand-checked followup-rubric-v4 defect links held for 23 of
+25 predictions, with several reports of one fault of one task counted as one
+prediction, a Wilson 95% lower bound of 0.750 against the required 0.7. The report
+holds both back as unvalidated E2 whenever the index's latest derivation made its
+links under another rubric label, a stale index and a later rubric included, until
+that label's defect links are hand-checked to that bound. Recorded concerns were not part of the check; their precision and defect
+recall remain unmeasured.
 Historical validation evidence is private; removing it changes neither identifier
 nor suppression map. These observational comparisons establish no causal effect.
 
@@ -463,15 +468,17 @@ is a diagnostic comparison, with no rollout admission threshold.
 ## Follow-up judgments and failures
 
 Export with `obs outcomes candidates --out candidates.jsonl`; apply the current
-[rubric](rubrics/followup-links-v3.md), then import with
+[rubric](rubrics/followup-links-v4.md), then import with
 `obs outcomes judge --input judgments.jsonl`. Candidates contain both tasks' titles,
 bodies and created/started/completed/closed times, the follow-up's first three notes, and the
 concerned task's spec, plan, references and notes with their times (lifecycle markers
 and retention or attachment bookkeeping left out). They contain private task text.
+The rubric records a defect only after an evidence check against the earlier task's
+repository history and review records, which the export does not carry.
 
 A JSONL judgment has exactly followup, concerned, kind, rubric and judge. Both IDs
 are canonical, distinct task IDs; kind is defect/change/extension/none; rubric on
-new input is followup-rubric-v3; judge is a nonempty string. All five fields are
+new input is followup-rubric-v4; judge is a nonempty string. All five fields are
 strings. Extra/missing fields, self-links and invalid kinds/IDs/rubrics fail before
 any append. Latest judgment for a pair under the current rubric wins; none prevents
 re-export but creates no link. Older stored rubric rows remain history.

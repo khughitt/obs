@@ -7,7 +7,7 @@ import json
 import os
 import re
 
-RUBRIC = "followup-rubric-v3"
+RUBRIC = "followup-rubric-v4"
 KINDS = ("defect", "change", "extension", "none")
 TASK_ID = re.compile(r"\b[a-z0-9]+-[0-9a-f]{6}\b")
 FILE = "followup-judgments.jsonl"
@@ -66,7 +66,7 @@ def _record_notes(task):
 
 
 def export(pairs, show):
-    """Each pair with the judge's inputs (see docs/rubrics/followup-links-v3.md), through `show(task_id)`:
+    """Each pair with the judge's inputs (see docs/rubrics/followup-links-v4.md), through `show(task_id)`:
     both tasks' titles (with `long_title` and `tldr` when set), bodies and lifecycle times
     (`created`, `started`, `completed`, `closed` when set); the follow-up's first notes; and the
     concerned task's record: its `spec`, `plan` and references when set and every note but
