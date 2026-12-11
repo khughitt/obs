@@ -43,6 +43,12 @@ earlier task's own record before answering defect:
   requirement is new, none when the follow-up is about something else. A
   requirement the task's own stated purpose carried stays a defect when it is
   missed, even if the plan left it out.
+- What the earlier task documented about its own output, in the change that
+  delivered it, is part of what it promised. An existing mode or view that the
+  documentation covers without exception, and the change left out, is a defect.
+- The earlier task did what its approved plan prescribed, and a check that
+  arrived from other work during or after it then fails on that output: answer
+  change and name the arriving check as the cause.
 
 ### What the follow-up repairs
 
@@ -54,12 +60,17 @@ delivered. Touching the same code is not enough:
   earlier task set out to change and its spec, plan or the project's rules
   covered the test: leaving it failing left the change incomplete. It is none
   when the test failed through an assumption unrelated to the earlier task's
-  subject, or when the earlier change only hid or exposed an instrument aimed
-  at another component: the follow-up repairs that other task's test.
+  subject (a fixture or stub that rejects the new call before the test reaches
+  what it checks), or when the earlier change only hid or exposed an instrument
+  aimed at another component: the follow-up repairs that other task's test.
 - A follow-up that only brings bookkeeping about the earlier task up to date
   (a status line, a stale cross-reference), or that audits another tool's
   output, is none. A correction or erratum to something the earlier task
-  delivered, a wrong report or attachment included, is a repair.
+  delivered, a wrong report or attachment included, is a repair, even when
+  the result it reports still stands.
+- Instructions or a documented route the earlier task delivered that fail when
+  followed as written are a defect, even when another open task owns the wider
+  problem.
 - Several follow-ups that report one fault of one earlier task are each judged
   on their own; a duplicate or a moved copy of a defect report is a defect.
   Counting them is the measure's concern, not this rubric's.

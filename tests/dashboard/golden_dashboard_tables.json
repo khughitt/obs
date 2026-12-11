@@ -391,8 +391,8 @@
     1,
     1,
     null,
-    true,
-    "unvalidated:E2",
+    false,
+    null,
     "tasks"
    ],
    [
@@ -404,8 +404,8 @@
     1,
     1,
     null,
-    true,
-    "unvalidated:E2",
+    false,
+    null,
     "tasks"
    ],
    [
@@ -635,21 +635,21 @@
     "tasks",
     2,
     "tasks",
-    "E2"
+    null
    ],
    [
     "m4",
     "with_defects",
     0,
     "tasks",
-    "E2"
+    null
    ],
    [
     "m4",
     "defects",
     0,
     "tasks",
-    "E2"
+    null
    ],
    [
     "m5",
@@ -733,7 +733,7 @@
     "limitation",
     "no exposure: how much the work was touched after close needs the task-to-commit join; defects are counted per task without it",
     "tasks",
-    "E2"
+    null
    ]
   ]
  },

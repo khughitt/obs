@@ -26,18 +26,17 @@ CROSS = ("agree", "write_unavailable", "contradicted", "claim_unavailable")
 MIN_CELL = 5
 MIN_RETAINED = 0.5
 # Series below their validation target stay off; see docs/reports.md for current limits.
-# The validation named below found that relayed review detection (E1) missed its precision
-# and recall targets, so M1–M3 and their comparisons are unvalidated. The map below names
-# the failed evidence class for each measure.
-VALIDATION = "validation-2026-09-29"
-# M4 rests on defect links (E2), 2 of 3 precise under followup-rubric-v1 in that report:
-# m4 and m4_defective stay unvalidated until followup-rubric-v4 judgments, hand-checked,
-# give defect-link precision whose Wilson 95% lower bound is at least 0.7 (several reports of
-# one fault of one task are one prediction), recorded in the validation report VALIDATION then
-# names. Recorded `concerns:` notes do not bypass it:
-# the gate is per measure, and their recall is unmeasured.
-UNVALIDATED = {"m1": "E1", "m2": "E1", "m3": "E1", "m1_revisions": "E1", "m2_rank1": "E1",
-               "m4": "E2", "m4_defective": "E2"}
+# Relayed review detection (E1) missed its precision and recall targets in the 2026-09-29
+# validation, so M1–M3 and their comparisons are unvalidated. The map below names the failed
+# evidence class for each measure.
+# M4 rests on defect links (E2). The validation named below hand-checked followup-rubric-v4
+# defect links: 23 of 25 predictions held (several reports of one fault of one task are one
+# prediction), a Wilson 95% lower bound of 0.750 against the 0.7 target, so m4 and
+# m4_defective show. A new rubric label puts both back in the map until its defect links are
+# hand-checked to that target. Recorded `concerns:` notes were not part of the check: their
+# precision and recall are unmeasured.
+VALIDATION = "validation-2026-12-11"
+UNVALIDATED = {"m1": "E1", "m2": "E1", "m3": "E1", "m1_revisions": "E1", "m2_rank1": "E1"}
 
 
 def m1(verdicts):

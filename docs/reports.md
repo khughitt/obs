@@ -411,11 +411,14 @@ beside comparisons, rather than treating all unattributed work as one model.
 
 Comparison cells carry exact sum and n; fewer than five units carry no rate.
 A compared value retaining less than half its units is suppressed, as are relevant
-unassigned strata. Current M1–M3/E1 and M4/E2 measures and comparisons remain
-unvalidated under validation-2026-09-29. M4 and m4_defective require a hand-checked
-current-rubric defect-link precision Wilson 95% lower bound of at least 0.7, with
-several reports of one fault of one task counted as one prediction.
-Recorded concerns do not bypass this gate; defect recall remains unmeasured.
+unassigned strata. Current M1–M3/E1 measures and comparisons remain unvalidated,
+as the 2026-09-29 validation found. M4 and m4_defective show under
+validation-2026-12-11: hand-checked followup-rubric-v4 defect links held for 23 of
+25 predictions, with several reports of one fault of one task counted as one
+prediction, a Wilson 95% lower bound of 0.750 against the required 0.7. A new rubric
+label returns both to the unvalidated map until its defect links are hand-checked to
+that bound. Recorded concerns were not part of the check; their precision and defect
+recall remain unmeasured.
 Historical validation evidence is private; removing it changes neither identifier
 nor suppression map. These observational comparisons establish no causal effect.
 

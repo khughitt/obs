@@ -382,7 +382,7 @@ class Outcomes(unittest.TestCase):
         measures = {(r["measure"], r["name"]): r["value"] for r in self.rows(snap, "outcomes_measures")}
         scopes = {r["measure"]: r["scope"] for r in self.rows(snap, "outcomes_measures")}
         unvalidated = {r["measure"]: r["unvalidated"] for r in self.rows(snap, "outcomes_measures")}
-        self.assertEqual(unvalidated, {"m1": "E1", "m2": "E1", "m3": "E1", "m4": "E2", "m5": None, "m6": None,
+        self.assertEqual(unvalidated, {"m1": "E1", "m2": "E1", "m3": "E1", "m4": None, "m5": None, "m6": None,
                                        "m7": None})
         self.assertEqual(scopes, {"m1": "rounds", "m2": "rounds", "m3": "rounds", "m4": "tasks", "m5": "tasks",
                                   "m6": "tasks", "m7": "dispositions"})
