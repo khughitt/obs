@@ -143,7 +143,7 @@ def summarize(facts, *, start_ms, now_ms, tz, project=None,harness=None,bucket='
     selected=[s for s in facts['sessions'] if start_ms<=s['start_ms']<=now_ms and
               (s['project'] is None if unresolved_project else project is None or s['project']==project)
               and (harness is None or s['harness']==harness)]
-    ratios=context.calibration(facts['calibration'],since_ms=start_ms,project=project,
+    ratios=context.calibration(facts['calibration_index'],since_ms=start_ms,project=project,
                                harness=harness,unresolved_project=unresolved_project)
     selected=[{**s,'composition':context.recalibrate(s['composition'],s['context_model'],ratios)} for s in selected]
     rows=[];changes=[];composition=[];skills=[];skill_summary=[];versions=[]

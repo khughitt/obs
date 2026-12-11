@@ -79,7 +79,8 @@ def load(conn, start_ms, now_ms, *, declarations):
                     'at_ms':s['start_ms'],'harness':key[0],
                     'scope':'unresolved child; root project unknown'})
         elif current in roots:members[current].append(key)
-    if not roots:return {'sessions':[],'diagnostics':diagnostics,'calibration':[]}
+    if not roots:return {'sessions':[],'diagnostics':diagnostics,'calibration':[],
+                         'calibration_index':context.calibration_index([])}
     conn.execute('DROP TABLE IF EXISTS temp.usage_members')
     conn.execute('CREATE TEMP TABLE usage_members(file_id,harness,session_id,root, '
                  'PRIMARY KEY(file_id,harness,session_id))')
@@ -180,4 +181,6 @@ def load(conn, start_ms, now_ms, *, declarations):
                     'skills':dict(skill_calls[root]),
                     'skill_evidence':{skill:sorted(skill_kinds[(root,skill)]) for skill in skill_calls[root]},
                     'version':r['harness_version']})
-    return {'sessions':out,'diagnostics':diagnostics,'calibration':list(samples.values())}
+    calibration=list(samples.values())
+    return {'sessions':out,'diagnostics':diagnostics,'calibration':calibration,
+            'calibration_index':context.calibration_index(calibration)}

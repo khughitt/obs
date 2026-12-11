@@ -73,3 +73,46 @@ class Composition(unittest.TestCase):
         self.assertNotIn('/later',rows)
         self.assertEqual(rows['/outside-later']['flag'],'not_in_sweep')
         self.assertIsNone(rows['/outside-later']['estimated_tokens'])
+
+
+class Calibration(unittest.TestCase):
+    """A calibration population is the samples with a holder still open at the selection's start, in
+    the selected project and harness; the index answers many selections over one set of samples."""
+
+    SAMPLES = [
+        {"harness": "claude-code", "model": "m1", "bytes": 400, "tokens": 100, "holders": {("a", 50)}},
+        {"harness": "claude-code", "model": "m2", "bytes": 90, "tokens": 30, "holders": {("a", 10), ("b", 60)}},
+        {"harness": "codex", "model": "m1", "bytes": 50, "tokens": 10, "holders": {(None, 70), ("a", None)}},
+        {"harness": "codex", "model": "m3", "bytes": 7, "tokens": 0, "holders": {("b", 40), ("b", 20)}},
+        {"harness": "codex", "model": "m4", "bytes": 1, "tokens": 1, "holders": {("a", None)}},
+    ]
+
+    def ratios(self, **selection):
+        return context.calibration(context.calibration_index(self.SAMPLES), **selection)
+
+    def test_selections_by_window_project_harness_and_unresolved_project(self):
+        for selection, expected in (
+                ({"since_ms": 0}, {"m1": 450 / 110, "m2": 3.0, "m3": None, "*": 547 / 140}),
+                # A holder whose end is exactly the start still counts; one that ended before does not.
+                ({"since_ms": 50}, {"m1": 450 / 110, "m2": 3.0, "*": 540 / 140}),
+                ({"since_ms": 51}, {"m2": 3.0, "m1": 5.0, "*": 140 / 40}),
+                ({"since_ms": 71}, {"*": None}),
+                # A project counts its own holders only: sample two's holder in `a` ended at 10.
+                ({"since_ms": 20, "project": "a"}, {"m1": 4.0, "*": 4.0}),
+                ({"since_ms": 20, "project": "b"}, {"m2": 3.0, "m3": None, "*": 97 / 30}),
+                ({"since_ms": 0, "project": "absent"}, {"*": None}),
+                ({"since_ms": 0, "harness": "codex"}, {"m1": 5.0, "m3": None, "*": 57 / 10}),
+                ({"since_ms": 0, "project": "a", "harness": "codex"}, {"*": None}),
+                # Unresolved selects holders with no project and ignores any project named beside it.
+                ({"since_ms": 0, "unresolved_project": True}, {"m1": 5.0, "*": 5.0}),
+                ({"since_ms": 0, "unresolved_project": True, "project": "a"}, {"m1": 5.0, "*": 5.0}),
+                ({"since_ms": 0, "unresolved_project": True, "harness": "claude-code"}, {"*": None})):
+            with self.subTest(selection=selection):
+                self.assertEqual(self.ratios(**selection), expected)
+
+    def test_models_keep_the_order_their_samples_arrive_in(self):
+        self.assertEqual(list(self.ratios(since_ms=0)), ["m1", "m2", "m3", "*"])
+        self.assertEqual(list(self.ratios(since_ms=0, project="b")), ["m2", "m3", "*"])
+
+    def test_no_samples(self):
+        self.assertEqual(context.calibration(context.calibration_index([]), since_ms=0), {"*": None})

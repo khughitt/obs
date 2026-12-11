@@ -147,6 +147,18 @@ class Report(unittest.TestCase):
         self.assertEqual(out["measures"]["m1"]["series"], 2)
         self.assertEqual(out["coverage"]["unplaced"], {"no_task": 1})
 
+    def test_a_window_reads_only_the_rounds_of_the_series_it_selects(self):
+        """Findings and authorship are most of the table's bytes: a series outside the window or the
+        project never has its rounds' documents read."""
+        self.add("demo-000001", "claude-code", ["revise", "accept"], start_ms=D)
+        self.add("demo-000002", "claude-code", ["revise", "accept"], start_ms=D - DAY)
+        self.add("else-000001", "claude-code", ["accept"], start_ms=D, project="else")
+        self.conn.execute("UPDATE outcome_rounds SET authorship = 'unread', findings = 'unread' "
+                          "WHERE task_id != 'demo-000001'")
+        out = report.report(self.conn, since_ms=D, project="demo", declarations=DECLARATIONS)
+        self.assertEqual(out["measures"]["m1"], {"series": 1, "censored": 0, "revisions": [1]})
+        self.assertEqual(out["coverage"]["rounds"], {"inferred": 2})
+
     def test_disagreements_filtered_by_project_and_since(self):
         self.add("demo-000001", "claude-code", ["accept"], project="demo", start_ms=1000)
         self.add("other-000001", "claude-code", ["accept"], project="other", start_ms=1000)
