@@ -45,13 +45,14 @@ class Report(unittest.TestCase):
         add_current_derivation(self.conn)
 
     def add(self, task, harness, verdicts, state="attributed", complete=1, reason=None, unresolved=0,
-            project="demo", start_ms=1000, writes=None):
-        _insert(self.conn, "task_records", project=project, task_id=task, status="done", title=task,
-                size="m", complexity="mid", process="planned", child_count=0, indexed_at_ms=0)
-        _insert(self.conn, "outcome_series", task_id=task, artifact="spec", source="inferred",
+            project="demo", start_ms=1000, writes=None, artifact="spec"):
+        if not self.conn.execute("SELECT 1 FROM task_records WHERE task_id = ?", (task,)).fetchone():
+            _insert(self.conn, "task_records", project=project, task_id=task, status="done", title=task,
+                    size="m", complexity="mid", process="planned", child_count=0, indexed_at_ms=0)
+        _insert(self.conn, "outcome_series", task_id=task, artifact=artifact, source="inferred",
                 complete=complete, reason=reason, rounds=len(verdicts))
         for seq, verdict in enumerate(verdicts):
-            _insert(self.conn, "outcome_rounds", task_id=task, artifact="spec", seq=seq, n=seq + 1,
+            _insert(self.conn, "outcome_rounds", task_id=task, artifact=artifact, seq=seq, n=seq + 1,
                     at_ms=start_ms + seq, verdict=verdict, rubric="p-scale",
                     findings=json.dumps({"P1": 1} if verdict == "revise" else {}), evidence="inferred",
                     recipient="k", locator=f"{task}#{seq}",
@@ -174,6 +175,29 @@ class Report(unittest.TestCase):
             with self.subTest(measure=measure):
                 self.assertEqual([c["stratum"]["project"] for c in out["comparisons"]
                                   if c["factor"] == "harness" and c["measure"] == measure], ["able", "demo", "else"])
+
+    def test_each_series_of_a_task_has_its_own_rounds_and_first_round_rank(self):
+        """A task's spec and plan are separate series: each is measured on its own rounds, and its
+        rank-1 count is its own first round's, not a later round's or another series'."""
+        for i in range(3):
+            self.add(f"demo-00000{i}", "claude-code", ["revise", "revise", "accept"])
+            self.add(f"demo-00000{i}", "claude-code", ["accept"], artifact="plan")
+        self.add("demo-000009", "claude-code", ["accept", "accept"])
+        self.conn.execute("UPDATE outcome_rounds SET findings = ? WHERE task_id = 'demo-000001' "
+                          "AND artifact = 'spec' AND seq = 0", (json.dumps({"P1": 3, "P2": 4}),))
+        self.conn.execute("UPDATE outcome_rounds SET findings = ? WHERE artifact = 'spec' AND seq = 1",
+                          (json.dumps({"P1": 7}),))
+        out = report.report(self.conn, declarations=DECLARATIONS)
+        self.assertEqual(out["measures"]["m1"], {"series": 7, "censored": 0, "revisions": [2, 0, 2, 0, 2, 0, 0]})
+        self.assertEqual(out["coverage"]["rounds"], {"inferred": 14})
+        found = {(c["stratum"]["artifact"], c["measure"]): c["cells"] for c in out["comparisons"]
+                 if c["factor"] == "harness"}
+        self.assertEqual([(cell["value"], cell["n"], cell["sum"]) for cell in found[("spec", "m2_rank1")]],
+                         [("claude-code", 4, 5)])
+        self.assertEqual([(cell["value"], cell["n"], cell["sum"]) for cell in found[("plan", "m2_rank1")]],
+                         [("claude-code", 3, 0)])
+        self.assertEqual([(cell["value"], cell["n"], cell["sum"]) for cell in found[("spec", "m1_revisions")]],
+                         [("claude-code", 4, 6)])
 
     def test_disagreements_filtered_by_project_and_since(self):
         self.add("demo-000001", "claude-code", ["accept"], project="demo", start_ms=1000)

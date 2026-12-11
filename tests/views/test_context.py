@@ -97,8 +97,11 @@ class Calibration(unittest.TestCase):
         {"harness": "codex", "model": "m4", "bytes": 1, "tokens": 1, "holders": {("a", None)}},
     ]
 
-    def ratios(self, **selection):
-        return context.calibration(context.calibration_index(self.SAMPLES), **selection)
+    def ratios(self, descending=False, **selection):
+        # Production holders are a set: the latest end must decide in whatever order they arrive.
+        samples = [{**sample, "holders": sorted(sample["holders"], key=lambda holder: holder[1] or 0,
+                                                reverse=descending)} for sample in self.SAMPLES]
+        return context.calibration(context.calibration_index(samples), **selection)
 
     def test_selections_by_window_project_harness_and_unresolved_project(self):
         for selection, expected in (
@@ -110,7 +113,7 @@ class Calibration(unittest.TestCase):
                 # A project counts its own holders only: sample two's holder in `a` ended at 10.
                 ({"since_ms": 20, "project": "a"}, {"m1": 4.0, "*": 4.0}),
                 ({"since_ms": 20, "project": "b"}, {"m2": 3.0, "m3": None, "*": 97 / 30}),
-                # Of one sample's holders in a project, the latest end decides, whatever their order.
+                # Of one sample's holders in a project, the latest end decides.
                 ({"since_ms": 30, "project": "b"}, {"m2": 3.0, "m3": None, "*": 97 / 30}),
                 ({"since_ms": 41, "project": "b"}, {"m2": 3.0, "*": 3.0}),
                 ({"since_ms": 0, "project": "absent"}, {"*": None}),
@@ -120,8 +123,9 @@ class Calibration(unittest.TestCase):
                 ({"since_ms": 0, "unresolved_project": True}, {"m1": 5.0, "*": 5.0}),
                 ({"since_ms": 0, "unresolved_project": True, "project": "a"}, {"m1": 5.0, "*": 5.0}),
                 ({"since_ms": 0, "unresolved_project": True, "harness": "claude-code"}, {"*": None})):
-            with self.subTest(selection=selection):
-                self.assertEqual(self.ratios(**selection), expected)
+            for descending in (False, True):
+                with self.subTest(selection=selection, descending=descending):
+                    self.assertEqual(self.ratios(descending, **selection), expected)
 
     def test_models_keep_the_order_their_samples_arrive_in(self):
         self.assertEqual(list(self.ratios(since_ms=0)), ["m1", "m2", "m3", "*"])
