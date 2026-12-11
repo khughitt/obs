@@ -466,7 +466,7 @@ def usage_trend_tables(conn, win, now_ms, tz, declarations):
     return tables
 
 
-SCHEMA = 1
+SCHEMA = 2
 EVIDENCE = {"observed", "claimed", "inferred", "per entry"}
 
 # Page sections: the tables each reads and the evidence behind its figures.
@@ -715,30 +715,63 @@ class TooLarge(ValueError):
     pass
 
 
-def _packed(table):
-    """Lossless column dictionaries only where they save serialized bytes."""
-    packed = {**table, "rows": [list(row) for row in table["rows"]]}
-    dictionaries = {}
-    for col in range(len(table["columns"])):
-        cells = [row[col] for row in table["rows"]]
-        values, indexes, encoded = [], {}, []
-        for cell in cells:
-            key = json.dumps(cell, separators=(",", ":"), sort_keys=True)
-            if key not in indexes:
-                indexes[key] = len(values)
-                values.append(cell)
-            encoded.append(indexes[key])
-        if len(json.dumps(cells)) > len(json.dumps(values)) + len(json.dumps(encoded)) + 30:
-            dictionaries[str(col)] = values
-            for row, value in zip(packed["rows"], encoded):
-                row[col] = value
-    if dictionaries:
-        packed["dictionaries"] = dictionaries
+def _column(cells):
+    """One column for the file: its cells as they are, or its distinct cells (`values`) with
+    one code per row (`codes`) or with run-length pairs of code and count (`runs`), whichever
+    serializes shortest. Cells are told apart by their JSON text, so 0, 0.0 and false stay
+    three values."""
+    values, indexes, codes, runs = [], {}, [], []
+    for cell in cells:
+        key = json.dumps(cell, separators=(",", ":"), sort_keys=True)
+        if key not in indexes:
+            indexes[key] = len(values)
+            values.append(cell)
+        code = indexes[key]
+        codes.append(code)
+        if runs and runs[-2] == code:
+            runs[-1] += 1
+        else:
+            runs += [code, 1]
+    forms = (cells, {"values": values, "codes": codes}, {"values": values, "runs": runs})
+    return min(forms, key=lambda form: len(json.dumps(form, separators=(",", ":"))))
+
+
+def _packed(name, table):
+    """The table for the file, lossless: `count` rows as one packed column per name in
+    `columns`, beside its table-level fields."""
+    width = len(table["columns"])
+    for number, row in enumerate(table["rows"]):
+        if len(row) != width:
+            raise ValueError(f"{name} table: row {number} has {len(row)} cells for {width} columns")
+    packed = {key: value for key, value in table.items() if key != "rows"}
+    packed["count"] = len(table["rows"])
+    packed["data"] = [_column([row[col] for row in table["rows"]]) for col in range(width)]
     return packed
 
 
+def _cells(column):
+    if isinstance(column, list):
+        return column
+    values = column["values"]
+    if "codes" in column:
+        return [values[code] for code in column["codes"]]
+    runs = column["runs"]
+    return [values[code] for code, length in zip(runs[::2], runs[1::2]) for _ in range(length)]
+
+
+def _unpacked(name, table):
+    """The table as the builder made it, from its packed columns."""
+    count, columns = table["count"], [_cells(column) for column in table["data"]]
+    if len(columns) != len(table["columns"]) or any(len(cells) != count for cells in columns):
+        raise ValueError(f"{name} table: its packed columns do not hold {count} rows of "
+                         f"{len(table['columns'])} columns")
+    unpacked = {key: value for key, value in table.items() if key not in ("count", "data")}
+    unpacked["rows"] = [list(row) for row in zip(*columns)] if columns else [[] for _ in range(count)]
+    return unpacked
+
+
 def encode(snap):
-    wire = {**snap, "tables": {name: _packed(table) for name, table in snap["tables"].items()}}
+    wire = {**snap, "tables": {name: _packed(name, table) for name, table in snap["tables"].items()}}
     return PREFIX + json.dumps(wire, separators=(",", ":")) + SUFFIX
 
 
@@ -777,9 +810,9 @@ def build(state_dir, out_dir, now_ms, days, env, host, *, settled_only=False,
     snap["lore_context"] = panel
     data = encode(snap).encode()
     if len(data) > MAX_BYTES:
-        sizes = sorted(((len(json.dumps(table)), name) for name, table in snap["tables"].items()),
-                       reverse=True)[:3]
-        raise TooLarge(f"snapshot is {len(data)} bytes, over {MAX_BYTES}; largest tables: "
+        sizes = sorted(((len(json.dumps(_packed(name, table), separators=(",", ":"))), name)
+                        for name, table in snap["tables"].items()), reverse=True)[:3]
+        raise TooLarge(f"snapshot is {len(data)} bytes, over {MAX_BYTES}; largest tables as packed: "
                        + ", ".join(f"{name} {size}" for size, name in sizes) + "; build fewer --days")
     out_dir.mkdir(parents=True, exist_ok=True)
     _replace(out_dir / "snapshot.js", data)
@@ -796,11 +829,10 @@ def read_snapshot(out_dir):
     if not (text.startswith(PREFIX) and text.endswith(SUFFIX)):
         raise ValueError(f"{out_dir / 'snapshot.js'} is not a dashboard snapshot")
     snap = json.loads(text[len(PREFIX):-len(SUFFIX)])
-    for table in snap["tables"].values():
-        dictionaries = table.pop("dictionaries", {})
-        for col, values in dictionaries.items():
-            for row in table["rows"]:
-                row[int(col)] = values[row[int(col)]]
+    if snap.get("schema") != SCHEMA:
+        raise ValueError(f"{out_dir / 'snapshot.js'} has snapshot schema {snap.get('schema')}; this obs "
+                         f"reads schema {SCHEMA}; run obs dashboard build")
+    snap["tables"] = {name: _unpacked(name, table) for name, table in snap["tables"].items()}
     return snap
 
 

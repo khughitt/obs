@@ -52,12 +52,26 @@
   const VALUE_MEASURE = {bill: "tokens", turns: "turns", calls: "tool_calls", errors: "tool_errors",
                          context_tokens: "tokens"};
 
+  // A packed column's cells: written as they are, or as distinct `values` with one code per
+  // row (`codes`) or run-length pairs of code and count (`runs`).
+  function cells(column) {
+    if (Array.isArray(column)) return column;
+    if (column.codes) return column.codes.map((code) => column.values[code]);
+    const out = [];
+    for (let i = 0; i < column.runs.length; i += 2)
+      for (let n = 0; n < column.runs[i + 1]; n++) out.push(column.values[column.runs[i]]);
+    return out;
+  }
+
   function rows(snapshot, name) {
     const table = snapshot.tables[name];
     if (!table) return [];
-    const dictionaries = table.dictionaries || {};
-    return table.rows.map((row) => Object.fromEntries(table.columns.map((c, i) =>
-      [c, dictionaries[i] ? dictionaries[i][row[i]] : row[i]])));
+    const width = table.columns.length;
+    const columns = Array.isArray(table.data) ? table.data.map(cells) : [];
+    if (!Number.isInteger(table.count) || columns.length !== width || columns.some((c) => c.length !== table.count))
+      throw new Error(`snapshot table ${name} is not packed as ${width} column${width === 1 ? "" : "s"} of its rows`);
+    return Array.from({length: table.count}, (_, r) =>
+      Object.fromEntries(table.columns.map((c, i) => [c, columns[i][r]])));
   }
 
   // The days of a span, each a suffix of the snapshot window ending today.

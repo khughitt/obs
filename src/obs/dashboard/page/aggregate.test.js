@@ -88,9 +88,9 @@ if (S.host === "fixture") {
         Object.assign(m, {available: false}, UNRECORDED);
       }
     }
-    const tools = snap.tables.tools;
-    const [harness, errors] = ["harness", "errors"].map((c) => tools.columns.indexOf(c));
-    for (const row of tools.rows) if (row[harness] === "codex") row[errors] = null;
+    const {columns} = snap.tables.tools;
+    const edited = A.rows(snap, "tools").map((r) => (r.harness === "codex" ? {...r, errors: null} : r));
+    snap.tables.tools = {columns, count: edited.length, data: columns.map((c) => edited.map((r) => r[c]))};
     return snap;
   }
 
@@ -174,12 +174,34 @@ if (S.host === "fixture") {
     assert.equal(A.usageTrend({...S, sections: {...S.sections, usage_trend: {status: "error"}}}, {span: "7"}).status, "error");
   });
 
-  test("column dictionaries preserve null, zero and structured values", () => {
-    const packed = {tables: {test: {columns: ["harness", "value", "tags"],
-      rows: [[0, 0, 0], [1, 1, 1]],
-      dictionaries: {"0": ["claude-code", "codex"], "1": [null, 0], "2": [[], {scope: "project"}]}}}};
+  test("packed columns read back null, zero and structured values in each form", () => {
+    const packed = {tables: {test: {columns: ["harness", "value", "tags", "n"], count: 3, data: [
+      {values: ["claude-code", "codex"], runs: [0, 2, 1, 1]},
+      {values: [null, 0], codes: [1, 0, 1]},
+      {values: [[], {scope: "project"}], runs: [1, 1, 0, 2]},
+      [0, null, false]]}}};
     assert.deepEqual(A.rows(packed, "test"), [
-      {harness: "claude-code", value: null, tags: []}, {harness: "codex", value: 0, tags: {scope: "project"}}]);
+      {harness: "claude-code", value: 0, tags: {scope: "project"}, n: 0},
+      {harness: "claude-code", value: null, tags: [], n: null},
+      {harness: "codex", value: 0, tags: [], n: false}]);
+    assert.deepEqual(A.rows({tables: {test: {columns: ["a", "b"], count: 0, data: [[], []]}}}, "test"), []);
+    assert.deepEqual(A.rows({tables: {}}, "test"), []);
+  });
+
+  test("a packed column that does not hold one cell per row is refused", () => {
+    const refused = (table) => {
+      try { A.rows({tables: {test: table}}, "test"); } catch (error) { return error.message; }
+      return null;
+    };
+    for (const table of [
+      {columns: ["a"], count: 2, data: [["x"]]},
+      {columns: ["a"], count: 2, data: [{values: ["x"], codes: [0, 0, 0]}]},
+      {columns: ["a"], count: 2, data: [{values: ["x"], runs: [0, 1]}]},
+      {columns: ["a", "b"], count: 1, data: [["x"]]},
+      {columns: ["a"], rows: [["x"]]}]) {
+      assert.equal(refused(table), "snapshot table test is not packed as 1 column of its rows"
+        .replace("1 column", table.columns.length === 1 ? "1 column" : "2 columns"), JSON.stringify(table));
+    }
   });
 
   test("fixture: a skill link selects only its skill", () => {

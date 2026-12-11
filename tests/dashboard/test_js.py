@@ -19,7 +19,7 @@ from dashboard.test_snapshot import DRIFT, LIVE
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = ROOT / "src/obs/dashboard/page"
-CHECKS = 21
+CHECKS = 22
 
 BROWSER = r"""
 const fs = require("node:fs"), vm = require("node:vm"), path = require("node:path");
@@ -72,7 +72,8 @@ def fixture_snapshot(tmp):
     snap["tables"].update(usage_tables())
     conn.close()
     path = Path(tmp) / "snapshot.json"
-    path.write_text(json.dumps(snap))
+    # As the page receives it: the file's packed tables, without the script wrapper.
+    path.write_text(snapshot.encode(snap)[len(snapshot.PREFIX):-len(snapshot.SUFFIX)])
     return path
 
 

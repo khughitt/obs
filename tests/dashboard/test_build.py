@@ -42,7 +42,7 @@ class Build(unittest.TestCase):
         result = self.build()
         self.assertEqual(result["errors"], {})
         snap = snapshot.read_snapshot(self.out)
-        self.assertEqual((snap["host"], snap["schema"], snap["tz"]), ("fixture", 1, "America/New_York"))
+        self.assertEqual((snap["host"], snap["schema"], snap["tz"]), ("fixture", 2, "America/New_York"))
         for name in snapshot.ASSETS:
             self.assertEqual((self.out / name).read_bytes(), (snapshot.PAGE / name).read_bytes(), name)
         self.assertEqual(sorted(p.name for p in self.out.iterdir()),
@@ -125,8 +125,14 @@ class Build(unittest.TestCase):
         with patch.object(snapshot, "MAX_BYTES", 100):
             with self.assertRaises(snapshot.TooLarge) as caught:
                 self.build()
-        self.assertIn("largest tables", str(caught.exception))
         self.assertEqual((self.out / "snapshot.js").read_text(), "previous")
+        # The refusal names the tables by the bytes they take in the file, largest first.
+        self.build()
+        wire = json.loads((self.out / "snapshot.js").read_text()[len(snapshot.PREFIX):-len(snapshot.SUFFIX)])
+        sizes = sorted(((len(json.dumps(table, separators=(",", ":"))), name)
+                        for name, table in wire["tables"].items()), reverse=True)[:3]
+        self.assertRegex(str(caught.exception), r"^snapshot is \d+ bytes, over 100; largest tables as packed: "
+                         + ", ".join(f"{name} {size}" for size, name in sizes) + "; build fewer --days$")
 
     def test_a_section_error_is_written_and_reported(self):
         with patch.object(snapshot, "coverage", side_effect=sqlite3.OperationalError("boom")):
@@ -218,7 +224,7 @@ class Build(unittest.TestCase):
             with self.subTest(name=name):
                 old = json.loads(json.dumps(snap))
                 del old["tables"][name][field]
-                (self.out / "snapshot.js").write_text(snapshot.PREFIX + json.dumps(old) + snapshot.SUFFIX)
+                (self.out / "snapshot.js").write_text(snapshot.encode(old))
                 with self.assertRaisesRegex(ValueError, f"{name} table has no {field}.*run obs dashboard build"):
                     snapshot.summary(self.state, self.out, NOW + 1_000)
 
@@ -374,14 +380,109 @@ class Build(unittest.TestCase):
         self.assertIn("thaw boom", payload["detail"])
 
 class Encoding(unittest.TestCase):
-    def test_column_dictionaries_reduce_bytes_and_roundtrip_every_value(self):
-        repeated={'columns':['harness','amount','tags','empty'],
-                  'rows':[['claude-code',i,{'scope':['global','project']},None] for i in range(100)]}
-        snap={'tables':{'example':repeated}}
-        original=json.loads(json.dumps(snap))
-        encoded=snapshot.encode(snap)
-        self.assertLess(len(encoded),len(snapshot.PREFIX+json.dumps(snap,separators=(',',':'))+snapshot.SUFFIX))
-        self.assertEqual(snap,original)  # encoding never changes the builder's fact tables
+    """The file packs each table column by column; reading it gives the builder's tables back."""
+
+    def wire(self, snap):
+        text = snapshot.encode(snap)
+        return json.loads(text[len(snapshot.PREFIX):-len(snapshot.SUFFIX)])
+
+    def read(self, text):
         with tempfile.TemporaryDirectory() as tmp:
-            out=Path(tmp);(out/'snapshot.js').write_text(encoded)
-            self.assertEqual(snapshot.read_snapshot(out),original)
+            (Path(tmp) / "snapshot.js").write_text(text)
+            return snapshot.read_snapshot(Path(tmp))
+
+    def packed(self, table):
+        return self.read(snapshot.PREFIX + json.dumps(
+            {"schema": snapshot.SCHEMA, "tables": {"example": table}}) + snapshot.SUFFIX)
+
+    def test_every_value_and_table_field_reads_back_as_built(self):
+        cells = [None, 0, 0.0, False, "", [], {}, "claude-code", 1, 1.0, True, [None], {"scope": ["global", "project"]}]
+        tables = {
+            "mixed": {"columns": ["cell", "repeat", "index"],
+                      "rows": [[cell, "claude-code", i] for i, cell in enumerate(cells * 3)]},
+            "runs": {"columns": ["harness", "empty", "tags"],
+                     "rows": [[h, None, {"scope": ["global", "project"]}]
+                              for h in ["claude-code"] * 40 + ["codex"] * 40 + ["claude-code"] * 40]},
+            "fields": {"columns": ["task_id"], "rows": [["obs-000001"]], "stale_records": 2, "min_days": 14},
+            "empty": {"columns": ["task_id", "title"], "rows": [], "stale_records": 0},
+            "no_columns": {"columns": [], "rows": [[], []]},
+        }
+        snap = {"schema": snapshot.SCHEMA, "host": "fixture", "tables": tables}
+        original = json.loads(json.dumps(snap))
+        encoded = snapshot.encode(snap)
+        self.assertEqual(snap, original)  # encoding never changes the builder's fact tables
+        back = self.read(encoded)
+        self.assertEqual(back, original)
+        # Equal cells of different types stay apart: 0, 0.0 and False, 1, 1.0 and True.
+        self.assertEqual([type(row[0]) for row in back["tables"]["mixed"]["rows"]],
+                         [type(row[0]) for row in original["tables"]["mixed"]["rows"]])
+
+    def test_a_column_is_written_in_the_shortest_of_its_three_forms(self):
+        days = [f"2026-11-{day:02d}" for day in range(1, 31)]
+        rows = [[harness, days[(i * 7) % 30], i * 1001] for i, harness in
+                enumerate(["claude-code"] * 200 + ["codex"] * 200)]
+        table = self.wire({"schema": snapshot.SCHEMA, "tables": {
+            "example": {"columns": ["harness", "day", "n"], "rows": rows, "stale_records": 1}}})["tables"]["example"]
+        self.assertEqual({key: table[key] for key in ("columns", "count", "stale_records")},
+                         {"columns": ["harness", "day", "n"], "count": 400, "stale_records": 1})
+        self.assertNotIn("rows", table)
+        harness, day, n = table["data"]
+        self.assertEqual(harness, {"values": ["claude-code", "codex"], "runs": [0, 200, 1, 200]})
+        self.assertEqual((day["values"], day["codes"][:5]), ([days[(i * 7) % 30] for i in range(30)], [0, 1, 2, 3, 4]))
+        self.assertEqual(n, [i * 1001 for i in range(400)])
+        size = lambda value: len(json.dumps(value, separators=(",", ":")))
+        for column, cells in zip(table["data"], zip(*rows)):
+            values = list(dict.fromkeys(cells))
+            codes = [values.index(cell) for cell in cells]
+            runs = [x for code in dict.fromkeys(codes) for x in (code, codes.count(code))]
+            others = [list(cells), {"values": values, "codes": codes}]
+            if column is harness:   # the only column here whose equal cells are all adjacent
+                others.append({"values": values, "runs": runs})
+            self.assertLessEqual(size(column), min(size(other) for other in others))
+
+    def test_a_selection_table_of_long_runs_packs_to_a_fraction_of_its_rows(self):
+        """The shape that reached the size cap: selections, harnesses and days repeated in long
+        runs beside one varying piece and mostly empty measures (obs-2238a3)."""
+        rows = [[days, scope, harness, f"2026-11-{day:02d}", f"/skills/piece-{piece}/SKILL.md", 0, None, None,
+                 "estimated tokens", ["model"], ["skill"], ["not_seen_loading"]]
+                for days in (7, 30) for scope in ("all", "project") for harness in ("claude-code", "codex")
+                for day in range(1, 31) for piece in range(25)]
+        table = {"columns": ["selection_days", "selection_scope", "harness", "day", "piece", "n_observed", "mean",
+                             "median", "unit", "ratio_sources", "scopes", "flags"], "rows": rows}
+        encoded = snapshot.encode({"schema": snapshot.SCHEMA, "tables": {"usage_trend_composition": table}})
+        self.assertEqual(self.read(encoded)["tables"]["usage_trend_composition"], table)
+        plain = len(json.dumps(table, separators=(",", ":")))
+        self.assertLess(len(encoded), plain * 0.05)
+        # Row-wise packing wrote a code and a comma for each of a row's twelve cells at best.
+        self.assertLess(len(encoded), len(rows) * 12 * 2 * 0.2)
+
+    def test_a_row_of_another_width_is_refused(self):
+        for rows in ([["a", 1], ["b"]], [["a", 1], ["b", 2, 3]]):
+            with self.subTest(rows=rows), self.assertRaisesRegex(
+                    ValueError, "example table: row 1 has .* cells for 2 columns"):
+                snapshot.encode({"schema": snapshot.SCHEMA, "tables": {"example": {"columns": ["k", "v"], "rows": rows}}})
+
+    def test_the_reader_refuses_another_schema(self):
+        for schema in (1, 3, None):
+            with self.subTest(schema=schema):
+                text = snapshot.PREFIX + json.dumps({"schema": schema, "tables": {
+                    "usage": {"columns": ["day"], "rows": [["2026-11-01"]]}}}) + snapshot.SUFFIX
+                with self.assertRaisesRegex(ValueError, f"snapshot schema {schema}.*reads schema 2.*run obs dashboard build"):
+                    self.read(text)
+
+    def test_the_reader_refuses_a_column_that_does_not_hold_one_cell_per_row(self):
+        for name, table in (
+                ("short plain", {"columns": ["k"], "count": 3, "data": [["a", "b"]]}),
+                ("long codes", {"columns": ["k"], "count": 1, "data": [{"values": ["a"], "codes": [0, 0]}]}),
+                ("short runs", {"columns": ["k"], "count": 3, "data": [{"values": ["a"], "runs": [0, 2]}]}),
+                ("missing column", {"columns": ["k", "v"], "count": 1, "data": [["a"]]}),
+                ("extra column", {"columns": ["k"], "count": 1, "data": [["a"], ["b"]]})):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "example table"):
+                self.packed(table)
+
+    def test_each_packed_form_reads_back(self):
+        table = self.packed({"columns": ["plain", "coded", "run"], "count": 4, "note": "kept", "data": [
+            [1, None, [], {"a": 0}], {"values": [None, "x"], "codes": [1, 0, 0, 1]},
+            {"values": ["a", None], "runs": [0, 1, 1, 2, 0, 1]}]})["tables"]["example"]
+        self.assertEqual(table, {"columns": ["plain", "coded", "run"], "note": "kept", "rows": [
+            [1, "x", "a"], [None, None, None], [[], None, None], [{"a": 0}, "x", "a"]]})
