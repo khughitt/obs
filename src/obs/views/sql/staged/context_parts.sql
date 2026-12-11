@@ -8,14 +8,17 @@ WITH window_sessions AS (
     ON s.file_id = t.file_id AND s.session_id = t.session_id
   WHERE t.seq = (SELECT MIN(seq) FROM turns u
                 WHERE u.harness = t.harness AND u.file_id = t.file_id AND u.session_id = t.session_id)
+-- Named once and kept: each reference to the calibration view would evaluate it again.
+), ratios AS MATERIALIZED (
+  SELECT model, bytes_per_token FROM calibration
 ), rated AS MATERIALIZED (
   SELECT t.*, s.project, COALESCE(m.bytes_per_token, a.bytes_per_token, 4.0) AS ratio,
          CASE WHEN m.bytes_per_token IS NOT NULL THEN 0
               WHEN a.bytes_per_token IS NOT NULL THEN 1 ELSE 2 END AS ratio_rank
   FROM first_turns t JOIN window_sessions s
     ON s.file_id = t.file_id AND s.session_id = t.session_id
-  LEFT JOIN calibration m ON m.model = t.model
-  LEFT JOIN calibration a ON a.model = '*'
+  LEFT JOIN ratios m ON m.model = t.model
+  LEFT JOIN ratios a ON a.model = '*'
 ), pieces AS (
   SELECT r.file_id, r.session_id,
          CASE WHEN i.kind = 'instructions' THEN COALESCE(i.source, i.kind) ELSE i.kind END AS piece,

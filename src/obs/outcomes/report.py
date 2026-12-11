@@ -61,24 +61,28 @@ def _ranks(findings, rubric):
 def _units(conn, since_ms, until_ms, project):
     tasks = {row[0]: dict(zip(("project", "size", "complexity", "process"), row[1:]))
              for row in conn.execute("SELECT task_id, project, size, complexity, process FROM task_records")}
-    rounds = collections.defaultdict(list)
-    for task, artifact, n, at, verdict, rubric, findings, evidence, locator, credit in conn.execute(
-            "SELECT task_id, artifact, n, at_ms, verdict, rubric, findings, evidence, locator, authorship "
-            "FROM outcome_rounds ORDER BY task_id, artifact, seq"):
-        rounds[(task, artifact)].append({"n": n, "at_ms": at, "verdict": verdict, "rubric": rubric,
-                                         "findings": json.loads(findings), "evidence": evidence,
-                                         "locator": locator, "credit": json.loads(credit)})
+    # A series is selected by its first round's time. Findings and authorship are most of the
+    # table's bytes, so they are read for the selected series only.
+    first = {}
+    for task, artifact, at in conn.execute(
+            "SELECT task_id, artifact, at_ms FROM outcome_rounds ORDER BY task_id, artifact, seq"):
+        first.setdefault((task, artifact), at)
     units = []
     for task, artifact, source, complete, reason in conn.execute(
-            "SELECT task_id, artifact, source, complete, reason FROM outcome_series"):
+            "SELECT task_id, artifact, source, complete, reason FROM outcome_series").fetchall():
         info = tasks.get(task) or {}
-        items = rounds[(task, artifact)]
+        at = first.get((task, artifact))
         if project is not None and info.get("project") != project:
             continue
-        if since_ms is not None and (not items or items[0]["at_ms"] < since_ms):
+        if since_ms is not None and (at is None or at < since_ms):
             continue
-        if until_ms is not None and (not items or items[0]["at_ms"] >= until_ms):
+        if until_ms is not None and (at is None or at >= until_ms):
             continue
+        items = [{"n": n, "at_ms": at_ms, "verdict": verdict, "rubric": rubric, "findings": json.loads(findings),
+                  "evidence": evidence, "locator": locator, "credit": json.loads(credit)}
+                 for n, at_ms, verdict, rubric, findings, evidence, locator, credit in conn.execute(
+                     "SELECT n, at_ms, verdict, rubric, findings, evidence, locator, authorship "
+                     "FROM outcome_rounds WHERE task_id = ? AND artifact = ? ORDER BY seq", (task, artifact))]
         units.append({"task": task, "artifact": artifact, "source": source, "complete": bool(complete),
                       "reason": reason, "rounds": items,
                       "stratum": {**{k: info.get(k) for k in STRATA[:-1]}, "artifact": artifact}})
@@ -182,12 +186,18 @@ def _series_factor(items, factor):
     return {"state": "incomplete", "values": values}
 
 
-def _compare(units, factor, name, value_of, credit_of):
+def _strata(units):
+    """The units grouped by stratum, in the order comparisons list them."""
     groups = collections.defaultdict(list)
     for unit in units:
         groups[tuple(sorted(unit["stratum"].items()))].append(unit)
+    return sorted(groups.items(), key=lambda item: repr(item[0]))
+
+
+def _compare(strata, factor, name, value_of, credit_of):
+    """One comparison per stratum of `strata` (`_strata`), which every factor and measure share."""
     out = []
-    for stratum, members in sorted(groups.items(), key=lambda item: repr(item[0])):
+    for stratum, members in strata:
         cells = collections.defaultdict(lambda: {"total": 0, "attributed": 0, "values": []})
         unassigned = 0
         for unit in members:
@@ -410,12 +420,20 @@ def report(conn, since_ms=None, project=None, factors=None, *, task_since_ms=Non
                 "m2": {key: m2.get(key, 0) for key in ("rank1", "rank2", "rank3", "unknown")},
                 "m3": {n: dict(counter) for n, counter in sorted(m3.items())}}
     comparisons, retained, cross_check = [], [], []
+    strata = _strata(complete)
+    rank1 = {}
+
+    def first_rank1(unit):
+        if id(unit) not in rank1:
+            rank1[id(unit)] = _ranks(unit["rounds"][0]["findings"], unit["rounds"][0]["rubric"])["rank1"]
+        return rank1[id(unit)]
+
     for factor in factors:
-        comparisons += _compare(complete, factor, "m1_revisions",
+        comparisons += _compare(strata, factor, "m1_revisions",
                                 lambda unit: unit["m1"],
                                 lambda unit, f: _series_factor(unit["rounds"], f))
-        comparisons += _compare(complete, factor, "m2_rank1",
-                                lambda unit: _ranks(unit["rounds"][0]["findings"], unit["rounds"][0]["rubric"])["rank1"],
+        comparisons += _compare(strata, factor, "m2_rank1",
+                                first_rank1,
                                 lambda unit, f: unit["rounds"][0]["credit"]["claims"]["factors"].get(f, UNKNOWN))
         for method in METHODS:
             retained += _retained(units, factor, method)
@@ -448,12 +466,13 @@ def report(conn, since_ms=None, project=None, factors=None, *, task_since_ms=Non
     coverage["done_without_close"] = _done_without_close(conn, project)
     if costs is None:
         costs = _costs(conn, now_ms, declarations)
+    strata = _strata(windowed)
     for factor in factors:
-        comparisons += _compare(windowed, factor, "m4_defective", lambda unit: int(unit["defects"] > 0),
+        comparisons += _compare(strata, factor, "m4_defective", lambda unit: int(unit["defects"] > 0),
                                 _claims_of)
-        comparisons += _compare(windowed, factor, "m6_reopened", lambda unit: int(unit["reopens"] > 0),
+        comparisons += _compare(strata, factor, "m6_reopened", lambda unit: int(unit["reopens"] > 0),
                                 _claims_of)
-        comparisons += _compare(windowed, factor, "cost_output_tokens", lambda unit: costs.get(unit["task"]),
+        comparisons += _compare(strata, factor, "cost_output_tokens", lambda unit: costs.get(unit["task"]),
                                 _claims_of)
         for method in METHODS:
             retained += _retained(windowed, factor, method)

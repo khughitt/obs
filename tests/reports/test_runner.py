@@ -747,6 +747,19 @@ class ReportTests(unittest.TestCase):
         self.assertAlmostEqual(aggregate['tool_result:Bash']['contributor_share'], 800 / 1360)
         self.assertEqual(aggregate['output']['estimated_tokens'], 140)
 
+    def test_growth_ratio_falls_back_to_all_models_then_to_the_default(self):
+        self.add_session(2, 'second')
+        turn(self.conn, 2, 'second', 'new', 1, 3000, 0, 3000, 0, 0, 0, 0, model='unknown')
+
+        def sources():
+            return {r['session_id']: r['ratio_source']
+                    for r in runner.run_view(self.conn, 'growth', declarations=DECLARATIONS) if r['session_id']}
+        found = sources()
+        self.assertEqual(found['second'], 'all')
+        self.assertEqual({source for session, source in found.items() if session != 'second'}, {'model'})
+        self.conn.execute('UPDATE turns SET output_text_bytes = 0')
+        self.assertEqual(set(sources().values()), {'default'})
+
     def test_summary_waits_are_milliseconds_and_quiet_hours_are_masked(self):
         self.conn.execute("UPDATE sessions SET start_ms=0, end_ms=86400000, active_seconds=7200, waits=?",
                           (json.dumps([[0, 1200000], [3600000, 4200000]]),))
