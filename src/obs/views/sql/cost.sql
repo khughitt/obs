@@ -58,16 +58,17 @@ gates AS MATERIALIZED (
   SELECT d.root_id, child.task_id FROM descendants d
   JOIN task_records child ON child.parent = d.member_id
 ), scope_members AS MATERIALIZED (
-  -- Materialized so the EXISTS below is evaluated once per scope member, not once per
-  -- turn row: inlined into the turn_owners join (now member_rows), the planner ran it as
-  -- a full task_records scan for every turn row of the tree branch (obs-370c73: the cost
-  -- query went from 16 s to 52 s on the 2026-10-06 copy).
+  -- Materialized so a root's scopes are decided once per scope member, not once per turn
+  -- row: inlined into the turn_owners join (now member_rows), the planner ran the lookup
+  -- for children as a full task_records scan for every turn row of the tree branch
+  -- (obs-370c73: the cost query went from 16 s to 52 s on the 2026-10-06 copy).
   SELECT d.root_id, d.member_id, k.scope FROM descendants d
   CROSS JOIN (SELECT 'own' AS scope UNION ALL SELECT 'tree') k
   -- Whether a root has children is a membership test in the set of parents, which SQLite
   -- reads once for the statement. task_records has no index on parent, so an EXISTS
-  -- correlated on it scanned every task for each member row, and again for each selected
-  -- task in scopes below: 37% of the view's work on the 2026-12-11 copy (obs-81d100).
+  -- correlated on it scanned every task for each member row (37% of the view's work on
+  -- the 2026-12-11 copy) and again for each selected task in scopes below: together two
+  -- thirds of it, 2.49 against 0.82 billion VM steps (obs-81d100).
   WHERE (k.scope = 'own' AND d.root_id = d.member_id)
      OR (k.scope = 'tree'
          AND d.root_id IN (SELECT parent FROM task_records WHERE parent IS NOT NULL))
