@@ -21,11 +21,18 @@ def _run(conn, path):
 
 
 def resolve(conn, win):
-    """Resolve the owners of everything in the window, as temporary tables `prepare` reads."""
+    """Resolve the owners of everything in the window, as temporary tables `prepare` reads.
+
+    holder_span names the span only while its tables are whole: a resolution that fails
+    takes the span with it, so no later preparation reads half of one."""
     conn.execute("DROP TABLE IF EXISTS temp.holder_span")
     conn.execute("CREATE TEMP TABLE holder_span(start_ms INTEGER, end_ms INTEGER)")
     conn.execute("INSERT INTO holder_span VALUES (?, ?)", (win["start_ms"], win["end_ms"]))
-    _run(conn, SQL)
+    try:
+        _run(conn, SQL)
+    except BaseException:
+        conn.execute("DROP TABLE IF EXISTS temp.holder_span")
+        raise
 
 
 def _resolved(conn, win):

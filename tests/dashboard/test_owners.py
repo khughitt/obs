@@ -1,6 +1,8 @@
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from obs.views import calendar, holders
 from obs.dashboard import snapshot
@@ -144,6 +146,17 @@ class Ownership(unittest.TestCase):
         self.assertNotEqual(own[0]["response_owner"], self.prepared(wide)[0]["response_owner"])
         holders.resolve(self.conn, wide)
         self.assertEqual(self.prepared(earlier, shared=True), own)
+
+    def test_a_resolution_that_failed_is_not_shared(self):
+        narrow, wide = calendar.window(NOW, 30, TZ), calendar.window(NOW, 120, TZ)
+        own = self.prepared(wide)
+        holders.resolve(self.conn, narrow)
+        with mock.patch.object(holders, "_run", side_effect=sqlite3.OperationalError("disk I/O error")):
+            with self.assertRaises(sqlite3.OperationalError):
+                holders.resolve(self.conn, wide)
+        # The 30-day rows are still there; nothing may read them as the 120 days'.
+        self.assertEqual(self.prepared(wide, shared=True), own)
+        self.assertIn("r-old", self.owners("response_owner", "response_id"))
 
     def test_without_sharing_every_preparation_resolves_again(self):
         win = calendar.window(NOW, 30, TZ)
