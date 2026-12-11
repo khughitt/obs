@@ -31,9 +31,10 @@ MIN_RETAINED = 0.5
 # the failed evidence class for each measure.
 VALIDATION = "validation-2026-09-29"
 # M4 rests on defect links (E2), 2 of 3 precise under followup-rubric-v1 in that report:
-# m4 and m4_defective stay unvalidated until a followup-rubric-v3 rejudge, hand-checked,
-# gives defect-link precision whose Wilson 95% lower bound is at least 0.7, recorded in the
-# validation report VALIDATION then names. Recorded `concerns:` notes do not bypass it:
+# m4 and m4_defective stay unvalidated until followup-rubric-v4 judgments, hand-checked,
+# give defect-link precision whose Wilson 95% lower bound is at least 0.7 (several reports of
+# one fault of one task are one prediction), recorded in the validation report VALIDATION then
+# names. Recorded `concerns:` notes do not bypass it:
 # the gate is per measure, and their recall is unmeasured.
 UNVALIDATED = {"m1": "E1", "m2": "E1", "m3": "E1", "m1_revisions": "E1", "m2_rank1": "E1",
                "m4": "E2", "m4_defective": "E2"}

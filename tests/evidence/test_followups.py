@@ -60,7 +60,7 @@ class Judgments(unittest.TestCase):
         self.assertEqual(len(followups.load_judgments(self.state, names.IDENTITY)), 1)
 
     def test_a_judgment_under_an_older_rubric_loads_but_cannot_be_appended(self):
-        self.assertEqual(followups.RUBRIC, "followup-rubric-v3")
+        self.assertEqual(followups.RUBRIC, "followup-rubric-v4")
         old = {"followup": "a-000002", "concerned": "a-000001", "kind": "defect",
                "rubric": "followup-rubric-v1", "judge": "j"}
         (self.state / "followup-judgments.jsonl").write_text(json.dumps(old) + "\n")

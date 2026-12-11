@@ -92,7 +92,7 @@ Shared extractor changes, including pinned decoder updates, reparse all harnesse
 | Detect runaway agent spend or read the live spend signals | [Spend signals](docs/spend.md) and [operations](docs/operations.md#live-spend-signals) |
 | Investigate one task's recorded activity | [Task profiles and post-mortems](docs/postmortems.md) |
 | Validate or report a private Hyper/Pi trial snapshot | [Hyper/Pi trial evidence](docs/hyper-pi-trial.md) |
-| Judge exported follow-up pairs | [Follow-up link rubric](docs/rubrics/followup-links-v3.md) |
+| Judge exported follow-up pairs | [Follow-up link rubric](docs/rubrics/followup-links-v4.md) |
 | Record and compare eval verdicts | [Eval records](docs/evals.md) |
 
 Readiness and cleanup results are evidence, not deletion permission. Some
