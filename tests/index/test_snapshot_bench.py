@@ -282,6 +282,16 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(result["method"]["tz"], str(TZ))
         for step in ("prepare", "cost_rows", "facts:usage", "task_diagnostics", "coverage", "other"):
             self.assertIn(step, version["profile"])
+        for step in ("prepare:health", "health_sessions", "health_hooks", "health_daily",
+                     "health_markers", "health_commits"):
+            self.assertIn(step, version["profile"])
+        self.assertEqual(version["profile"]["prepare"]["calls"], 2)
+        self.assertEqual(version["profile"]["prepare:health"]["calls"], 1)
+        # Nested timings sit beside the exclusive steps and are not part of their sum.
+        for step in ("health_tables", "health_query:health_sessions", "health_query:health_hooks",
+                     "health_query:health_daily"):
+            self.assertIn(step, version["nested"])
+            self.assertNotIn(step, version["profile"])
         self.assertEqual(len(version["analyzed_seconds"]), 1)
         owners = version["plans"]["prepare"]["statements"]
         built = [s for s in owners if s["sql"].startswith("CREATE TEMP TABLE response_owner")]

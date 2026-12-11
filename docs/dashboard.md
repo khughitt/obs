@@ -304,6 +304,13 @@ Timing never changes acceptance or the exit status. The flag marks substantial
 off-CPU time; I/O waits can also trip it, and frequency, memory or milder
 interference can slow a run whose share stays high.
 
+The profile run times each dashboard step exclusively, including the health producers
+(`health_sessions`, `health_hooks`, `health_daily`, `health_markers`, `health_commits`)
+and `prepare:health`, the 62-day owner preparation inside the health build. A `nested`
+block beside it reports `health_tables` in total and the SQL of each `_health` query
+(`health_query:<view>`); these are contained in the steps above and stay out of the
+`other` residual.
+
 `test.html` beside the page exercises aggregation; code changes use the
 repository's protected focused test route. Neither benchmark
 nor calibration changes a live timer, launches a service or establishes efficacy.
