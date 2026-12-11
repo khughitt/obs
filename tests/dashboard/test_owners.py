@@ -106,8 +106,25 @@ class Ownership(unittest.TestCase):
 
     def test_a_window_read_from_a_wider_resolution_equals_its_own_preparation(self):
         # 120 days reach r-old; 7 and 8 days put r-edge's turn outside and inside the window,
-        # its call staying inside; 1 day holds nothing.
+        # its call staying inside; 1 day holds nothing. A second, earlier call names r-edge
+        # from outside the 7 days: the latest naming decides, not the first.
+        add_call(self.conn, 1, "codex", "fork", "r-edge", "c-edge-early", ms(2026, 9, 19, 23, 56))
+        # A window starts with its first millisecond: a turn, a call and a skill call exactly
+        # there, the call naming a response whose turn came a minute before.
+        start = calendar.window(NOW, 7, TZ)["start_ms"]
+        add_turn(self.conn, 2, "codex", "parent", "r-start", 5, start)
+        add_turn(self.conn, 2, "codex", "parent", "r-prior", 4, start - 60_000)
+        add_call(self.conn, 2, "codex", "parent", "r-prior", "c-start", start)
+        add_skill(self.conn, 2, "codex", "parent", None, "c-start", start, "tasks", "inferred")
         own = {days: self.prepared(calendar.window(NOW, days, TZ)) for days in (1, 6, 7, 8, 30, 120)}
+        week = own[7][0]
+        self.assertEqual({row[1]: row[4] for row in week["response_owner"]},
+                         {"r1": 1, "r2": 1, "r3": 1, "r-start": 1, "r-prior": 0, "r-edge": 0})
+        self.assertEqual({row[1] for row in week["call_owner"]}, {"c2", "c-orphan", "c-edge", "c-start"})
+        self.assertEqual({row[1] for row in week["skill_owner"]}, {"c2", "c-start"})
+        self.assertEqual({row[1]: row[4] for row in own[8][0]["response_owner"]}["r-edge"], 1)
+        self.assertEqual(own[1][0], {"dash_params": own[1][0]["dash_params"], "response_owner": [],
+                                     "call_owner": [], "skill_owner": []})
         self.assertEqual(len(own[30][1]), 3)
         self.assertNotEqual(own[7], own[8])
         self.assertNotEqual(own[30][0], own[120][0])
