@@ -159,6 +159,22 @@ class Report(unittest.TestCase):
         self.assertEqual(out["measures"]["m1"], {"series": 1, "censored": 0, "revisions": [1]})
         self.assertEqual(out["coverage"]["rounds"], {"inferred": 2})
 
+    def test_a_series_is_placed_in_the_window_by_its_first_round(self):
+        self.add("demo-000001", "claude-code", ["revise", "accept"], start_ms=D - 1)
+        self.add("demo-000002", "claude-code", ["revise", "revise", "accept"], start_ms=D)
+        out = report.report(self.conn, since_ms=D, project="demo", declarations=DECLARATIONS)
+        self.assertEqual(out["measures"]["m1"], {"series": 1, "censored": 0, "revisions": [2]})
+
+    def test_comparisons_list_their_strata_in_one_order_for_every_measure(self):
+        self.add("else-000001", "claude-code", ["accept"], project="else")
+        self.add("demo-000001", "claude-code", ["revise", "accept"], project="demo")
+        self.add("able-000001", "claude-code", ["accept"], project="able")
+        out = report.report(self.conn, declarations=DECLARATIONS)
+        for measure in ("m1_revisions", "m2_rank1"):
+            with self.subTest(measure=measure):
+                self.assertEqual([c["stratum"]["project"] for c in out["comparisons"]
+                                  if c["factor"] == "harness" and c["measure"] == measure], ["able", "demo", "else"])
+
     def test_disagreements_filtered_by_project_and_since(self):
         self.add("demo-000001", "claude-code", ["accept"], project="demo", start_ms=1000)
         self.add("other-000001", "claude-code", ["accept"], project="other", start_ms=1000)

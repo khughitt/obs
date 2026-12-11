@@ -91,9 +91,9 @@ class Calibration(unittest.TestCase):
 
     SAMPLES = [
         {"harness": "claude-code", "model": "m1", "bytes": 400, "tokens": 100, "holders": {("a", 50)}},
-        {"harness": "claude-code", "model": "m2", "bytes": 90, "tokens": 30, "holders": {("a", 10), ("b", 60)}},
+        {"harness": "claude-code", "model": "m2", "bytes": 90, "tokens": 30, "holders": [("a", 10), ("b", 60)]},
         {"harness": "codex", "model": "m1", "bytes": 50, "tokens": 10, "holders": {(None, 70), ("a", None)}},
-        {"harness": "codex", "model": "m3", "bytes": 7, "tokens": 0, "holders": {("b", 40), ("b", 20)}},
+        {"harness": "codex", "model": "m3", "bytes": 7, "tokens": 0, "holders": [("b", 20), ("b", 40)]},
         {"harness": "codex", "model": "m4", "bytes": 1, "tokens": 1, "holders": {("a", None)}},
     ]
 
@@ -110,6 +110,9 @@ class Calibration(unittest.TestCase):
                 # A project counts its own holders only: sample two's holder in `a` ended at 10.
                 ({"since_ms": 20, "project": "a"}, {"m1": 4.0, "*": 4.0}),
                 ({"since_ms": 20, "project": "b"}, {"m2": 3.0, "m3": None, "*": 97 / 30}),
+                # Of one sample's holders in a project, the latest end decides, whatever their order.
+                ({"since_ms": 30, "project": "b"}, {"m2": 3.0, "m3": None, "*": 97 / 30}),
+                ({"since_ms": 41, "project": "b"}, {"m2": 3.0, "*": 3.0}),
                 ({"since_ms": 0, "project": "absent"}, {"*": None}),
                 ({"since_ms": 0, "harness": "codex"}, {"m1": 5.0, "m3": None, "*": 57 / 10}),
                 ({"since_ms": 0, "project": "a", "harness": "codex"}, {"*": None}),
