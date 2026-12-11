@@ -664,12 +664,22 @@ class ReportTests(unittest.TestCase):
                       "WHERE task_id = ?", (task_id,))
         c.execute("UPDATE task_records SET parent = 'demo-parent' WHERE task_id = 'demo-child'")
         c.execute("UPDATE task_records SET parent = 'demo-child' WHERE task_id = 'demo-grandchild'")
+        # The childless task has a turn before its first gate: an unstaged row of its own
+        # scope, which a tree scope given to every root would repeat.
+        self.add_cost_session(50, "codex", "solo")
+        self.add_task_event("demo-solo", 0, 100, "start", "codex:solo")
+        self.add_cost_turn(50, "codex", "solo", "before-the-gate", 150)
+        self.add_task_event("demo-solo", 1, 200, "gate", state="scoped")
+        self.add_task_event("demo-solo", 2, 400, "close", "codex:solo")
         rows = runner.run_view(c, "cost", project="demo", now_ms=3000, declarations=DECLARATIONS)["rows"]
         self.assertEqual(sorted((row["task_id"], row["scope"], row["stage"]) for row in rows), [
             ("demo-child", "own", "*"), ("demo-child", "tree", "*"),
             ("demo-grandchild", "own", "*"),
             ("demo-parent", "own", "*"), ("demo-parent", "tree", "*"),
-            ("demo-solo", "own", "*")])
+            ("demo-solo", "own", "*"), ("demo-solo", "own", "scoped"), ("demo-solo", "own", "unstaged")])
+        self.assertEqual({(row["scope"], row["stage"]): row["turns"] for row in rows
+                          if row["task_id"] == "demo-solo"},
+                         {("own", "*"): 1, ("own", "scoped"): 0, ("own", "unstaged"): 1})
         # Whether a task has children is one read of task_records for the statement, never
         # a scan of it for each member or selected task (obs-81d100: 37% of the view's work).
         with apply.frozen_turn_owners(c, declarations=DECLARATIONS):
