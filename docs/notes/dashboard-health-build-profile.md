@@ -64,8 +64,8 @@ The health view therefore accounts for about 68 s of a 411 s build here, consist
 
 Not a change to the health view. The smallest evidence-backed step is to extend the step list to the unattributed 101.5 s (apply_views, usage_trend_tables, calendar setup) and re-profile, since that block is larger than all of health. Within health, the only candidate worth scoping is reusing owner preparation across the ordinary and 62-day windows (28.5 s, 6.7% of the build), which overlaps obs-fd1d55's incremental design and needs its own task. Health SQL (31.6 s together) should be examined with the plans run's statement data only after that. Any follow-up must preserve every health and raw output and the 16 MiB cap; no numeric speed target is proposed.
 
-The step list was extended by obs-9968cb; [dashboard build attribution](dashboard-build-attribution.md)
-holds the re-profile and attributes the block.
+The step list was extended by obs-9968cb; its re-profile, which attributes the block, is the
+dashboard build attribution note of 2026-12-11 in the records directory.
 
 ## Limits
 

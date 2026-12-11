@@ -292,7 +292,7 @@ def worker(tree, state, now_ms, days, mode):
         profile, reader = {}, conn
         if mode == "plans":
             reader = Recorder(conn)
-        in_health, running = [False], []
+        in_health, stack = [False], []
         steps = [(dashboard_module.holders if name == "prepare" and
                   hasattr(dashboard_module, "holders") else dashboard_module, name) for name in STEPS]
         steps += [(getattr(dashboard_module, attribute, None), name) for attribute, name in MODULE_STEPS]
@@ -300,7 +300,7 @@ def worker(tree, state, now_ms, days, mode):
             if hasattr(module, name):
                 function = getattr(module, name)
                 setattr(module, name, _stepped(reader, name, function) if mode == "plans"
-                        else _timed(profile, name, function, running=running,
+                        else _timed(profile, name, function, running=stack,
                                     health=in_health if name == "prepare" else None))
         if mode == "profile":
             for attribute, name, key in TREND_STEPS:
@@ -353,11 +353,11 @@ def worker(tree, state, now_ms, days, mode):
         result["statements"] = reader.statements
     if mode == "profile":
         nested = profile.pop("nested", {})
-        steps = {name: {"seconds": round(entry["seconds"], 3), "calls": entry["calls"]}
-                 for name, entry in sorted(profile.items(), key=lambda item: -item[1]["seconds"])}
-        steps["other"] = {"seconds": round(seconds - sum(e["seconds"] for e in profile.values()), 3),
-                          "calls": None}
-        result["steps"] = steps
+        exclusive = {name: {"seconds": round(entry["seconds"], 3), "calls": entry["calls"]}
+                     for name, entry in sorted(profile.items(), key=lambda item: -item[1]["seconds"])}
+        exclusive["other"] = {"seconds": round(seconds - sum(e["seconds"] for e in profile.values()), 3),
+                              "calls": None}
+        result["steps"] = exclusive
         result["nested"] = {name: {"seconds": round(entry["seconds"], 3), "calls": entry["calls"]}
                             for name, entry in sorted(nested.items(), key=lambda item: -item[1]["seconds"])}
     return result

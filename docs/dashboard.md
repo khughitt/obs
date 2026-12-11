@@ -315,7 +315,10 @@ covers. A `nested` block beside it reports `health_tables` in total, the SQL of 
 `_health` query (`health_query:<view>`), and the trend stage's cohort load and
 per-selection normalization (`usage_trend_collect`, `usage_trend_summarize`); these are
 contained in the steps above and stay out of the `other` residual. The plans run files
-each statement under the innermost step running.
+each statement under the innermost running step among the snapshot's table producers and
+`apply_views`, by the step's own name without the caller suffix, so the three `prepare`
+calls share one key. It does not step the health producers: their statements are filed
+under `snapshot`.
 
 `test.html` beside the page exercises aggregation; code changes use the
 repository's protected focused test route. Neither benchmark

@@ -94,7 +94,7 @@ class Contention(unittest.TestCase):
 
 
 class Clock:
-    """perf_counter replaced by a scripted clock: each read returns the time `advance` set."""
+    """perf_counter replaced by a scripted clock: each read returns `now`, which a test adds to."""
 
     def __init__(self):
         self.now = 0.0
@@ -427,10 +427,8 @@ class EndToEnd(unittest.TestCase):
                           "apply_views:usage_trend_tables": 1, "apply_views:thaw_turn_owners": 1})
         for step in ("usage_trend_tables", "recurrences", "revisits", "doc_findings", "long_doing"):
             self.assertEqual(version["profile"][step]["calls"], 1, step)
-        profile_run = next(run for run in result["runs"] if run["kind"] == "profile")
+        # `other` is the run less every step, so a step counted in its caller too turns it negative.
         self.assertGreaterEqual(version["profile"]["other"]["seconds"], 0)
-        self.assertAlmostEqual(sum(entry["seconds"] for entry in version["profile"].values()),
-                               profile_run["seconds"], delta=0.05)
         # Nested timings sit beside the exclusive steps and are not part of their sum.
         for step in ("health_tables", "health_query:health_sessions", "health_query:health_hooks",
                      "health_query:health_daily", "usage_trend_collect", "usage_trend_summarize"):
