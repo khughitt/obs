@@ -56,8 +56,10 @@ delivered. Touching the same code is not enough:
   when the test failed through an assumption unrelated to the earlier task's
   subject, or when the earlier change only hid or exposed an instrument aimed
   at another component: the follow-up repairs that other task's test.
-- A follow-up that only corrects a status line, a record or a note about the
-  earlier task, or that audits another tool's output, is none.
+- A follow-up that only brings bookkeeping about the earlier task up to date
+  (a status line, a stale cross-reference), or that audits another tool's
+  output, is none. A correction or erratum to something the earlier task
+  delivered, a wrong report or attachment included, is a repair.
 - Several follow-ups that report one fault of one earlier task are each judged
   on their own; a duplicate or a moved copy of a defect report is a defect.
   Counting them is the measure's concern, not this rubric's.
