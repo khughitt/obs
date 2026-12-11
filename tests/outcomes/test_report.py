@@ -545,6 +545,31 @@ class TaskMeasures(unittest.TestCase):
                          {"claude-code": (6, 2, 0.333), "codex": (6, 0, 0.0)})
         self.assertIn("m4 defects after close: tasks=12 with_defects=2 defects=6", report.render(out).splitlines())
 
+    def test_m4_is_held_back_unless_its_links_were_derived_under_the_validated_rubric(self):
+        self.assertEqual(report.E2_RUBRIC, "followup-rubric-v4")
+        for i in range(6):
+            self.add_task(f"demo-0001d{i}", harness="claude-code", defects=int(i < 2) * 3, reopens=int(i < 1))
+            self.add_task(f"demo-0001e{i}", harness="codex")
+        current = json.loads(self.conn.execute("SELECT versions FROM outcome_derivations").fetchone()[0])
+        for followup in ("followup-rubric-v3", "followup-rubric-v5", None, "missing"):
+            with self.subTest(followup=followup):
+                versions = {**current, "followup": followup}
+                if followup == "missing":
+                    del versions["followup"]
+                self.conn.execute("UPDATE outcome_derivations SET versions = ?", (json.dumps(versions),))
+                out = report.report(self.conn, declarations=DECLARATIONS)
+                self.assertEqual(out["unvalidated"]["measures"],
+                                 {"m1": "E1", "m2": "E1", "m3": "E1", "m4": "E2"})
+                [m4] = [c for c in out["comparisons"] if c["factor"] == "harness" and c["measure"] == "m4_defective"]
+                self.assertEqual((m4["suppressed"], m4["suppressed_reason"]), (True, "unvalidated:E2"))
+                self.assertEqual({c["value"]: (c["n"], c["sum"], c["mean"]) for c in m4["cells"]},
+                                 {"claude-code": (6, 2, None), "codex": (6, 0, None)})
+                self.assertIn("m4 defects after close: tasks=12 with_defects=2 defects=6 [unvalidated: E2]",
+                              report.render(out).splitlines())
+                # the rubric gates M4 alone
+                [m6] = [c for c in out["comparisons"] if c["factor"] == "harness" and c["measure"] == "m6_reopened"]
+                self.assertEqual((m6["suppressed"], m6["suppressed_reason"]), (False, None))
+
     def test_an_empty_cohort_still_reports_m4_without_a_gate(self):
         self.add_task("demo-0001a0", start=D - DAY, close=D + 1)
         out = report.report(self.conn, since_ms=D, until_ms=D + DAY, cohort=True, declarations=DECLARATIONS)

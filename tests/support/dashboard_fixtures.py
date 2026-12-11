@@ -7,7 +7,7 @@ import subprocess
 import zoneinfo
 
 from obs.index import db
-from obs.evidence import authorship
+from obs.evidence import authorship, followups
 from obs.outcomes import derive
 from support.outcome_credit import credit
 
@@ -149,7 +149,7 @@ def tasks_fixture(c):
 
 def add_current_derivation(conn, *, at=0):
     versions = {"tasks": derive.TASKS_VERSION, "authorship": authorship.VERSION,
-                "claims": authorship.CLAIMS_VERSION}
+                "claims": authorship.CLAIMS_VERSION, "followup": followups.RUBRIC}
     conn.execute("INSERT OR IGNORE INTO outcome_derivations VALUES (?, ?, ?)",
                  (at, json.dumps(versions), "{}"))
 

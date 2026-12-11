@@ -32,11 +32,15 @@ MIN_RETAINED = 0.5
 # M4 rests on defect links (E2). The validation named below hand-checked followup-rubric-v4
 # defect links: 23 of 25 predictions held (several reports of one fault of one task are one
 # prediction), a Wilson 95% lower bound of 0.750 against the 0.7 target, so m4 and
-# m4_defective show. A new rubric label puts both back in the map until its defect links are
-# hand-checked to that target. Recorded `concerns:` notes were not part of the check: their
-# precision and recall are unmeasured.
+# m4_defective show on an index whose links were derived under that rubric (`_held`). Any
+# other label holds both back until its defect links are hand-checked to that target.
+# Recorded `concerns:` notes were not part of the check: their precision and recall are
+# unmeasured.
 VALIDATION = "validation-2026-12-11"
 UNVALIDATED = {"m1": "E1", "m2": "E1", "m3": "E1", "m1_revisions": "E1", "m2_rank1": "E1"}
+# The rubric label whose defect links that validation hand-checked, and the measures it clears.
+E2_RUBRIC = "followup-rubric-v4"
+E2_MEASURES = ("m4", "m4_defective")
 
 
 def m1(verdicts):
@@ -194,8 +198,19 @@ def _strata(units):
     return sorted(groups.items(), key=lambda item: repr(item[0]))
 
 
-def _compare(strata, factor, name, value_of, credit_of):
-    """One comparison per stratum of `strata` (`_strata`), which every factor and measure share."""
+def _held(conn):
+    """The measures this index holds back, each with its failed evidence class: the standing
+    map, and M4 unless the latest derivation made its links under the hand-checked rubric."""
+    row = conn.execute("SELECT versions FROM outcome_derivations "
+                       "ORDER BY derived_at_ms DESC LIMIT 1").fetchone()
+    if row is not None and json.loads(row[0]).get("followup") == E2_RUBRIC:
+        return UNVALIDATED
+    return {**UNVALIDATED, **dict.fromkeys(E2_MEASURES, "E2")}
+
+
+def _compare(strata, factor, name, value_of, credit_of, held):
+    """One comparison per stratum of `strata` (`_strata`), which every factor and measure share;
+    `held` names the measures validation holds back (`_held`)."""
     out = []
     for stratum, members in strata:
         cells = collections.defaultdict(lambda: {"total": 0, "attributed": 0, "values": []})
@@ -213,7 +228,7 @@ def _compare(strata, factor, name, value_of, credit_of):
                     measured = value_of(unit)
                     if measured is not None:
                         cells[value]["values"].append(measured)
-        unvalidated = UNVALIDATED.get(name)
+        unvalidated = held.get(name)
         rows = [{"value": value, "total": cell["total"], "attributed": cell["attributed"],
                  "n": len(cell["values"]), "sum": sum(cell["values"]),
                  "mean": round(sum(cell["values"]) / len(cell["values"]), 3)
@@ -373,6 +388,7 @@ def report(conn, since_ms=None, project=None, factors=None, *, task_since_ms=Non
     if now_ms is None:
         now_ms = int(time.time() * 1000)
     readable = check_derivation(conn)
+    held = _held(conn)
     units = _units(conn, since_ms, until_ms, project)
     task_units, unknown_start = _task_units(conn, task_since_ms, until_ms, project, cohort, readable)
     if factors is None:
@@ -431,10 +447,11 @@ def report(conn, since_ms=None, project=None, factors=None, *, task_since_ms=Non
     for factor in factors:
         comparisons += _compare(strata, factor, "m1_revisions",
                                 lambda unit: unit["m1"],
-                                lambda unit, f: _series_factor(unit["rounds"], f))
+                                lambda unit, f: _series_factor(unit["rounds"], f), held)
         comparisons += _compare(strata, factor, "m2_rank1",
                                 first_rank1,
-                                lambda unit, f: unit["rounds"][0]["credit"]["claims"]["factors"].get(f, UNKNOWN))
+                                lambda unit, f: unit["rounds"][0]["credit"]["claims"]["factors"].get(f, UNKNOWN),
+                                held)
         for method in METHODS:
             retained += _retained(units, factor, method)
         cross_check += _cross_check(units, factor)
@@ -469,17 +486,17 @@ def report(conn, since_ms=None, project=None, factors=None, *, task_since_ms=Non
     strata = _strata(windowed)
     for factor in factors:
         comparisons += _compare(strata, factor, "m4_defective", lambda unit: int(unit["defects"] > 0),
-                                _claims_of)
+                                _claims_of, held)
         comparisons += _compare(strata, factor, "m6_reopened", lambda unit: int(unit["reopens"] > 0),
-                                _claims_of)
+                                _claims_of, held)
         comparisons += _compare(strata, factor, "cost_output_tokens", lambda unit: costs.get(unit["task"]),
-                                _claims_of)
+                                _claims_of, held)
         for method in METHODS:
             retained += _retained(windowed, factor, method)
         cross_check += _cross_check(windowed, factor)
     found = {"evidence": "inferred", "coverage": coverage, "measures": measures, "limitations": LIMITATIONS,
             "unvalidated": {"version": VALIDATION,
-                            "measures": {k: v for k, v in UNVALIDATED.items() if k in measures}},
+                            "measures": {k: v for k, v in held.items() if k in measures}},
             "comparisons": comparisons,
             "retained": retained, "cross_check": cross_check,
             "contradicted": _contradicted([*units, *windowed], factors)}

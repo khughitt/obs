@@ -184,7 +184,8 @@ class OutcomesCli(unittest.TestCase):
             self.assertEqual(lines[0], "outcomes evidence=inferred")
             self.assertIn("m1 rounds to acceptance: series=0 censored=0 accepted=0 mean_revisions=- "
                           "[unvalidated: E1]", lines)
-            self.assertIn("m4 defects after close: tasks=0 with_defects=0 defects=0", lines)
+            # never derived: no links were made under the validated rubric
+            self.assertIn("m4 defects after close: tasks=0 with_defects=0 defects=0 [unvalidated: E2]", lines)
             self.assertIn("comparisons: -", lines)
             self.assertIn("skill comparisons: factors=0 with_shown=0", lines)
         self.assertIsInstance(json.loads(self.obs("--json", "outcomes", "report",

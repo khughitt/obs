@@ -415,9 +415,10 @@ unassigned strata. Current M1–M3/E1 measures and comparisons remain unvalidate
 as the 2026-09-29 validation found. M4 and m4_defective show under
 validation-2026-12-11: hand-checked followup-rubric-v4 defect links held for 23 of
 25 predictions, with several reports of one fault of one task counted as one
-prediction, a Wilson 95% lower bound of 0.750 against the required 0.7. A new rubric
-label returns both to the unvalidated map until its defect links are hand-checked to
-that bound. Recorded concerns were not part of the check; their precision and defect
+prediction, a Wilson 95% lower bound of 0.750 against the required 0.7. The report
+holds both back as unvalidated E2 whenever the index's latest derivation made its
+links under another rubric label, a stale index and a later rubric included, until
+that label's defect links are hand-checked to that bound. Recorded concerns were not part of the check; their precision and defect
 recall remain unmeasured.
 Historical validation evidence is private; removing it changes neither identifier
 nor suppression map. These observational comparisons establish no causal effect.

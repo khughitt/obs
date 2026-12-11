@@ -309,8 +309,9 @@ the entire live or archived file and never authorizes deletion. [Cleanup reports
 likewise distinguish recorded retention from current byte inspection.
 
 Outcome comparisons are attribution proxies, not causal estimates. Measures whose
-validation target is unmet stay suppressed, including the current review and
-follow-up defect measures. Trial efficacy, reviewer independence, collection
+validation target is unmet stay suppressed, including the current review
+measures; the follow-up defect measures show only while the index's links were
+derived under the hand-checked rubric. Trial efficacy, reviewer independence, collection
 completeness and installed-hook timing each require their own evidence. Curated
 documentation does not establish any of those outcomes.
 

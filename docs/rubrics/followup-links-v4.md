@@ -48,7 +48,9 @@ earlier task's own record before answering defect:
   documentation covers without exception, and the change left out, is a defect.
 - The earlier task did what its approved plan prescribed, and a check that
   arrived from other work during or after it then fails on that output: answer
-  change and name the arriving check as the cause.
+  change and name the arriving check as the cause. A test or check that already
+  existed when the task started is not an arriving one; see
+  [What the follow-up repairs](#what-the-follow-up-repairs).
 
 ### What the follow-up repairs
 
@@ -98,7 +100,7 @@ the right-hand column ends the check.
 | 1. Does the follow-up repair, redo or complete the earlier task's output (see [What the follow-up repairs](#what-the-follow-up-repairs))? | No: none, or extension when it builds on the output. |
 | 2. Did the earlier task introduce the fault, or set out to remove it? Compare the commit the task started from with the commits it landed. | The fault was already there and removing it was not the task's purpose: none. |
 | 3. Did the earlier task's own review miss the fault before its work landed? | Its own review found it before landing: none. |
-| 4. Did the earlier task's purpose, spec or plan, as approved, carry the requirement the follow-up says it missed? | The requirement is new, or the approved spec or plan contradicts it: change. |
+| 4. Did the earlier task's purpose, spec or plan, as approved, carry the requirement the follow-up says it missed? What the task documented about its own output, and instructions it delivered, count as carried (see [Weigh the earlier task's record](#weigh-the-earlier-tasks-record) and [What the follow-up repairs](#what-the-follow-up-repairs)). | The requirement is new, or the approved spec or plan contradicts it: change. |
 
 When the repository or the transcripts cannot be read and the record leaves a
 question open, the question is not settled: answer change for question 4 and
