@@ -53,7 +53,7 @@ difference here. The health profile's 411 s came from another day's index, clock
 | coverage | 4.5 | 1.4% |
 | task_diagnostics | 3.8 | 1.1% |
 | health_markers, health_commits | 5.4 | 1.6% |
-| remaining 19 steps | 6.4 | 1.9% |
+| remaining 18 steps | 6.4 | 1.9% |
 | other (no step) | 0.0 | 0.0% |
 
 Every `apply_views` call (five, in the snapshot itself, `cost_rows`, `usage_trend_tables` and
