@@ -19,7 +19,7 @@ from dashboard.test_snapshot import DRIFT, LIVE
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = ROOT / "src/obs/dashboard/page"
-CHECKS = 21
+CHECKS = 23
 
 BROWSER = r"""
 const fs = require("node:fs"), vm = require("node:vm"), path = require("node:path");
@@ -60,6 +60,8 @@ def fixture_snapshot(tmp):
         for task_id, home in ((f"{project}-00000d", project), (f"{other}-0000o{project}", other)):
             conn.execute("INSERT INTO task_records (project, task_id, status, title, child_count, indexed_at_ms, "
                          "evidence_version) VALUES (?, ?, 'todo', 't', 0, 1, 8)", (home, task_id))
+        conn.execute("UPDATE task_records SET defer_ms = ?, evidence_version = 10 WHERE task_id = ?",
+                     (NOW - 2 * day, f"{project}-00000d"))
         conn.execute("INSERT INTO task_events VALUES (?, 0, ?, 'doc_review', NULL, 'resolution', ?, 'claimed')",
                      (f"{project}-00000d", NOW - 20 * day,
                       json.dumps({"findings": [{"text": "README.md: x", "owner": f"{other}-0000o{project}"}]})))
@@ -70,7 +72,8 @@ def fixture_snapshot(tmp):
     snap["tables"].update(usage_tables())
     conn.close()
     path = Path(tmp) / "snapshot.json"
-    path.write_text(json.dumps(snap))
+    # As the page receives it: the file's packed tables, without the script wrapper.
+    path.write_text(snapshot.encode(snap)[len(snapshot.PREFIX):-len(snapshot.SUFFIX)])
     return path
 
 

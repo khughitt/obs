@@ -57,13 +57,35 @@ DEFAULT_LIMIT = 1000
 HEADROOM = 0.9
 CURSOR_CEILING = int(DEFAULT_LIMIT * HEADROOM)
 # Step functions `snapshot` resolves through the dashboard module's globals at call time,
-# so wrapping the attribute times every call. None of them calls another listed one.
+# so wrapping the attribute times every call. A step that runs inside another (`prepare` in
+# usage_trend_tables) is timed as `<step>:<caller>` and taken out of its caller's seconds.
 # freeze_task_turns and thaw_task_turns are the names before obs-a2d95f; listing them lets the
 # bench compare commits from before it (steps a commit lacks are skipped by hasattr).
-STEPS = ("prepare", "freeze_turn_owners", "freeze_task_turns", "cost_rows", "facts",
+STEPS = ("prepare", "resolve", "freeze_turn_owners", "freeze_task_turns", "cost_rows", "facts",
          "failed_calls", "sessions", "coverage", "task_diagnostics", "tasks", "task_stages",
-         "outcome_tables", "attention", "thaw_turn_owners", "thaw_task_turns")
-KEYED = {"facts"}   # timed per view name: facts:usage, facts:tools, ...
+         "recurrences", "revisits", "doc_findings", "long_doing", "outcome_tables", "attention",
+         "usage_trend_tables", "thaw_turn_owners", "thaw_task_turns")
+# The steps of the holders module: each window's owner tables (`prepare`) and, since
+# obs-80268f, the one owner resolution the windows read (`resolve`, which a `prepare` whose
+# window it does not hold runs again as `resolve:prepare`).
+HOLDER_STEPS = ("prepare", "resolve")
+# Steps of other modules, resolved through the module the dashboard imports (attribute, name):
+# every caller's `apply.apply_views`, the snapshot's own and the ones inside its steps.
+MODULE_STEPS = (("apply", "apply_views"),)
+# Nested timings inside usage_trend_tables (attribute of the dashboard module, name, key): the
+# one cohort load and the per-selection normalization, both contained in that step's seconds
+# and in the `prepare` and `apply_views` steps the load calls.
+TREND_STEPS = (("usage_trend", "collect", "usage_trend_collect"),
+               ("usage_trend", "summarize", "usage_trend_summarize"))
+KEYED = {"facts", "health_query"}   # timed per view name: facts:usage, facts:tools, ...
+# The health tables (obs-4f054a) are built inside `snapshot` by health_tables. Their producers
+# are timed as leaf steps beside STEPS (module, attribute); `prepare` inside health_tables is
+# timed as prepare:health so the ordinary window preparation stays separate. health_tables
+# itself and the SQL of each _health query (_query, keyed by view name, nested in its producer)
+# are nested timings: reported under "nested" and left out of the "other" residual.
+HEALTH_STEPS = (("_health", "health_sessions"), ("_health", "health_hooks"),
+                ("_health", "health_daily"), ("_changes", "health_markers"),
+                ("_changes", "health_commits"))
 # obs-ea70a1 (the December 1 fixture measurement in the dashboard bottlenecks brief): a warm
 # worker pinned to one CPU spent 0.958-0.986 of its process wall time on CPU alone or beside
 # other-core load, and 0.488-0.501 beside a same-CPU competitor. A share strictly below this
@@ -110,15 +132,33 @@ def tables_hash(tables):
     return hashlib.sha256(json.dumps(tables, sort_keys=True).encode()).hexdigest()
 
 
-def _timed(profile, key, function):
+def _timed(profile, key, function, nested=False, health=None, running=None):
+    """Wrap `function` to add its seconds to profile[name], or profile["nested"][name]. With
+    `health` (a one-item list holding whether health_tables is running), a call made while it
+    runs is recorded as `key:health`. With `running` (the list every step shares, holding the
+    steps in progress), a call made inside another step is recorded as `key:<caller>` and its
+    seconds are taken out of that caller's, so the steps add up to the time they cover once."""
     def wrapper(*args, **kwargs):
         name = f"{key}:{args[1]}" if key in KEYED else key
+        if health is not None and health[0]:
+            name += ":health"
+        elif running:
+            name += f":{running[-1]['key']}"
+        frame = {"key": key, "called": 0.0}
+        if running is not None:
+            running.append(frame)
         started = time.perf_counter()
         try:
             return function(*args, **kwargs)
         finally:
-            entry = profile.setdefault(name, {"seconds": 0.0, "calls": 0})
-            entry["seconds"] += time.perf_counter() - started
+            seconds = time.perf_counter() - started
+            if running is not None:
+                running.pop()
+                if running:
+                    running[-1]["called"] += seconds
+            target = profile.setdefault("nested", {}) if nested else profile
+            entry = target.setdefault(name, {"seconds": 0.0, "calls": 0})
+            entry["seconds"] += seconds - frame["called"]
             entry["calls"] += 1
     return wrapper
 
@@ -142,7 +182,8 @@ class Rows:
 
 class Recorder:
     """A connection that explains and measures each statement before handing back its rows.
-    The step functions set `step`; statements outside them count under "snapshot"."""
+    The step functions set `step`, the innermost one while it runs; statements outside them
+    count under "snapshot"."""
 
     TICK = 1000   # virtual-machine instructions per progress callback
 
@@ -209,11 +250,12 @@ class Recorder:
 
 def _stepped(recorder, key, function):
     def wrapper(*args, **kwargs):
+        caller = recorder.step
         recorder.step = f"{key}:{args[1]}" if key in KEYED else key
         try:
             return function(*args, **kwargs)
         finally:
-            recorder.step = "snapshot"
+            recorder.step = caller
     return wrapper
 
 
@@ -254,13 +296,41 @@ def worker(tree, state, now_ms, days, mode):
         profile, reader = {}, conn
         if mode == "plans":
             reader = Recorder(conn)
-        for name in STEPS if mode != "time" else ():
-            module = (dashboard_module.holders if name == "prepare" and
-                      hasattr(dashboard_module, "holders") else dashboard_module)
+        in_health, stack = [False], []
+        steps = [(dashboard_module.holders if name in HOLDER_STEPS and
+                  hasattr(dashboard_module, "holders") else dashboard_module, name) for name in STEPS]
+        steps += [(getattr(dashboard_module, attribute, None), name) for attribute, name in MODULE_STEPS]
+        for module, name in steps if mode != "time" else ():
             if hasattr(module, name):
                 function = getattr(module, name)
                 setattr(module, name, _stepped(reader, name, function) if mode == "plans"
-                        else _timed(profile, name, function))
+                        else _timed(profile, name, function, running=stack,
+                                    health=in_health if name == "prepare" else None))
+        if mode == "profile":
+            for attribute, name, key in TREND_STEPS:
+                module = getattr(dashboard_module, attribute, None)
+                if hasattr(module, name):
+                    setattr(module, name, _timed(profile, key, getattr(module, name), nested=True))
+            # Commits before the health view lack these; their steps are skipped.
+            def health_module(name):
+                return dashboard_module if name == "snapshot" else getattr(dashboard_module, name, None)
+            running = _timed(profile, "health_tables", dashboard_module.health_tables, nested=True) \
+                if hasattr(dashboard_module, "health_tables") else None
+            if running is not None:
+                def health_tables(*args, **kwargs):
+                    in_health[0] = True
+                    try:
+                        return running(*args, **kwargs)
+                    finally:
+                        in_health[0] = False
+                dashboard_module.health_tables = health_tables
+            for module_name, name in HEALTH_STEPS:
+                module = health_module(module_name)
+                if module is not None and hasattr(module, name):
+                    setattr(module, name, _timed(profile, name, getattr(module, name)))
+            module = health_module("_health")
+            if module is not None and hasattr(module, "_query"):
+                module._query = _timed(profile, "health_query", module._query, nested=True)
         if (tree / "src/obs/views/calendar.py").is_file():
             from obs.views import calendar
             if not Path(calendar.__file__).resolve().is_relative_to(tree.resolve()):
@@ -286,11 +356,14 @@ def worker(tree, state, now_ms, days, mode):
     if mode == "plans":
         result["statements"] = reader.statements
     if mode == "profile":
-        steps = {name: {"seconds": round(entry["seconds"], 3), "calls": entry["calls"]}
-                 for name, entry in sorted(profile.items(), key=lambda item: -item[1]["seconds"])}
-        steps["other"] = {"seconds": round(seconds - sum(e["seconds"] for e in profile.values()), 3),
-                          "calls": None}
-        result["steps"] = steps
+        nested = profile.pop("nested", {})
+        exclusive = {name: {"seconds": round(entry["seconds"], 3), "calls": entry["calls"]}
+                     for name, entry in sorted(profile.items(), key=lambda item: -item[1]["seconds"])}
+        exclusive["other"] = {"seconds": round(seconds - sum(e["seconds"] for e in profile.values()), 3),
+                              "calls": None}
+        result["steps"] = exclusive
+        result["nested"] = {name: {"seconds": round(entry["seconds"], 3), "calls": entry["calls"]}
+                            for name, entry in sorted(nested.items(), key=lambda item: -item[1]["seconds"])}
     return result
 
 
@@ -446,6 +519,7 @@ def bench(repo, commits, state, now_ms, days, runs, cold, analyze, core, work, l
             "warm_unflagged_median": statistics.median(unflagged[sha]) if unflagged[sha] else None,
             "cold_seconds": [r["seconds"] for r in mine if r["kind"] == "cold"],
             "profile": next(r for r in mine if r["kind"] == "profile")["steps"],
+            "nested": next(r for r in mine if r["kind"] == "profile")["nested"],
             "plans": plans_by_step(statements),
             "max_cursors": max((s["cursors"] for s in statements), default=0),
             "over_ceiling": over_ceiling,

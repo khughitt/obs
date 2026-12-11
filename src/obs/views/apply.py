@@ -17,10 +17,11 @@ VIEWS = Path(__file__).parent / 'sql'
 # carries it in its doc_findings table for the summary and the page.
 DOC_FINDINGS_DAYS = 14
 # The task evidence version (join.EVIDENCE_VERSION) whose derivation first stored what each
-# task-record report reads: 4 the recurrence schedule, 5 the doc_review events. A record
+# task-record report reads: 4 the recurrence schedule, 5 the doc_review events, and 10 the
+# defer date. A record
 # kept at an older version by a held or failed re-read has none of it and drops out of the
 # report silently, so the report counts such records as `stale_records`.
-EVIDENCE_SINCE = {'recurrences': 4, 'doc_findings': 5}
+EVIDENCE_SINCE = {'recurrences': 4, 'doc_findings': 5, 'revisits': 10}
 
 FROZEN = 'turn_owners_frozen'
 OWNER_STAGES = VIEWS / 'staged' / 'turn_owners.sql'

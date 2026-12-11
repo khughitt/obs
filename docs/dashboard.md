@@ -1,6 +1,6 @@
 # Dashboard use and evidence limits
 
-Type: guide; document types 1. This describes the schema-1 snapshot, static page,
+Type: guide; document types 1. This describes the schema-2 snapshot, static page,
 CLI health and attention views, and how to investigate their coverage. Related:
 [operations](operations.md), [reports](reports.md) and [findings](findings.md).
 
@@ -103,11 +103,23 @@ size/complexity adjustment, field-presence completeness and coverage rules.
 
 The additive snapshot tables are usage_trends, usage_trend_composition,
 usage_trend_skills, usage_trend_skill_summary, usage_trend_versions and
-usage_trend_diagnostics. Serialization
-uses optional lossless per-column dictionaries where repeated values save bytes;
-Python's snapshot reader and the page's row reader decode them. In-memory fact
-rows retain their existing contracts. The 16 MiB cap still applies without
-truncating any selection, and old snapshots need rebuilding for the new panel.
+usage_trend_diagnostics. In-memory fact rows retain their existing contracts.
+The 16 MiB cap still applies without truncating any selection, and old snapshots
+need rebuilding for the new panel.
+
+`snapshot.js` carries each table as `columns`, a row `count` and `data`, one packed
+column per name, beside the table's own fields; it has no `rows`. A column is written
+in the shortest of three lossless forms: its cells as a list; an object of its distinct
+cells (`values`) and one code per row (`codes`); or `values` and `runs`, pairs of a code
+and the number of consecutive rows that take it. Cells are told apart by their JSON
+text, so an object cell keeps its own key order. A table's own fields may not be named
+`count` or `data`; the writer refuses one. Python's snapshot reader and the page's row
+reader rebuild the rows and refuse a table whose columns are not these forms with one
+cell per row: a code outside its values, a run that is not a pair, or runs that do not
+add up to the row count. Snapshot schema 2 names this packing: a
+reader of another schema says so and asks for a rebuild, and any other program that
+reads the file decodes the same three forms. A build over the cap is refused with the
+three largest tables and the bytes each takes as packed.
 A session's failed calls show each call's stored mode and kind; a dash for both
 means unlabelled, and for kind alone that the mode does not settle it
 (see [evidence](evidence.md)), and `failure_labels` is unavailable for Antigravity.
@@ -240,8 +252,15 @@ fit, a compact warning line precedes the plain border. At 24 columns it can show
 first. At least one warning remains on the first line, and at 24 columns or more
 all applicable warnings do.
 
-`tasks` covers missed recurrences, aged documentation
-findings and long-doing tasks. `attention --all` prints each drift finding; otherwise
+`tasks` lists missed recurrences, elapsed deferrals, aged documentation findings
+and long-doing tasks as of the snapshot build. The `revisits` table ranks elapsed
+deferrals by open dependents and days elapsed, with the claimed defer date,
+parent and latest park. Long-doing rows show their inferred shape and the
+claimed waiting actor and reason. These tables also appear in the web Attention
+section, and the summary includes their counts. Run `obs index` before building
+to populate defer dates on records indexed by earlier versions.
+
+`attention --all` prints each drift finding; otherwise
 pretty output groups drift by harness, series and cause. `changes` lists markers
 and integrated tooling feat/fix commits (7d default, 30d optional).
 
@@ -296,6 +315,23 @@ round's `complete`, `flagged` and per-version shares, and `result`:
 Timing never changes acceptance or the exit status. The flag marks substantial
 off-CPU time; I/O waits can also trip it, and frequency, memory or milder
 interference can slow a run whose share stays high.
+
+The profile run times each dashboard step exclusively: every table producer of the
+snapshot, the health producers (`health_sessions`, `health_hooks`, `health_daily`,
+`health_markers`, `health_commits`), `resolve`, the one owner resolution the build's
+windows read, `prepare:health`, the health window's owner tables read from it inside
+the health build, and `apply_views` wherever the view definitions are applied.
+A step that runs inside another is reported as `<step>:<caller>`
+(`apply_views:cost_rows`, `prepare:usage_trend_tables`) and its seconds are taken out
+of its caller's, so the steps add up to the time they cover and `other` is what no step
+covers. A `nested` block beside it reports `health_tables` in total, the SQL of each
+`_health` query (`health_query:<view>`), and the trend stage's cohort load and
+per-selection normalization (`usage_trend_collect`, `usage_trend_summarize`); these are
+contained in the steps above and stay out of the `other` residual. The plans run files
+each statement under the innermost running step among the snapshot's table producers and
+`apply_views`, by the step's own name without the caller suffix, so the three `prepare`
+calls share one key. It does not step the health producers: their statements are filed
+under `snapshot`.
 
 `test.html` beside the page exercises aggregation; code changes use the
 repository's protected focused test route. Neither benchmark

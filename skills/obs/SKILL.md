@@ -44,7 +44,10 @@ fails, record that as a signal and carry on.
 
 **Health.** `obs dashboard summary --pretty`. Take the footer (build age, index age),
 every `↑↑` or `↓↓` mark with its panel, row and column, and from the "elsewhere" box
-the counts of missed recurrences, aged doc findings and long-doing tasks.
+the counts of missed recurrences, elapsed deferrals, aged doc findings and
+long-doing tasks. Read `obs dashboard tasks --pretty` for the rows behind those
+counts. For an elapsed deferral, note the date and what it unblocks. For long
+doing, use the inferred shape and the claimed waiting actor and reason.
 
 **Drift.** Entries detected in the window, grouped, plus the open total:
 
@@ -176,10 +179,11 @@ that task; otherwise
 
 ## 6. Close the log
 
-    tasks done <log id> "obs review: <all good|nothing new|k new>; host <name>; window <from>..<to>; drift <open> (+<new>/-<resolved>); failed runs <n>/<streak>; spend trees <n>; credits <p>%; missed recurrences <n>; doc findings <n>; long doing <n>; filed <ids|none>; noted <ids|none>"
+    tasks done <log id> "obs review: <all good|nothing new|k new>; host <name>; window <from>..<to>; drift <open> (+<new>/-<resolved>); failed runs <n>/<streak>; spend trees <n>; credits <p>%; missed recurrences <n>; elapsed deferrals <n>; doc findings <n>; long doing <n>; filed <ids|none>; noted <ids|none>"
 
-One line, these fields, this order, ids separated by commas: the next review parses
-it. `filed` includes the feedback ids from step 5.
+Use one line with these fields in order and separate ids by commas. The next
+review parses it. Use `?` for a count absent from an older log or unavailable
+from the current build. `filed` includes the feedback ids from step 5.
 
 ## 7. Report
 
@@ -195,6 +199,7 @@ The final message, after the log is closed. The headline is one of three:
     - **<signal>**: <observed value and its baseline> (<task id> | unfiled)
     still showing: <task id> <signal and its number>; <task id> ...
     stats: drift <open> (+<new>/-<resolved>), failed runs <n>, credits <p>%, index <age> old
+    task attention: missed recurrences <n>, elapsed deferrals <n>, aged doc findings <n>, long doing <n>
     tooling: <feedback ids from step 5>
 
 One `-` line per `new` signal, five at most. `still showing` lists every `known`

@@ -30,6 +30,27 @@ class UsageTrend(unittest.TestCase):
     def build(self):
         return snapshot.snapshot(self.conn,self.state,NOW,30,TZ,self.env,'fixture',run_names=empty_resolve, declarations=DECLARATIONS)
 
+    def resolutions(self):
+        with patch.object(holders,'resolve',wraps=holders.resolve) as resolve, \
+                patch.object(holders,'prepare',wraps=holders.prepare) as prepare:
+            snap=self.build()
+        self.assertEqual([name for name in snapshot.USAGE_TREND_TABLES+snapshot.HEALTH_TABLES
+                          if name not in snap['tables']],[])
+        return [call.args[1] for call in resolve.call_args_list],prepare.call_count
+
+    def test_one_owner_resolution_serves_the_dashboard_health_and_trend_windows(self):
+        session(self.conn,1,'a')
+        health_start=calendar.window(NOW,snapshot.HEALTH_DAYS,TZ)['start_ms']
+        self.assertEqual(self.resolutions(),([{'start_ms':health_start,'end_ms':NOW}],3))
+
+    def test_a_trend_cohort_reaching_past_the_resolution_is_resolved_on_its_own(self):
+        session(self.conn,1,'a')
+        health_start=calendar.window(NOW,snapshot.HEALTH_DAYS,TZ)['start_ms']
+        old=health_start-86400000
+        response(self.conn,1,'a',seq=0,at=old)  # a member's event older than the health window
+        self.assertEqual(self.resolutions(),([{'start_ms':health_start,'end_ms':NOW},
+                                              {'start_ms':old,'end_ms':NOW}],3))
+
     def test_every_selection_matches_shared_report_without_recollecting(self):
         c=self.conn
         session(c,1,'a',output=10);session(c,2,'b',project='b',output=30)

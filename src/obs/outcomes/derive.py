@@ -50,6 +50,60 @@ class _ByTime:
         return self.rows[bisect.bisect_left(self.times, start):bisect.bisect_right(self.times, end)]
 
 
+class _Spans:
+    """Keys by their inclusive [start_ms, end_ms] span, found by overlap with an inclusive
+    interval without scanning every span: each key is filed under every bucket of WIDTH
+    milliseconds its span touches."""
+
+    WIDTH = 86_400_000
+
+    def __init__(self, spans):
+        self.spans = spans
+        self.buckets = collections.defaultdict(list)
+        for key, (start, end) in spans.items():
+            for bucket in range(start // self.WIDTH, end // self.WIDTH + 1):
+                self.buckets[bucket].append(key)
+
+    def overlapping(self, start, end):
+        found = set()
+        for bucket in range(start // self.WIDTH, end // self.WIDTH + 1):
+            for key in self.buckets.get(bucket, ()):
+                if key not in found:
+                    first, last = self.spans[key]
+                    if first <= end and last >= start:
+                        found.add(key)
+        return found
+
+
+class _LazyShells:
+    """Materializes a sorted `_ByTime` view of all unique shell rows only on demand.
+    `derive` reads `shells_by_session` directly, so full runs never allocate or sort
+    global shell dicts."""
+
+    def __init__(self, shells, parsed_dests, checkouts_by_raw):
+        self._shells = shells
+        self._parsed_dests = parsed_dests
+        self._checkouts_by_raw = checkouts_by_raw
+        self._built = None
+
+    def _materialize(self):
+        if self._built is None:
+            parsed_dests = self._parsed_dests
+            checkouts_by_raw = self._checkouts_by_raw
+            self._built = _ByTime(
+                {"session": session, "at_ms": at_ms, "cleared": bool(cleared),
+                 "destinations": parsed_dests[dest_raw], "checkouts": checkouts_by_raw[places_raw]}
+                for session, _, _, at_ms, cleared, dest_raw, places_raw in self._shells)
+        return self._built
+
+    @property
+    def rows(self):
+        return self._materialize().rows
+
+    def between(self, start, end):
+        return self._materialize().between(start, end)
+
+
 def canonical_sessions(conn):
     """Every session key, superseded copies included, -> its canonical session key. Public:
     the trace report groups copied session evidence by the same mapping."""
@@ -118,13 +172,80 @@ def _sessions(conn, canon, activity):
     return sessions, parent_of, {key: sorted(times) for key, times in human_turns.items()}
 
 
-def _factors_of(turns, skills):
+def _note_activity(activity, key, at_ms):
+    bounds = activity.get(key)
+    if bounds is None:
+        activity[key] = [at_ms, at_ms]
+    else:
+        if at_ms < bounds[0]:
+            bounds[0] = at_ms
+        if at_ms > bounds[1]:
+            bounds[1] = at_ms
+
+
+def _load_turns(conn, canon):
+    """Unique `(at_ms, model, effort)` tuples per canonical session, latest file_id wins."""
+    by_session = collections.defaultdict(list)
+    seen = set()
+    canon_key = {}
+    for harness, session_id, response_id, at_ms, model, effort in conn.execute(
+            f"SELECT harness, session_id, response_id, at_ms, model, effort FROM turns ORDER BY {LATEST}"):
+        mark = (harness, response_id)
+        if mark in seen:
+            continue
+        seen.add(mark)
+        pair = (harness, session_id)
+        session = canon_key.get(pair)
+        if session is None:
+            raw = _key(harness, session_id)
+            session = canon.get(raw, raw)
+            canon_key[pair] = session
+        by_session[session].append((at_ms, model, effort))
+    return by_session
+
+
+def _load_shells(conn, canon, activity):
+    """Unique shell calls as compact tuples, plus distinct raw `places` and `destinations`
+    JSON strings so each distinct string is parsed once instead of per row."""
+    shells = []
+    places_raw = set()
+    dests_raw = set()
+    seen = set()
+    canon_key = {}
+    for harness, session_id, call_id, seq, at_ms, cleared, destinations, places in conn.execute(
+            f"SELECT harness, session_id, call_id, seq, at_ms, cleared, destinations, places "
+            f"FROM shell_calls ORDER BY {LATEST}"):
+        mark = (harness, call_id, seq)
+        if mark in seen:
+            continue
+        seen.add(mark)
+        pair = (harness, session_id)
+        session = canon_key.get(pair)
+        if session is None:
+            raw = _key(harness, session_id)
+            session = canon.get(raw, raw)
+            canon_key[pair] = session
+        _note_activity(activity, session, at_ms)
+        places_raw.add(places)
+        dests_raw.add(destinations)
+        shells.append((session, call_id, seq, at_ms, cleared, destinations, places))
+    return shells, places_raw, dests_raw
+
+
+def _factors_of(turns_by_session, skills):
     """factors_of(key, interval): the session's configuration inside the interval:
     model and effort from its turns inside it, skills invoked at or before its end."""
-    by_session = collections.defaultdict(list)
-    for row in turns:
-        by_session[row["session"]].append(row)
-    by_session = {key: _ByTime(rows) for key, rows in by_session.items()}
+    compiled = {}
+    for key, rows in turns_by_session.items():
+        if not rows:
+            continue
+        rows.sort(key=lambda row: row[0])
+        times = [row[0] for row in rows]
+        first_model, first_effort = rows[0][1], rows[0][2]
+        if all(row[1] == first_model and row[2] == first_effort for row in rows):
+            compiled[key] = (times, first_model, first_effort, None)
+        else:
+            compiled[key] = (times, None, None, ([row[1] for row in rows], [row[2] for row in rows]))
     used = collections.defaultdict(list)
     for row in skills:
         used[row["session"]].append(row)
@@ -133,10 +254,25 @@ def _factors_of(turns, skills):
         return values.pop() if len(values) == 1 and None not in values else None
 
     def factors_of(key, interval):
-        inside = by_session[key].between(*interval) if key in by_session else []
+        entry = compiled.get(key)
+        if entry is None:
+            model = effort = None
+        elif entry[3] is None:
+            times, m, e, _ = entry
+            lo = bisect.bisect_left(times, interval[0])
+            if lo < len(times) and times[lo] <= interval[1]:
+                model, effort = m, e
+            else:
+                model = effort = None
+        else:
+            times, _, _, (models, efforts) = entry
+            lo = bisect.bisect_left(times, interval[0])
+            hi = bisect.bisect_right(times, interval[1])
+            model = one(set(models[lo:hi]))
+            effort = one(set(efforts[lo:hi]))
         return {"harness": key.split(":", 1)[0],
-                "model": one({turn["model"] for turn in inside}),
-                "effort": one({turn["effort"] for turn in inside}),
+                "model": model,
+                "effort": effort,
                 **{f"skill:{row['skill']}": True for row in used.get(key, ()) if row["at_ms"] <= interval[1]}}
     return factors_of
 
@@ -163,26 +299,25 @@ def _placed_writes(rows, locate):
     return out
 
 
-def _directories(places, resolve):
-    """The checkouts of a shell call's directories, in the order entered. A checkout's bare
-    `.worktrees` directory is no checkout's directory, though `resolve` maps it to main."""
-    out = []
-    for directory in json.loads(places):
-        if not os.path.isabs(directory) or posixpath.basename(posixpath.normpath(directory)) == ".worktrees":
-            continue
-        project, worktree = resolve(directory)
-        if project is not None:
-            out.append((project, worktree))
-    return out
+def _resolve_places(parsed_places, resolve):
+    """Resolve each distinct shell `places` list once to `(dirs_tuple, checkouts_or_none)`."""
+    dirs_by_raw = {}
+    checkouts_by_raw = {}
+    for raw, dirs in parsed_places.items():
+        resolved = []
+        for directory in dirs:
+            if not os.path.isabs(directory) or posixpath.basename(posixpath.normpath(directory)) == ".worktrees":
+                continue
+            project, worktree = resolve(directory)
+            if project is not None:
+                resolved.append((project, worktree))
+        dirs_tuple = tuple(resolved)
+        dirs_by_raw[raw] = dirs_tuple
+        checkouts_by_raw[raw] = frozenset(dirs_tuple) if dirs else None
+    return dirs_by_raw, checkouts_by_raw
 
 
-def _call_checkouts(places, resolve):
-    """The checkouts a shell call acted in, which place it for claim attribution; None
-    when its directory is not known, so that it is placed through its session."""
-    return frozenset(_directories(places, resolve)) if json.loads(places) else None
-
-
-def _places(sessions, shells, writes, resolve):
+def _places(sessions, shells, writes, dirs_by_raw):
     """Each session's placements: its starting checkout at its
     start, every directory of its shell calls, every located write; in time order, and
     within one call in the order its directories were entered."""
@@ -190,9 +325,16 @@ def _places(sessions, shells, writes, resolve):
     for key, entry in sessions.items():
         if entry["checkout"] is not None:
             found[key].append((entry["start_ms"], entry["checkout"]))
-    for row in sorted(shells, key=lambda row: (row["at_ms"], row["call_id"], row["seq"])):
-        for checkout in _directories(row["places"], resolve):
-            found[row["session"]].append((row["at_ms"], checkout))
+    shell_by_session = collections.defaultdict(list)
+    for session, call_id, seq, at_ms, _, _, places_raw in shells:
+        if dirs_by_raw[places_raw]:
+            shell_by_session[session].append((at_ms, call_id, seq, places_raw))
+    for session, items in shell_by_session.items():
+        items.sort()
+        dest = found[session]
+        for at_ms, _, _, places_raw in items:
+            for checkout in dirs_by_raw[places_raw]:
+                dest.append((at_ms, checkout))
     for row in writes:
         if row["checkout"] is not None:
             found[row["session"]].append((row["at_ms"], row["checkout"]))
@@ -208,18 +350,57 @@ def placed(bundle, session, interval):
     return frozenset(checkout for _, checkout in items[max(start - 1, 0):end])
 
 
-def _declared(shells, writes, tasks, candidates):
+def _declared(parsed_places, writes, tasks, candidates):
     """Every absolute path `load` and `derive` place: shell directories, write paths, task
     links and review artifact paths. Relative paths are never placed."""
     paths = set()
-    for row in shells:
-        paths.update(path for path in json.loads(row["places"]) if os.path.isabs(path))
+    for dirs in parsed_places.values():
+        paths.update(path for path in dirs if os.path.isabs(path))
     paths.update(row["path"] for row in writes if row["path"] and os.path.isabs(row["path"]))
     for task in tasks.values():
         paths.update(task[kind] for kind in ("spec", "plan") if task[kind] and os.path.isabs(task[kind]))
     paths.update(row["artifact_path"] for row in candidates
                  if row["artifact_path"] and os.path.isabs(row["artifact_path"]))
     return paths
+
+
+def _sessions_by_checkout(places, sessions):
+    """Per-checkout span index: every session placed in `checkout`, from its first placement
+    there to its end. Covers every session active in an interval and placed in `checkout`
+    for that interval (including placements carried over from before the interval)."""
+    by_checkout = collections.defaultdict(dict)
+    for key, items in places.items():
+        end_ms = sessions[key]["end_ms"]
+        seen = set()
+        for at_ms, checkout in items:
+            if checkout not in seen:
+                seen.add(checkout)
+                by_checkout[checkout][key] = (at_ms, end_ms)
+    return {checkout: _Spans(spans) for checkout, spans in by_checkout.items()}
+
+
+def _index_writes(located):
+    """Located writes indexed by checkout and unresolved writes indexed by session."""
+    by_checkout = collections.defaultdict(list)
+    unresolved = collections.defaultdict(list)
+    for row in located:
+        if row["checkout"] is not None:
+            by_checkout[row["checkout"]].append(row)
+        else:
+            unresolved[row["session"]].append(row)
+    return ({checkout: _ByTime(rows) for checkout, rows in by_checkout.items()},
+            {session: _ByTime(rows) for session, rows in unresolved.items()})
+
+
+def _index_shells(shells, parsed_dests, dest_has_mkdir, checkouts_by_raw):
+    """Shell calls that can ever count as uncleared or mkdir, indexed by session."""
+    by_session = collections.defaultdict(list)
+    for session, _, _, at_ms, cleared, dest_raw, places_raw in shells:
+        if not cleared or dest_has_mkdir[dest_raw]:
+            by_session[session].append({"session": session, "at_ms": at_ms, "cleared": bool(cleared),
+                                        "destinations": parsed_dests[dest_raw],
+                                        "checkouts": checkouts_by_raw[places_raw]})
+    return {session: _ByTime(rows) for session, rows in by_session.items()}
 
 
 def load(conn, place, now_ms):
@@ -230,9 +411,8 @@ def load(conn, place, now_ms):
     canon = canonical_sessions(conn)
     writes = _unique(conn, canon, "file_writes", ("call_id", "seq", "at_ms", "path", "status"),
                      ("harness", "call_id", "seq"), SETTLED_FIRST)
-    shells = _unique(conn, canon, "shell_calls",
-                     ("call_id", "seq", "at_ms", "cleared", "destinations", "places"),
-                     ("harness", "call_id", "seq"))
+    activity = {}
+    shells, places_raw, dests_raw = _load_shells(conn, canon, activity)
     commands = _unique(conn, canon, "task_commands", ("call_id", "seq", "at_ms", "verb", "task_id", "status"),
                        ("harness", "call_id", "seq"), SETTLED_FIRST)
     candidates = _unique(conn, canon, "review_candidates",
@@ -241,13 +421,12 @@ def load(conn, place, now_ms):
     events = [dict(zip(("task_id", "note_index", "at_ms", "kind", "state", "session_key", "detail"), row))
               for row in conn.execute("SELECT task_id, note_index, at_ms, kind, state, session_key, detail "
                                       "FROM task_events ORDER BY task_id, note_index")]
-    activity = collections.defaultdict(list)
-    for row in (*writes, *shells, *commands, *candidates):
-        activity[row["session"]].append(row["at_ms"])
+    for row in (*writes, *commands, *candidates):
+        _note_activity(activity, row["session"], row["at_ms"])
     for event in events:
         if event["session_key"]:
             event["session_key"] = canon.get(event["session_key"], event["session_key"])
-            activity[event["session_key"]].append(event["at_ms"])
+            _note_activity(activity, event["session_key"], event["at_ms"])
     sessions, parent_of, human_turns = _sessions(conn, canon, activity)
     ok = [{"session": c["session"], "at_ms": c["at_ms"], "verb": c["verb"], "task_id": c["task_id"]}
           for c in commands if c["status"] == "ok"]
@@ -256,20 +435,29 @@ def load(conn, place, now_ms):
                  "SELECT task_id, project, started_ms, spec, plan, created_ms, missing_since_ms FROM task_records")}
     found = claims.windows(events, [c for c in ok if c["verb"] in claims.COMMAND_ACTIONS],
                            lambda key: sessions[key]["end_ms"])
-    turns = _unique(conn, canon, "turns", ("response_id", "at_ms", "model", "effort"),
-                    ("harness", "response_id"))
+    turns = _load_turns(conn, canon)
     skill_rows = _unique(conn, canon, "skill_calls", ("call_id", "at_ms", "skill"),
                          ("harness", "call_id", "skill"))
-    located_places = place(_declared(shells, writes, tasks, candidates))
+    parsed_places = {raw: json.loads(raw) for raw in places_raw}
+    parsed_dests = {raw: tuple(json.loads(raw)) for raw in dests_raw}
+    dest_has_mkdir = {raw: any(d.startswith("mkdir:") for d in dests) for raw, dests in parsed_dests.items()}
+    located_places = place(_declared(parsed_places, writes, tasks, candidates))
     resolve, locate = located_places.resolve, located_places.locate
+    dirs_by_raw, checkouts_by_raw = _resolve_places(parsed_places, resolve)
     located = _placed_writes(writes, locate)
-    return {"sessions": sessions, "canon": canon, "parent_of": parent_of, "human_turns": human_turns,
+    places = _places(sessions, shells, located, dirs_by_raw)
+    writes_by_checkout, unresolved_writes_by_session = _index_writes(located)
+    return {"sessions": sessions, "canon": canon,
+            "active": _Spans({key: (entry["start_ms"], entry["end_ms"]) for key, entry in sessions.items()}),
+            "sessions_by_checkout": _sessions_by_checkout(places, sessions),
+            "parent_of": parent_of, "human_turns": human_turns,
             "skills": sorted({row["skill"] for row in skill_rows}),
             "writes": _ByTime(located),
-            "places": _places(sessions, shells, located, resolve),
-            "shells": _ByTime({"session": s["session"], "at_ms": s["at_ms"], "cleared": bool(s["cleared"]),
-                               "destinations": json.loads(s["destinations"]),
-                               "checkouts": _call_checkouts(s["places"], resolve)} for s in shells),
+            "writes_by_checkout": writes_by_checkout,
+            "unresolved_writes_by_session": unresolved_writes_by_session,
+            "places": places,
+            "shells": _LazyShells(shells, parsed_dests, checkouts_by_raw),
+            "shells_by_session": _index_shells(shells, parsed_dests, dest_has_mkdir, checkouts_by_raw),
             "commands": ok, "events": events, "tasks": tasks, "locate": locate,
             "windows": found, "holding": claims.Holding(found, parent_of),
             "factors_of": _factors_of(turns, skill_rows), "candidates": candidates}
@@ -313,15 +501,25 @@ def _recorded(bundle):
 
 
 def _task_start(bundle, task_id, fallback):
-    starts = [w["start_ms"] for w in bundle["windows"] if w["task_id"] == task_id]
     started = (bundle["tasks"].get(task_id) or {}).get("started_ms")
-    return min([t for t in (started, *starts) if t is not None], default=fallback)
+    return min([t for t in (started, bundle["holding"].first_start(task_id)) if t is not None],
+               default=fallback)
 
 
-def _checkouts(bundle, task_id, interval, recipient):
+def _checkouts(bundle, task_id, interval, recipient, claimants, claimant_places=None):
+    """The task's project's checkouts its claimants in the interval, and the round's
+    recipient, were placed in for the interval."""
     project = (bundle["tasks"].get(task_id) or {}).get("project")
-    keys = bundle["holding"].claimants(task_id, *interval) | ({recipient} if recipient else set())
-    found = set().union(*(placed(bundle, key, interval) for key in keys))
+    found = set()
+    if claimant_places is not None:
+        for p in claimant_places.values():
+            found.update(p)
+        if recipient and recipient not in claimant_places:
+            found.update(placed(bundle, recipient, interval))
+    else:
+        keys = claimants | ({recipient} if recipient else set())
+        for key in keys:
+            found.update(placed(bundle, key, interval))
     return {checkout for checkout in found if checkout[0] == project}
 
 
@@ -337,16 +535,66 @@ def _repository_path(path, locate):
     return None if path in (".", "..") or path.startswith("../") else path
 
 
-def _placed_sessions(bundle, interval, claimants):
+def _placed_sessions(bundle, interval, claimants, roots=None, claimant_places=None):
     """The sessions active in the interval and its claimants, each with the checkouts it
-    was placed in for the interval in place of its starting checkout. A write's or shell
-    call's session is active: its bounds cover all its recorded times. A claimant need not
-    be (a window can outlast its session, a subagent inherits one), so it is added."""
-    keys = claimants | {key for key, entry in bundle["sessions"].items()
-                        if entry["start_ms"] <= interval[1] and entry["end_ms"] >= interval[0]}
-    return {key: {**{name: value for name, value in bundle["sessions"][key].items() if name != "checkout"},
-                  "checkouts": placed(bundle, key, interval)}
-            for key in keys}
+    was placed in for the interval in place of its starting checkout. When `roots` is given,
+    only claimants and active sessions placed in `roots` for the interval are included."""
+    if claimant_places is None:
+        claimant_places = {key: placed(bundle, key, interval) for key in claimants}
+    if roots is None:
+        keys = claimants | bundle["active"].overlapping(*interval)
+        return {key: {"start_ms": bundle["sessions"][key]["start_ms"],
+                      "end_ms": bundle["sessions"][key]["end_ms"],
+                      "checkouts": claimant_places[key] if key in claimant_places
+                      else placed(bundle, key, interval)}
+                for key in keys}
+    out = {key: {"start_ms": bundle["sessions"][key]["start_ms"],
+                 "end_ms": bundle["sessions"][key]["end_ms"],
+                 "checkouts": p}
+           for key, p in claimant_places.items()}
+    if not roots:
+        return out
+    by_checkout = bundle["sessions_by_checkout"]
+    candidates = set()
+    for checkout in roots:
+        spans = by_checkout.get(checkout)
+        if spans is not None:
+            candidates.update(spans.overlapping(*interval))
+    for key in candidates - claimants:
+        p = placed(bundle, key, interval)
+        if not p.isdisjoint(roots):
+            entry = bundle["sessions"][key]
+            out[key] = {"start_ms": entry["start_ms"], "end_ms": entry["end_ms"], "checkouts": p}
+    return out
+
+
+def _scoped_writes(bundle, interval, roots, sessions):
+    if not roots:
+        return []
+    writes = []
+    by_checkout = bundle["writes_by_checkout"]
+    for checkout in roots:
+        bucket = by_checkout.get(checkout)
+        if bucket is not None:
+            writes.extend(bucket.between(*interval))
+    unresolved = bundle["unresolved_writes_by_session"]
+    for key in sessions:
+        bucket = unresolved.get(key)
+        if bucket is not None:
+            writes.extend(bucket.between(*interval))
+    return writes
+
+
+def _scoped_shells(bundle, interval, roots, sessions):
+    if not roots:
+        return []
+    shells = []
+    by_session = bundle["shells_by_session"]
+    for key in sessions:
+        bucket = by_session.get(key)
+        if bucket is not None:
+            shells.extend(bucket.between(*interval))
+    return shells
 
 
 def _attribute(bundle, task_id, artifact, interval, path, recipient, own):
@@ -354,9 +602,19 @@ def _attribute(bundle, task_id, artifact, interval, path, recipient, own):
     attribution with its cross-check against it. `own` holds the task's own spec and plan
     paths, which are excluded from implementation attribution."""
     claimants = bundle["holding"].claimants(task_id, *interval)
-    args = (artifact, task_id, interval, path, _checkouts(bundle, task_id, interval, recipient),
-            claimants, _placed_sessions(bundle, interval, claimants),
-            bundle["writes"].between(*interval), bundle["shells"].between(*interval),
+    claimant_places = {key: placed(bundle, key, interval) for key in claimants}
+    checkouts = _checkouts(bundle, task_id, interval, recipient, claimants, claimant_places)
+    # Mirrors authorship._impl_scope so scoping never narrows past what attribute/claimed read.
+    if artifact == "impl":
+        c_placed = set().union(*claimant_places.values()) & checkouts if claimant_places else set()
+        worktrees = {checkout for checkout in c_placed if checkout[1] != "main"}
+        roots = worktrees or {checkout for checkout in checkouts if checkout[1] == "main"}
+    else:
+        roots = checkouts
+    sessions = _placed_sessions(bundle, interval, claimants, roots=roots, claimant_places=claimant_places)
+    args = (artifact, task_id, interval, path, checkouts, claimants, sessions,
+            _scoped_writes(bundle, interval, roots, sessions),
+            _scoped_shells(bundle, interval, roots, sessions),
             bundle["holding"].holding, bundle["factors_of"], bundle["skills"])
     written = authorship.attribute(*args, own=own)
     return {"writes": written, "claims": authorship.claimed(*args, written, own=own)}

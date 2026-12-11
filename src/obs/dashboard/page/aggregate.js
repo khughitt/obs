@@ -52,12 +52,41 @@
   const VALUE_MEASURE = {bill: "tokens", turns: "turns", calls: "tool_calls", errors: "tool_errors",
                          context_tokens: "tokens"};
 
+  // A packed column's cells: written as they are, or as distinct `values` with one code per
+  // row (`codes`) or run-length pairs of code and count (`runs`). Null when the column is none
+  // of these holding `count` cells; runs are added up before any is expanded.
+  function cells(column, count) {
+    if (Array.isArray(column)) return column;
+    const values = column && column.values;
+    if (!Array.isArray(values)) return null;
+    const whole = (n) => Number.isInteger(n) && n >= 0;
+    const code = (n) => whole(n) && n < values.length;
+    if ("codes" in column)
+      return Array.isArray(column.codes) && column.codes.every(code) ? column.codes.map((c) => values[c]) : null;
+    const runs = column.runs;
+    if (!Array.isArray(runs) || runs.length % 2) return null;
+    let total = 0;
+    for (let i = 0; i < runs.length; i += 2) {
+      if (!code(runs[i]) || !whole(runs[i + 1])) return null;
+      total += runs[i + 1];
+    }
+    if (total !== count) return null;
+    const out = [];
+    for (let i = 0; i < runs.length; i += 2)
+      for (let n = 0; n < runs[i + 1]; n++) out.push(values[runs[i]]);
+    return out;
+  }
+
   function rows(snapshot, name) {
     const table = snapshot.tables[name];
     if (!table) return [];
-    const dictionaries = table.dictionaries || {};
-    return table.rows.map((row) => Object.fromEntries(table.columns.map((c, i) =>
-      [c, dictionaries[i] ? dictionaries[i][row[i]] : row[i]])));
+    const width = table.columns.length;
+    const counted = Number.isInteger(table.count) && table.count >= 0 && Array.isArray(table.data);
+    const columns = counted ? table.data.map((column) => cells(column, table.count)) : [];
+    if (!counted || columns.length !== width || columns.some((c) => !c || c.length !== table.count))
+      throw new Error(`snapshot table ${name} is not packed as ${width} column${width === 1 ? "" : "s"} of its rows`);
+    return Array.from({length: table.count}, (_, r) =>
+      Object.fromEntries(table.columns.map((c, i) => [c, columns[i][r]])));
   }
 
   // The days of a span, each a suffix of the snapshot window ending today.

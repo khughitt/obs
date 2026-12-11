@@ -4,6 +4,9 @@ WITH window_sessions AS (
   WHERE (p.project IS NULL OR s.project = p.project)
     AND (p.harness IS NULL OR s.harness = p.harness)
     AND (p.since_ms IS NULL OR s.end_ms >= p.since_ms)
+-- Named once and kept: each reference to the calibration view would evaluate it again.
+), ratios AS MATERIALIZED (
+  SELECT model, bytes_per_token FROM calibration
 ), rated AS (
   SELECT t.*, s.project, COALESCE(m.bytes_per_token, a.bytes_per_token, 4.0) AS ratio,
          CASE WHEN m.bytes_per_token IS NOT NULL THEN 0
@@ -11,7 +14,7 @@ WITH window_sessions AS (
          MIN(t.seq) OVER (PARTITION BY t.file_id, t.session_id) AS first_seq,
          MAX(t.seq) OVER (PARTITION BY t.file_id, t.session_id) AS final_seq
   FROM turns t JOIN window_sessions s ON s.file_id = t.file_id AND s.session_id = t.session_id
-  LEFT JOIN calibration m ON m.model = t.model LEFT JOIN calibration a ON a.model = '*'
+  LEFT JOIN ratios m ON m.model = t.model LEFT JOIN ratios a ON a.model = '*'
 ), trajectories AS (
   SELECT s.project, s.harness, s.file_id, s.session_id, s.end_ms, s.compactions, s.human_turns,
          MAX(CASE WHEN r.seq = r.first_seq THEN r.context_tokens END) AS turn_one_tokens,

@@ -904,6 +904,22 @@
   "rows": [],
   "stale_records": 7
  },
+ "revisits": {
+  "columns": [
+   "task_id",
+   "project",
+   "title",
+   "status",
+   "parent",
+   "defer",
+   "days_elapsed",
+   "open_dependents",
+   "claimed_waiting_on",
+   "claimed_reason"
+  ],
+  "rows": [],
+  "stale_records": 7
+ },
  "sessions": {
   "columns": [
    "session",

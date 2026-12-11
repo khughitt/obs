@@ -98,7 +98,7 @@ for (const name of ["attention", "spend", "cost_per_task", "tool_failures", "fri
   sections[name] = {status: "ok", waiting_on: [], evidence: {tokens: "observed"}};
 }
 const snapshot = {
-  schema: 1, host: "fixture", tz: "UTC", built_at_ms: 1758800000000,
+  schema: 2, host: "fixture", tz: "UTC", built_at_ms: 1758800000000,
   window: {days: 30, first_day: "2026-08-27", today: "2026-09-25"},
   index: {last_complete_run_ms: 1758800000000},
   sections, measures: ["tokens", "tool_calls", "tool_errors", "failed_calls", "truncated_outputs"].map((measure) =>
@@ -130,6 +130,10 @@ const snapshot = {
                           "unowned_responses", "unowned_calls", "unowned_skill_calls"], rows: []},
     recurrences: {columns: ["task_id", "project", "title", "every", "last_done", "due", "days_overdue", "status"], rows: [],
                   stale_records: 2},
+    revisits: {columns: ["task_id", "project", "title", "defer", "days_elapsed", "open_dependents",
+                         "parent", "claimed_waiting_on", "claimed_reason"],
+               rows: [["demo-000071", "demo", "Reassess", "2026-09-21", 4, 2, "demo-000069", "agent", "dependency"]],
+               stale_records: 0},
     doc_findings: {columns: ["owner", "project", "state", "owner_status", "review_task", "first_recorded", "days_unresolved", "findings", "finding"], rows: [],
                    min_days: 30, stale_records: 0},
     long_doing: {columns: ["task_id", "project", "title", "status", "root_status", "size", "observed_age_days",
@@ -159,6 +163,10 @@ const sandbox = {
   },
   addEventListener: (k, fn) => { listeners[k] = fn; },
 };
+// The tables above are written row by row; the file carries each as packed columns.
+const pack = ({rows, ...rest}) =>
+  ({...rest, count: rows.length, data: rest.columns.map((_, i) => rows.map((row) => row[i]))});
+for (const [name, table] of Object.entries(snapshot.tables)) snapshot.tables[name] = pack(table);
 sandbox.window = sandbox;
 sandbox.OBS_SNAPSHOT = snapshot;
 vm.createContext(sandbox);
@@ -174,12 +182,17 @@ sandbox.ObsAggregate.groupBy = function (rowsIn, keys) {
 vm.runInContext(fs.readFileSync(path.join(dir, "app.js"), "utf8"), sandbox, {filename: "app.js"});
 
 assert.equal(taskUsageGroupCalls, 1, "costPerTask should group spent.rows by task once");
-assert.equal(sandbox.OBS_SNAPSHOT.tables.task_stages.rows.length, 65);
+assert.equal(sandbox.OBS_SNAPSHOT.tables.task_stages.count, 65);
 
 // Attention says how old a finding must be, and when records predate a list's evidence.
 const attention = main.findAll((n) => n.tag === "section" && n.attrs.id === "attention")[0];
 const headings = attention.findAll((n) => n.tag === "h3").map((n) => n.text());
 assert.ok(headings.some((t) => t.includes("recorded by a review 30 days or more ago")), JSON.stringify(headings));
+assert.ok(headings.some((t) => t.startsWith("Elapsed deferrals")), JSON.stringify(headings));
+const revisits = attention.findAll((n) => n.tag === "table")
+  .find((t) => t.findAll((n) => n.tag === "th").some((h) => h.text() === "open dependents"));
+assert.deepEqual(revisits.findAll((n) => n.tag === "td").map((n) => n.text()),
+                 ["demo-000071", "Reassess", "2026-09-21", "4", "2", "demo-000069", "agent", "dependency"]);
 const longHeading = headings.find((t) => t.startsWith("Long in doing"));
 assert.ok(longHeading, JSON.stringify(headings));
 const longTable = attention.findAll((n) => n.tag === "table")
@@ -241,16 +254,16 @@ assert.equal(loops.findAll((n) => n.className === "pending")[0].text(), "Not mea
 assert.ok(!loops.text().includes("waiting on"));
 
 // With 50 or fewer stage rows, no omitted note is shown.
-snapshot.tables.task_stages.rows = stageRows.slice(0, 50);
+snapshot.tables.task_stages = pack({columns: snapshot.tables.task_stages.columns, rows: stageRows.slice(0, 50)});
 sandbox.location.hash = "#span=7";
 listeners.hashchange();
 const costAtCap = main.findAll((n) => n.tag === "section" && n.attrs.id === "cost_per_task")[0];
 assert.ok(!costAtCap.findAll((n) => n.tag === "p").some((n) => n.text().includes("omitted")));
 
-// Schema-1 snapshots created before the panel still render and ask for a rebuild.
+// A snapshot without the trend tables still renders and asks for a rebuild.
 const oldTrends = main.findAll((n) => n.tag === "section" && n.attrs.id === "usage_trend")[0];
 assert.ok(oldTrends.text().includes("Rebuild"));
-Object.assign(snapshot.tables, JSON.parse(process.argv[2]));
+for (const [name, table] of Object.entries(JSON.parse(process.argv[2]))) snapshot.tables[name] = pack(table);
 snapshot.sections.usage_trend = {status: "ok", waiting_on: [], evidence: {usage: "observed", adjustment: "inferred"}};
 sandbox.location.hash = "#span=7&model=m1";
 listeners.hashchange();

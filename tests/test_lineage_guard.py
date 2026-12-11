@@ -92,6 +92,26 @@ class LineageGuard(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn(self.public_root, result.stderr)
 
+    def test_a_replace_graft_cannot_hide_a_private_root(self):
+        self.git("replace", "--graft", self.private_root, self.public_tip)
+        result = self.guard(f"refs/heads/private {self.private_tip} refs/heads/topic {ZERO}")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(self.private_root, result.stderr)
+
+    def test_an_info_grafts_line_cannot_hide_a_private_root(self):
+        grafts = Path(self.git("rev-parse", "--absolute-git-dir")) / "info" / "grafts"
+        grafts.parent.mkdir(exist_ok=True)
+        grafts.write_text(f"{self.private_root} {self.public_tip}\n")
+        result = self.guard(f"refs/heads/private {self.private_tip} refs/heads/topic {ZERO}")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(self.private_root, result.stderr)
+
+    def test_a_tree_valued_ref_is_refused(self):
+        tree = self.git("rev-parse", "HEAD^{tree}")
+        result = self.guard(f"refs/tags/tree {tree} refs/tags/tree {ZERO}")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("refs/tags/tree", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

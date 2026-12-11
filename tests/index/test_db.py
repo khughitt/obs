@@ -1677,3 +1677,118 @@ class ReadonlyOpenTests(unittest.TestCase):
                 db.open_index_readonly(state)
             gc.collect()
         self.assertEqual([w for w in caught if issubclass(w.category, ResourceWarning)], [])
+
+
+class CoverageQueryPlansTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.conn = db.open_index(Path(tmp.name) / "obs")
+        self.addCleanup(self.conn.close)
+
+    def _explain_calls(self, fn):
+        plans = []
+
+        def trace(sql):
+            if sql.lstrip().upper().startswith("SELECT "):
+                plans.append((sql, [r[3] for r in self.conn.execute(f"EXPLAIN QUERY PLAN {sql}").fetchall()]))
+
+        self.conn.set_trace_callback(trace)
+        try:
+            result = fn()
+        finally:
+            self.conn.set_trace_callback(None)
+        return result, plans
+
+    def test_truncation_coverage_drives_from_files_via_file_id_primary_key(self):
+        self.conn.execute(
+            "INSERT INTO files (file_id, harness, path, inode, size, mtime_ms, indexed_at_ms, indexed_schema) "
+            "VALUES (1, 'codex', '/a', 1, 1, 1, 1, ?), (2, 'codex', '/b', 2, 1, 1, 1, ?), "
+            "(3, 'claude-code', '/c', 3, 1, 1, 1, ?)",
+            (db.TRUNCATION_SCHEMA, db.TRUNCATION_SCHEMA - 1, db.TRUNCATION_SCHEMA),
+        )
+        self.conn.execute(
+            "INSERT INTO tool_calls (file_id, harness, session_id, call_id, at_ms, tool, "
+            "input_bytes, is_error, interrupted, truncation) VALUES "
+            "(1, 'codex', 's1', 'c1', 1, 'shell', 1, 0, 0, 'dropped'), "
+            "(1, 'codex', 's1', 'c2', 2, 'shell', 1, 0, 0, NULL), "
+            "(2, 'codex', 's2', 'c3', 3, 'shell', 1, 0, 0, 'dropped'), "
+            "(3, 'claude-code', 's3', 'c4', 4, 'Bash', 1, 0, 0, 'persisted')"
+        )
+        self.conn.execute("UPDATE files SET missing_since_ms = 5 WHERE file_id = 2")
+        result, plans = self._explain_calls(lambda: db.truncation_coverage(self.conn, "codex"))
+        self.assertEqual(result, {
+            "truncated_dropped": 1, "truncated_persisted": 0,
+            "truncation_unknown": 1, "history_without_truncation": 1,
+        })
+        join_plan = next(p for sql, p in plans if "tool_calls" in sql)
+        self.assertFalse(any("tool_calls_by_call" in step for step in join_plan), join_plan)
+        self.assertTrue(any("sqlite_autoindex_tool_calls_1 (file_id=?)" in step for step in join_plan), join_plan)
+
+    def test_effort_coverage_uses_sequential_turns_scan(self):
+        self.conn.execute(
+            "INSERT INTO files (file_id, harness, path, inode, size, mtime_ms, indexed_at_ms, indexed_schema) "
+            "VALUES (1, 'codex', '/a', 1, 1, 1, 1, ?), (2, 'claude-code', '/b', 2, 1, 1, 1, ?)",
+            (db.CURRENT_SCHEMA, db.CURRENT_SCHEMA),
+        )
+        self.conn.execute(
+            "INSERT INTO turns (file_id, harness, session_id, response_id, seq, at_ms, context_tokens, "
+            "cached_tokens, cache_write_tokens, uncached_tokens, output_tokens, thinking_tokens, "
+            "after_compaction, output_text_bytes, prompt_bytes, native, effort) VALUES "
+            "(1, 'codex', 's1', 'r1', 1, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, '{}', 'high'), "
+            "(1, 'codex', 's1', 'r2', 2, 2, 1, 0, 0, 1, 1, 0, 0, 1, 1, '{}', NULL), "
+            "(2, 'claude-code', 's2', 'r3', 1, 3, 1, 0, 0, 1, 1, 0, 0, 1, 1, '{}', 'low')"
+        )
+        result, plans = self._explain_calls(lambda: db.effort_coverage(self.conn, "codex"))
+        self.assertEqual(result, {"effort_known": 1, "effort_unknown": 1, "history_without_effort": 0})
+        turns_plan = next(p for sql, p in plans if "FROM turns" in sql)
+        self.assertIn("SCAN turns", turns_plan)
+        self.assertFalse(any("USING INDEX" in step for step in turns_plan), turns_plan)
+
+    def test_mark_missing_skips_unchanged_rows_and_handles_large_present_sets(self):
+        self.conn.execute(
+            "INSERT INTO files (file_id, harness, path, inode, size, mtime_ms, indexed_at_ms, missing_since_ms) "
+            "VALUES (1, 'codex', '/present', 1, 1, 1, 1, NULL), "
+            "(2, 'codex', '/reappear', 2, 1, 1, 1, 10), "
+            "(3, 'codex', '/vanish', 3, 1, 1, 1, NULL), "
+            "(4, 'codex', '/still-missing', 4, 1, 1, 1, 7), "
+            "(5, 'claude-code', '/other', 5, 1, 1, 1, NULL)"
+        )
+        # Normal steady state for claude-code: zero writes when nothing changed.
+        before = self.conn.total_changes
+        self.assertEqual(db.mark_missing(self.conn, "claude-code", {"/other"}, 99), 0)
+        self.assertEqual(self.conn.total_changes, before)
+        # Reappear + vanish + still-missing preserved + >32,766 present paths without variable-limit error.
+        large_present = {"/present", "/reappear", *(f"/extra/{i}" for i in range(40_000))}
+        self.assertEqual(db.mark_missing(self.conn, "codex", large_present, 50), 1)
+        rows = dict(self.conn.execute("SELECT path, missing_since_ms FROM files ORDER BY file_id").fetchall())
+        self.assertEqual(rows, {
+            "/present": None, "/reappear": None, "/vanish": 50, "/still-missing": 7, "/other": None,
+        })
+        # Repeating the same call writes nothing.
+        before = self.conn.total_changes
+        self.assertEqual(db.mark_missing(self.conn, "codex", large_present, 60), 0)
+        self.assertEqual(self.conn.total_changes, before)
+        # Empty present marks remaining present rows missing without touching already-missing timestamps.
+        self.assertEqual(db.mark_missing(self.conn, "codex", set(), 70), 2)
+        rows = dict(self.conn.execute("SELECT path, missing_since_ms FROM files ORDER BY file_id").fetchall())
+        self.assertEqual(rows, {
+            "/present": 70, "/reappear": 70, "/vanish": 50, "/still-missing": 7, "/other": None,
+        })
+
+    def test_command_coverage_sums_diagnostics_only_from_matching_harness(self):
+        self.conn.execute(
+            "INSERT INTO files (file_id, harness, path, inode, size, mtime_ms, indexed_at_ms, parser_state) VALUES "
+            "(1, 'codex', '/a', 1, 1, 1, 1, '{}'), "
+            "(2, 'codex', '/b', 2, 1, 1, 1, '{\"command_diagnostics\":{\"commands_unattributed\":3,\"commands_ambiguous\":1,\"late_event_unmatched\":2}}'), "
+            "(3, 'codex', '/b2', 3, 1, 1, 1, '{\"command_diagnostics\":{\"commands_unattributed\":4,\"commands_ambiguous\":0,\"late_event_unmatched\":1}}'), "
+            "(4, 'claude-code', '/c', 4, 1, 1, 1, '{\"command_diagnostics\":{\"commands_unattributed\":9}}')"
+        )
+        self.assertEqual(db.command_coverage(self.conn, "codex"), {
+            "commands_total": 0, "history_without_outcomes": 0,
+            "commands_unattributed": 7, "commands_ambiguous": 1, "late_event_unmatched": 3,
+        })
+        self.assertEqual(db.command_coverage(self.conn, "agy"), {
+            "commands_total": 0, "history_without_outcomes": 0,
+            "commands_unattributed": 0, "commands_ambiguous": 0, "late_event_unmatched": 0,
+        })

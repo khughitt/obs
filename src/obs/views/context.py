@@ -83,20 +83,42 @@ def register(conn):
     conn.create_function('obs_context_tokens',2,estimate,deterministic=True)
 
 
-def calibration(samples, *, since_ms, project=None, harness=None, unresolved_project=False):
-    """Select distinct calibration samples by the context report's holder/window rule."""
+def calibration_index(samples):
+    """The samples arranged for many `calibration` calls: each once among all holders and once
+    per holder project, with the latest end of its holders there, in the order given."""
+    everything, projects = [], {}
+    for sample in samples:
+        row = (sample['harness'], sample['model'], sample['bytes'], sample['tokens'])
+        latest = {}
+        overall = None
+        for project, end in sample['holders']:
+            if end is None:
+                continue
+            if overall is None or end > overall:
+                overall = end
+            if project not in latest or end > latest[project]:
+                latest[project] = end
+        if overall is not None:
+            everything.append((*row, overall))
+        for project, end in latest.items():
+            projects.setdefault(project, []).append((*row, end))
+    return {'all': everything, 'projects': projects}
+
+
+def calibration(index, *, since_ms, project=None, harness=None, unresolved_project=False):
+    """Select distinct calibration samples by the context report's holder/window rule: a sample
+    counts when one of its holders in the selected project (any project when none is named, no
+    project when unresolved) ends at or after `since_ms`. `index` comes from `calibration_index`."""
+    rows = index['projects'].get(None, ()) if unresolved_project else \
+        index['all'] if project is None else index['projects'].get(project, ())
     totals = {}
     all_bytes = all_tokens = 0
-    for sample in samples:
-        if harness is not None and sample['harness']!=harness:
+    for sample_harness, model, size, tokens, latest in rows:
+        if latest < since_ms or (harness is not None and sample_harness != harness):
             continue
-        if not any(end is not None and end>=since_ms and
-                   (p is None if unresolved_project else project is None or p==project)
-                   for p,end in sample['holders']):
-            continue
-        pair=totals.setdefault(sample['model'],[0,0])
-        pair[0]+=sample['bytes'];pair[1]+=sample['tokens']
-        all_bytes+=sample['bytes'];all_tokens+=sample['tokens']
+        pair=totals.setdefault(model,[0,0])
+        pair[0]+=size;pair[1]+=tokens
+        all_bytes+=size;all_tokens+=tokens
     ratios={model:byte_ratio(*pair) for model,pair in totals.items()}
     ratios['*']=byte_ratio(all_bytes,all_tokens)
     return ratios

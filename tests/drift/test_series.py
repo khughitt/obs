@@ -27,6 +27,8 @@ TURN = dict(harness="codex", seq=1, model="m1", context_tokens=100, cached_token
             cache_write_tokens=0, uncached_tokens=100, output_tokens=10, thinking_tokens=0,
             context_window=None, after_compaction=0, output_text_bytes=5, prompt_bytes=5,
             native="{}", effort="high")
+TOOL = dict(harness="codex", response_id=None, tool="shell", input_bytes=1, result_bytes=1,
+            is_error=0, interrupted=0, duration_ms=None)
 
 
 class SeriesTests(unittest.TestCase):
@@ -56,10 +58,31 @@ class SeriesTests(unittest.TestCase):
         self.insert("turns", {**TURN, "file_id": file_id, "session_id": session_id,
                               "response_id": response_id, "at_ms": ms(day), **extra})
 
+    def tool(self, file_id, session_id, call_id, day, **extra):
+        self.insert("tool_calls", {**TOOL, "file_id": file_id, "session_id": session_id,
+                                   "call_id": call_id, "at_ms": ms(day), **extra})
+
     def compute(self, minima=1):
         loaded = _catalog.load(self.conn, overrides={
             "min_denominator": {unit: minima for unit in _catalog.UNITS}}, declarations=DECLARATIONS)
         return _series.compute(self.conn, loaded, D1, D2)
+
+    def statements(self):
+        """Every statement one compute runs, as SQLite reports them."""
+        seen = []
+        self.conn.set_trace_callback(seen.append)
+        self.addCleanup(self.conn.set_trace_callback, None)
+        self.compute()
+        self.conn.set_trace_callback(None)
+        return seen
+
+    def plan(self, created):
+        """The query plan of the staging statement that creates `created`."""
+        statement, = (item for item in _series.STAGE
+                      if item.startswith(f"CREATE TEMP TABLE {created} AS"))
+        select = statement.removeprefix(f"CREATE TEMP TABLE {created} AS")
+        return [row[3] for row in self.conn.execute(
+            f"EXPLAIN QUERY PLAN {select}", {"first": D1.isoformat(), "last": D2.isoformat()})]
 
     def test_rate_cells_at_harness_and_model_level(self):
         self.session(1, "a", D1, questions=2)
@@ -187,3 +210,140 @@ class SeriesTests(unittest.TestCase):
         self.assertEqual(cells[("injections.bytes/turns", "codex", "m2", "skill")][D1],
                          _series.Cell(50.0, 1.0, 50.0, True))
         self.assertNotIn(D1, cells.get(("injections.bytes/turns", "codex", "m1", "skill"), {}))
+
+    def test_each_family_of_a_shared_scan_keeps_its_own_sums(self):
+        self.session(1, "a", D1, model_first="m1")
+        self.turn(1, "a", "r1", D1, cached_tokens=3, cache_write_tokens=5, uncached_tokens=7,
+                  output_tokens=11, thinking_tokens=13, prompt_bytes=17, output_text_bytes=19,
+                  context_window=None)
+        self.turn(1, "a", "r2", D1, model="m2", cached_tokens=30, cache_write_tokens=50,
+                  uncached_tokens=70, output_tokens=110, thinking_tokens=130, prompt_bytes=170,
+                  output_text_bytes=190, context_window=200000)
+        self.tool(1, "a", "c1", D1, is_error=1, result_bytes=None)
+        self.tool(1, "a", "c2", D1, interrupted=1)
+        self.tool(1, "a", "c3", D1)
+        cells = self.compute()
+        totals = {"cached_tokens": 33, "cache_write_tokens": 55, "uncached_tokens": 77,
+                  "output_tokens": 121, "thinking_tokens": 143, "prompt_bytes": 187,
+                  "output_text_bytes": 209}
+        for column, total in totals.items():
+            name = f"turns.{column}/turns"
+            self.assertEqual(cells[(name, "codex", None, None)][D1],
+                             _series.Cell(float(total), 2.0, total / 2, True), name)
+            self.assertEqual(cells[(name, "codex", "m1", None)][D1],
+                             _series.Cell(total / 11, 1.0, total / 11, True), name)
+            self.assertEqual(cells[(name, "codex", "m2", None)][D1].numerator, total / 11 * 10, name)
+        self.assertEqual(cells[("null_share(turns.context_window)", "codex", None, None)][D1],
+                         _series.Cell(1.0, 2.0, 0.5, True))
+        self.assertEqual(cells[("null_share(turns.context_window)", "codex", "m2", None)][D1].value, 0.0)
+        for name, numerator in (("tool_calls.is_error/tool_calls", 1.0),
+                                ("tool_calls.interrupted/tool_calls", 1.0),
+                                ("null_share(tool_calls.result_bytes)", 1.0),
+                                ("null_share(tool_calls.duration_ms)", 3.0)):
+            for model in (None, "m1"):
+                self.assertEqual(cells[(name, "codex", model, None)][D1],
+                                 _series.Cell(numerator, 3.0, numerator / 3, True), (name, model))
+
+    def test_rate_and_null_share_families_of_a_table_share_one_scan_per_level(self):
+        self.session(1, "a", D1)
+        self.turn(1, "a", "r1", D1)
+        sums = [sql for sql in self.statements()
+                if "FROM drift_turns" in sql and "SUM(output_tokens)" in sql]
+        self.assertEqual(len(sums), 2, sums)            # the harness cell, then harness x model
+        for sql in sums:
+            self.assertIn("SUM(cached_tokens)", sql)
+            self.assertIn("SUM(context_window IS NULL)", sql)
+            self.assertIn("COUNT(*)", sql)
+
+    def test_a_shared_denominator_is_not_scanned_again(self):
+        self.session(1, "a", D1)
+        self.turn(1, "a", "r1", D1, effort="high")
+        self.insert("injections", dict(file_id=1, harness="codex", session_id="a",
+                                       record_offset=0, piece_index=0, response_id="r1",
+                                       at_ms=ms(D1), kind="skill", source=None, bytes=100))
+        statements = self.statements()
+        # the effort share and the injection bytes take their turn counts from the shared
+        # sums: nothing reads drift_turns for a count alone
+        self.assertEqual([sql for sql in statements if "FROM drift_turns" in sql
+                          and "COUNT(*)" in sql and "SUM(" not in sql and "effort" not in sql], [])
+        self.assertEqual(len([sql for sql in statements if "FROM drift_sessions GROUP BY" in sql
+                              and "SUM(human_turns)" in sql and "json_each" not in sql]), 2)
+
+    def test_a_median_column_is_read_once_for_both_levels(self):
+        self.session(1, "a", D1)
+        self.turn(1, "a", "r1", D1)
+        reads = [sql for sql in self.statements()
+                 if "FROM drift_turns" in sql and "context_tokens" in sql and "SUM(" not in sql]
+        self.assertEqual(len(reads), 1, reads)
+
+    def test_medians_at_both_levels_skip_nulls_and_average_an_even_middle(self):
+        self.session(1, "a", D1, model_first="m1")
+        self.session(2, "b", D1, model_first=None)
+        for number, duration in enumerate((100, 1, 5)):
+            self.tool(1, "a", f"a{number}", D1, duration_ms=duration)
+        self.tool(2, "b", "b0", D1, duration_ms=8)
+        self.tool(2, "b", "b1", D1, duration_ms=None)
+        # staged before the D1 calls (rows stage in call-id order), so only the sort puts D1 first
+        self.tool(1, "a", "A0", D2, duration_ms=4)
+        # the same column name in another table keeps its own medians
+        for seq, duration in enumerate((1000, 3000)):
+            self.insert("hook_runs", {"file_id": 1, "harness": "codex", "session_id": "a",
+                                      "turn_end_id": "te1", "seq": seq, "at_ms": ms(D1),
+                                      "command": "h", "duration_ms": duration, "blocked": 0,
+                                      "reason_bytes": None})
+        cells = self.compute()
+        self.assertEqual(cells[("hook_runs.duration_ms:median", "codex", None, None)][D1],
+                         _series.Cell(2000.0, 2.0, 2000.0, True))
+        name = "tool_calls.duration_ms:median"
+        self.assertEqual(cells[(name, "codex", None, None)][D1], _series.Cell(6.5, 4.0, 6.5, True))
+        self.assertEqual(cells[(name, "codex", "m1", None)][D1], _series.Cell(5.0, 3.0, 5.0, True))
+        self.assertEqual(cells[(name, "codex", _series.NO_MODEL, None)][D1],
+                         _series.Cell(8.0, 1.0, 8.0, True))
+        self.assertEqual(cells[(name, "codex", None, None)][D2], _series.Cell(4.0, 1.0, 4.0, True))
+        self.assertEqual(list(cells[(name, "codex", None, None)]), [D1, D2])
+        self.assertNotIn(D2, cells[(name, "codex", _series.NO_MODEL, None)])
+
+    def test_a_file_shared_with_a_subagent_session_stages_only_the_live_sessions_rows(self):
+        self.session(1, "a", D1)
+        self.session(1, "sub", D1, subagent=1)
+        self.turn(1, "a", "r1", D1, output_tokens=10)
+        self.turn(1, "sub", "r2", D1, output_tokens=500)
+        self.tool(1, "a", "c1", D1)
+        self.tool(1, "sub", "c2", D1, is_error=1)
+        cells = self.compute()
+        self.assertEqual(cells[("turns.output_tokens/turns", "codex", None, None)][D1],
+                         _series.Cell(10.0, 1.0, 10.0, True))
+        self.assertEqual(cells[("tool_calls.is_error/tool_calls", "codex", None, None)][D1],
+                         _series.Cell(0.0, 1.0, 0.0, True))
+
+    def test_an_injection_counts_only_with_the_staged_turn_of_its_own_response(self):
+        self.session(1, "a", D1)
+        self.session(2, "b", D1, harness="claude-code")
+        self.turn(1, "a", "r1", D1)
+        self.turn(2, "b", "r1", D1, harness="claude-code")
+        rows = ((1, "codex", "a", 0, None, 999), (2, "claude-code", "b", 0, "r1", 70),
+                (2, "claude-code", "b", 1, "r-unstaged", 5))
+        for file_id, harness, session_id, offset, response_id, size in rows:
+            self.insert("injections", dict(file_id=file_id, harness=harness, session_id=session_id,
+                                           record_offset=offset, piece_index=0,
+                                           response_id=response_id, at_ms=ms(D1), kind="skill",
+                                           source=None, bytes=size))
+        cells = self.compute()
+        self.assertEqual(cells[("injections.bytes/turns", "claude-code", None, "skill")][D1],
+                         _series.Cell(70.0, 1.0, 70.0, True))
+        self.assertNotIn(("injections.bytes/turns", "codex", None, "skill"), cells)
+
+    def test_staging_reads_each_table_through_the_live_sessions_files(self):
+        for created, table in (("drift_turns", "turns"), ("drift_tools", "tool_calls"),
+                               ("drift_skills", "skill_calls"), ("drift_turn_ends", "turn_ends"),
+                               ("drift_hook_runs", "hook_runs")):
+            plan = self.plan(created)
+            self.assertIn("SCAN sessions", plan, created)
+            self.assertIn(f"SEARCH x USING INDEX sqlite_autoindex_{table}_1 (file_id=?)", plan, created)
+
+    def test_injections_are_scanned_once_and_probe_the_staged_turns(self):
+        self.session(1, "a", D1)
+        self.compute()
+        self.assertEqual(self.plan("drift_injections"),
+                         ["SCAN x", "SEARCH t USING INDEX drift_turns_by_file "
+                                    "(file_id=? AND response_id=?)"])

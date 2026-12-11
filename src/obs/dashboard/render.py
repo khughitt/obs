@@ -168,6 +168,7 @@ def render_health(payload, color, *, width=100, terminal_rows=None, graph_height
             live_text += ' (stale)'
         lines = []
         for text in (f"{_count(elsewhere['recurrences'])} recurrences missed · "
+                     f"{_count(elsewhere['revisits'])} elapsed deferrals · "
                      f"{_count(elsewhere['doc_finding_count'])} aged doc findings · "
                      f"{_count(elsewhere['long_doing'])} long doing → obs dashboard tasks",
                      f"{_count(elsewhere['drift_open'])} drift open · live {live_text} → obs dashboard attention"):
@@ -242,6 +243,18 @@ def render_tasks(payload, *, width=100):
             overdue = "-" if row["days_overdue"] is None else f"{row['days_overdue']}d"
             lines.append(f"  {row['task_id']:14} every={row['every']} due={row['due'] or 'never completed'} "
                          f"overdue={overdue} {row['title']}")
+    revisits = payload["revisits"]
+    if revisits is None:
+        lines.append("revisits: not built")
+    else:
+        count = len(revisits["rows"])
+        lines.append(f"revisits: {count} elapsed deferral{'s' if count != 1 else ''}, as of the snapshot's index"
+                     + _stale(revisits))
+        for row in revisits["rows"]:
+            lines.append(f"  {row['task_id']:14} defer={row['defer']} elapsed={row['days_elapsed']}d "
+                         f"open dependents={row['open_dependents']} parent={row['parent'] or '-'} "
+                         f"waiting on={row['claimed_waiting_on'] or '-'} reason={row['claimed_reason'] or '-'} "
+                         f"{row['title']}")
     aged = payload["doc_findings"]
     if aged is None:
         lines.append("doc findings: not built")
@@ -261,7 +274,11 @@ def render_tasks(payload, *, width=100):
         lines.append(f"long doing: {len(rows)} task{'s' if len(rows) != 1 else ''} "
                      f"({sum(bool(r['done_on_branch']) for r in rows)} done-on-branch, "
                      f"{sum(bool(r['no_start']) for r in rows)} no-start), as of the snapshot's index")
-    if any(payload[name] is None for name in ('recurrences','doc_findings','long_doing')):
+        for row in rows:
+            lines.append(f"  {row['task_id']:14} shape={row['inferred_shape']} "
+                         f"waiting on={row['claimed_waiting_on'] or '-'} reason={row['claimed_reason'] or '-'} "
+                         f"{row['title']}")
+    if any(table is None for table in payload.values()):
         lines.append('run obs dashboard build')
     return "\n".join(wrap_lines(lines, width))
 

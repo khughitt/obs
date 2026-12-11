@@ -252,6 +252,14 @@ def recurrences(conn):
             "stale_records": apply.stale_records(conn, "recurrences")}
 
 
+def revisits(conn):
+    """Elapsed deferrals as of the build, with coverage of the indexed task records."""
+    cursor = conn.execute("SELECT * FROM revisits")
+    return {"columns": [column[0] for column in cursor.description],
+            "rows": [list(row) for row in cursor],
+            "stale_records": apply.stale_records(conn, "revisits")}
+
+
 def doc_findings(conn):
     """Documentation-review findings open views.apply.DOC_FINDINGS_DAYS or more as of the build
     (`report doc_findings`), with that threshold and the count of task records indexed
@@ -425,9 +433,10 @@ USAGE_TREND_FIELDS = {"rows": "usage_trends", "composition": "usage_trend_compos
 USAGE_TREND_TABLES = tuple(USAGE_TREND_FIELDS.values())
 
 
-def usage_trend_tables(conn, win, now_ms, tz, declarations):
+def usage_trend_tables(conn, win, now_ms, tz, declarations, *, shared_owners=False):
     """Collect once, then normalize each supported static selection in Python."""
-    facts = usage_trend.collect(conn, start_ms=win["start_ms"], now_ms=now_ms, declarations=declarations)
+    facts = usage_trend.collect(conn, start_ms=win["start_ms"], now_ms=now_ms, declarations=declarations,
+                                shared_owners=shared_owners)
     records = {name: [] for name in USAGE_TREND_TABLES}
     for days in sorted({min(n, win["days"]) for n in (1, 7, 30)}):
         start = calendar.window(now_ms, days, tz)["start_ms"]
@@ -458,7 +467,7 @@ def usage_trend_tables(conn, win, now_ms, tz, declarations):
     return tables
 
 
-SCHEMA = 1
+SCHEMA = 2
 EVIDENCE = {"observed", "claimed", "inferred", "per entry"}
 
 # Page sections: the tables each reads and the evidence behind its figures.
@@ -467,9 +476,9 @@ SECTIONS = {
                     "evidence": {"usage": "observed", "adjustment": "inferred", "ratings": "claimed"}},
     "health": {"tables": HEALTH_TABLES,
                "evidence": {"sessions": "observed", "hooks": "observed", "changes": "observed"}},
-    "attention": {"tables": ("attention", "recurrences", "doc_findings", "long_doing"),
+    "attention": {"tables": ("attention", "recurrences", "revisits", "doc_findings", "long_doing"),
                   "evidence": {"live": "per entry", "drift": "inferred", "spikes": "inferred",
-                               "recurrences": "claimed", "doc_findings": "claimed",
+                               "recurrences": "claimed", "revisits": "per entry", "doc_findings": "claimed",
                                "long_doing": "per entry"}},
     "spend": {"tables": ("usage", "task_usage"),
               "evidence": {"tokens": "observed", "attributed_share": "inferred"}},
@@ -566,18 +575,19 @@ def section_status(spec, failed):
 
 
 def health_tables(conn, now_ms, tz, env, *, settled_only=False,
-                  run=subprocess.run, run_names=subprocess.run, declarations):
+                  run=subprocess.run, run_names=subprocess.run, declarations, shared_owners=False):
     """The five health tables and per-table failures on a read-only index connection.
 
     Registers obs_day and replaces TEMP owner tables over 62 calendar days; it needs
     no cost/outcome preparation. The main index is unchanged. Failed tables are absent
-    and named in the returned error mapping, exactly as in the full snapshot.
+    and named in the returned error mapping, exactly as in the full snapshot. With
+    `shared_owners` the owner tables are read from the caller's resolution (`holders.prepare`).
     """
     tables, failed = {}, {}
     calendar.register_day(conn,tz)
     try:
         health_win = calendar.window(now_ms, HEALTH_DAYS, tz)
-        holders.prepare(conn, health_win)
+        holders.prepare(conn, health_win, shared=shared_owners)
         errors_recorded = frozenset(m["harness"] for m in measures(declarations)
                                     if m["measure"] == "tool_errors" and m["available"])
         daily_win = calendar.window(now_ms, 30, tz)
@@ -609,7 +619,12 @@ def snapshot(conn, state_dir, now_ms, days, tz, env, host, *, settled_only=False
     sections that read it; everything else still builds."""
     win = calendar.window(now_ms, days, tz)
     calendar.register_day(conn, tz)
-    holders.prepare(conn, win)
+    # Owners are resolved once over the wider of this window and the health window; each stage
+    # reads its own window from that. The trend's cohort resolves again only when one of its
+    # sessions has an event before both.
+    health_start = calendar.window(now_ms, HEALTH_DAYS, tz)["start_ms"]
+    holders.resolve(conn, {"start_ms": min(win["start_ms"], health_start), "end_ms": win["end_ms"]})
+    holders.prepare(conn, win, shared=True)
     apply.apply_views(conn, now_ms=now_ms, declarations=declarations)
     tables, failed = {}, {}
     try:
@@ -637,6 +652,7 @@ def snapshot(conn, state_dir, now_ms, days, tz, env, host, *, settled_only=False
             ("tasks", lambda: tasks(conn, tables)),
             ("task_stages", lambda: task_stages(conn, win, tables, cost)),
             ("recurrences", lambda: recurrences(conn)),
+            ("revisits", lambda: revisits(conn)),
             ("doc_findings", lambda: doc_findings(conn)),
             ("long_doing", lambda: long_doing(conn)),
         )
@@ -660,7 +676,8 @@ def snapshot(conn, state_dir, now_ms, days, tz, env, host, *, settled_only=False
         except (sqlite3.Error, ValueError, KeyError, OSError, AttributeError, TypeError) as error:
             failed.update(dict.fromkeys(OUTCOME_TABLES, cost_failed or type(error).__name__))
         health, health_failed = health_tables(conn,now_ms,tz,env,settled_only=settled_only,
-                                                run=run,run_names=run_names, declarations=declarations)
+                                                run=run,run_names=run_names, declarations=declarations,
+                                                shared_owners=True)
         tables.update(health)
         failed.update(health_failed)
         try:
@@ -670,7 +687,7 @@ def snapshot(conn, state_dir, now_ms, days, tz, env, host, *, settled_only=False
             attention_block = None
         # Last table stage: trend collection replaces holder parameters and report views.
         try:
-            tables.update(usage_trend_tables(conn, win, now_ms, tz, declarations))
+            tables.update(usage_trend_tables(conn, win, now_ms, tz, declarations, shared_owners=True))
         except (sqlite3.Error, ValueError, KeyError, OSError, TypeError) as error:
             failed.update(dict.fromkeys(USAGE_TREND_TABLES, type(error).__name__))
         last_run = conn.execute(
@@ -706,30 +723,83 @@ class TooLarge(ValueError):
     pass
 
 
-def _packed(table):
-    """Lossless column dictionaries only where they save serialized bytes."""
-    packed = {**table, "rows": [list(row) for row in table["rows"]]}
-    dictionaries = {}
-    for col in range(len(table["columns"])):
-        cells = [row[col] for row in table["rows"]]
-        values, indexes, encoded = [], {}, []
-        for cell in cells:
-            key = json.dumps(cell, separators=(",", ":"), sort_keys=True)
-            if key not in indexes:
-                indexes[key] = len(values)
-                values.append(cell)
-            encoded.append(indexes[key])
-        if len(json.dumps(cells)) > len(json.dumps(values)) + len(json.dumps(encoded)) + 30:
-            dictionaries[str(col)] = values
-            for row, value in zip(packed["rows"], encoded):
-                row[col] = value
-    if dictionaries:
-        packed["dictionaries"] = dictionaries
+def _column(cells):
+    """One column for the file: its cells as they are, or its distinct cells (`values`) with
+    one code per row (`codes`) or with run-length pairs of code and count (`runs`), whichever
+    serializes shortest. Cells are told apart by their JSON text, so 0, 0.0 and false stay
+    three values and an object keeps its own key order."""
+    values, indexes, codes, runs = [], {}, [], []
+    for cell in cells:
+        key = json.dumps(cell, separators=(",", ":"))
+        if key not in indexes:
+            indexes[key] = len(values)
+            values.append(cell)
+        code = indexes[key]
+        codes.append(code)
+        if runs and runs[-2] == code:
+            runs[-1] += 1
+        else:
+            runs += [code, 1]
+    forms = (cells, {"values": values, "codes": codes}, {"values": values, "runs": runs})
+    return min(forms, key=lambda form: len(json.dumps(form, separators=(",", ":"))))
+
+
+def _packed(name, table):
+    """The table for the file, lossless: `count` rows as one packed column per name in
+    `columns`, beside its table-level fields."""
+    width = len(table["columns"])
+    for number, row in enumerate(table["rows"]):
+        if len(row) != width:
+            raise ValueError(f"{name} table: row {number} has {len(row)} cells for {width} columns")
+    for field in ("count", "data"):
+        if field in table:
+            raise ValueError(f"{name} table: its field {field!r} is a name the packing writes")
+    packed = {key: value for key, value in table.items() if key != "rows"}
+    packed["count"] = len(table["rows"])
+    packed["data"] = [_column([row[col] for row in table["rows"]]) for col in range(width)]
     return packed
 
 
+def _whole(numbers, limit=None):
+    """Whether `numbers` is a list of integers from 0, each below `limit` when one is given."""
+    return isinstance(numbers, list) and all(type(number) is int for number in numbers) and (
+        not numbers or (min(numbers) >= 0 and (limit is None or max(numbers) < limit)))
+
+
+def _cells(column, count):
+    """A packed column's cells, or None when it is not one of the three forms holding `count`
+    cells. Runs are added up before any is expanded, so a wrong length costs nothing."""
+    if isinstance(column, list):
+        return column
+    if not isinstance(column, dict) or not isinstance(column.get("values"), list):
+        return None
+    values = column["values"]
+    if "codes" in column:
+        codes = column["codes"]
+        return [values[code] for code in codes] if _whole(codes, len(values)) else None
+    runs = column.get("runs")
+    if not isinstance(runs, list) or len(runs) % 2 or not _whole(runs[::2], len(values)) \
+            or not _whole(runs[1::2]) or sum(runs[1::2]) != count:
+        return None
+    return [values[code] for code, length in zip(runs[::2], runs[1::2]) for _ in range(length)]
+
+
+def _unpacked(name, table):
+    """The table as the builder made it, from its packed columns."""
+    count, data = table.get("count"), table.get("data")
+    columns = [_cells(column, count) for column in data] \
+        if type(count) is int and count >= 0 and isinstance(data, list) else None
+    if columns is None or len(columns) != len(table["columns"]) \
+            or any(cells is None or len(cells) != count for cells in columns):
+        raise ValueError(f"{name} table: its packed columns do not hold {count} rows of "
+                         f"{len(table['columns'])} columns")
+    unpacked = {key: value for key, value in table.items() if key not in ("count", "data")}
+    unpacked["rows"] = [list(row) for row in zip(*columns)] if columns else [[] for _ in range(count)]
+    return unpacked
+
+
 def encode(snap):
-    wire = {**snap, "tables": {name: _packed(table) for name, table in snap["tables"].items()}}
+    wire = {**snap, "tables": {name: _packed(name, table) for name, table in snap["tables"].items()}}
     return PREFIX + json.dumps(wire, separators=(",", ":")) + SUFFIX
 
 
@@ -768,9 +838,9 @@ def build(state_dir, out_dir, now_ms, days, env, host, *, settled_only=False,
     snap["lore_context"] = panel
     data = encode(snap).encode()
     if len(data) > MAX_BYTES:
-        sizes = sorted(((len(json.dumps(table)), name) for name, table in snap["tables"].items()),
-                       reverse=True)[:3]
-        raise TooLarge(f"snapshot is {len(data)} bytes, over {MAX_BYTES}; largest tables: "
+        sizes = sorted(((len(json.dumps(_packed(name, table), separators=(",", ":"))), name)
+                        for name, table in snap["tables"].items()), reverse=True)[:3]
+        raise TooLarge(f"snapshot is {len(data)} bytes, over {MAX_BYTES}; largest tables as packed: "
                        + ", ".join(f"{name} {size}" for size, name in sizes) + "; build fewer --days")
     out_dir.mkdir(parents=True, exist_ok=True)
     _replace(out_dir / "snapshot.js", data)
@@ -787,11 +857,10 @@ def read_snapshot(out_dir):
     if not (text.startswith(PREFIX) and text.endswith(SUFFIX)):
         raise ValueError(f"{out_dir / 'snapshot.js'} is not a dashboard snapshot")
     snap = json.loads(text[len(PREFIX):-len(SUFFIX)])
-    for table in snap["tables"].values():
-        dictionaries = table.pop("dictionaries", {})
-        for col, values in dictionaries.items():
-            for row in table["rows"]:
-                row[int(col)] = values[row[int(col)]]
+    if snap.get("schema") != SCHEMA:
+        raise ValueError(f"{out_dir / 'snapshot.js'} has snapshot schema {snap.get('schema')}; this obs "
+                         f"reads schema {SCHEMA}; run obs dashboard build")
+    snap["tables"] = {name: _unpacked(name, table) for name, table in snap["tables"].items()}
     return snap
 
 
@@ -821,7 +890,7 @@ def summary(state_dir, out_dir, now_ms, window="24h"):
     live_complete = live["live"]["status"]=="ok" and live["live"]["complete"] is not False
     drift_complete = live["drift"]["status"]=="ok" and live["drift"]["complete"] is not False
     live_status = "incomplete" if live["live"]["status"]=="ok" and not live_complete else live["live"]["status"]
-    elsewhere = {"recurrences":None,"doc_findings":None,"doc_finding_count":None,"long_doing":None,
+    elsewhere = {**dict.fromkeys(TASK_RECORD_FIELDS), "doc_finding_count":None,
                  "drift_open":len(live["drift"]["entries"]) if drift_complete else None,
                  "live":{"status":live_status,"stale":live["live"]["stale"],
                          "open":len(live["live"]["entries"]) if live_complete else None}}
@@ -843,8 +912,8 @@ def summary(state_dir, out_dir, now_ms, window="24h"):
             "health":health_view.health(snap,window),"elsewhere":elsewhere}
 
 
-TASK_RECORD_FIELDS = {"recurrences": ("stale_records",), "doc_findings": ("min_days", "stale_records"),
-                      "long_doing": ()}
+TASK_RECORD_FIELDS = {"recurrences": ("stale_records",), "revisits": ("stale_records",),
+                      "doc_findings": ("min_days", "stale_records"), "long_doing": ()}
 
 
 def _task_record_table(tables, name):

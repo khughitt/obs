@@ -73,3 +73,63 @@ class Composition(unittest.TestCase):
         self.assertNotIn('/later',rows)
         self.assertEqual(rows['/outside-later']['flag'],'not_in_sweep')
         self.assertIsNone(rows['/outside-later']['estimated_tokens'])
+
+    def test_the_calibration_samples_are_read_once_per_statement(self):
+        # The calibration population joins every windowed response to its deduplicated turn,
+        # the costly read here: a view that names its samples twice, or a statement that
+        # names the view twice, repeats it. The plan shows each such read as one search of
+        # turns by response.
+        for view in ('calibration','context_pieces','context','growth'):
+            plan=[row[3] for row in self.conn.execute(f'EXPLAIN QUERY PLAN SELECT * FROM {view}')]
+            with self.subTest(view=view):
+                self.assertEqual(len([line for line in plan if 'turns_by_response' in line]),1,plan)
+
+
+class Calibration(unittest.TestCase):
+    """A calibration population is the samples with a holder still open at the selection's start, in
+    the selected project and harness; the index answers many selections over one set of samples."""
+
+    SAMPLES = [
+        {"harness": "claude-code", "model": "m1", "bytes": 400, "tokens": 100, "holders": {("a", 50)}},
+        {"harness": "claude-code", "model": "m2", "bytes": 90, "tokens": 30, "holders": [("a", 10), ("b", 60)]},
+        {"harness": "codex", "model": "m1", "bytes": 50, "tokens": 10, "holders": {(None, 70), ("a", None)}},
+        {"harness": "codex", "model": "m3", "bytes": 7, "tokens": 0, "holders": [("b", 20), ("b", 40)]},
+        {"harness": "codex", "model": "m4", "bytes": 1, "tokens": 1, "holders": {("a", None)}},
+    ]
+
+    def ratios(self, descending=False, **selection):
+        # Production holders are a set: the latest end must decide in whatever order they arrive.
+        samples = [{**sample, "holders": sorted(sample["holders"], key=lambda holder: holder[1] or 0,
+                                                reverse=descending)} for sample in self.SAMPLES]
+        return context.calibration(context.calibration_index(samples), **selection)
+
+    def test_selections_by_window_project_harness_and_unresolved_project(self):
+        for selection, expected in (
+                ({"since_ms": 0}, {"m1": 450 / 110, "m2": 3.0, "m3": None, "*": 547 / 140}),
+                # A holder whose end is exactly the start still counts; one that ended before does not.
+                ({"since_ms": 50}, {"m1": 450 / 110, "m2": 3.0, "*": 540 / 140}),
+                ({"since_ms": 51}, {"m2": 3.0, "m1": 5.0, "*": 140 / 40}),
+                ({"since_ms": 71}, {"*": None}),
+                # A project counts its own holders only: sample two's holder in `a` ended at 10.
+                ({"since_ms": 20, "project": "a"}, {"m1": 4.0, "*": 4.0}),
+                ({"since_ms": 20, "project": "b"}, {"m2": 3.0, "m3": None, "*": 97 / 30}),
+                # Of one sample's holders in a project, the latest end decides.
+                ({"since_ms": 30, "project": "b"}, {"m2": 3.0, "m3": None, "*": 97 / 30}),
+                ({"since_ms": 41, "project": "b"}, {"m2": 3.0, "*": 3.0}),
+                ({"since_ms": 0, "project": "absent"}, {"*": None}),
+                ({"since_ms": 0, "harness": "codex"}, {"m1": 5.0, "m3": None, "*": 57 / 10}),
+                ({"since_ms": 0, "project": "a", "harness": "codex"}, {"*": None}),
+                # Unresolved selects holders with no project and ignores any project named beside it.
+                ({"since_ms": 0, "unresolved_project": True}, {"m1": 5.0, "*": 5.0}),
+                ({"since_ms": 0, "unresolved_project": True, "project": "a"}, {"m1": 5.0, "*": 5.0}),
+                ({"since_ms": 0, "unresolved_project": True, "harness": "claude-code"}, {"*": None})):
+            for descending in (False, True):
+                with self.subTest(selection=selection, descending=descending):
+                    self.assertEqual(self.ratios(descending, **selection), expected)
+
+    def test_models_keep_the_order_their_samples_arrive_in(self):
+        self.assertEqual(list(self.ratios(since_ms=0)), ["m1", "m2", "m3", "*"])
+        self.assertEqual(list(self.ratios(since_ms=0, project="b")), ["m2", "m3", "*"])
+
+    def test_no_samples(self):
+        self.assertEqual(context.calibration(context.calibration_index([]), since_ms=0), {"*": None})

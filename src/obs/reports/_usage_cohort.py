@@ -10,6 +10,12 @@ SQL = Path(__file__).parent / 'sql' / 'usage_cohort.sql'
 COLUMNS = ('context_tokens','cached_tokens','cache_write_tokens','uncached_tokens','output_tokens')
 SIZES = ('xs','s','m','l','xl')
 COMPLEXITIES = ('low','mid','high')
+EVENT_SOURCES = ('turns','tool_calls','skill_calls')
+# One member's events in a source. The harness term stays off the index (unary plus): offered
+# it, SQLite reaches skill_calls through an index that binds the harness alone, and every member
+# then walks all of its harness's calls.
+MEMBER_EVENTS = ('FROM {source} t JOIN {members} m ON t.file_id=m.file_id AND +t.harness=m.harness '
+                 'AND t.session_id=m.session_id')
 
 
 def rows(conn, sql, params=()):
@@ -22,7 +28,9 @@ def day(at):
     return dt.datetime.fromtimestamp(at/1000,dt.timezone.utc).date().isoformat()
 
 
-def load(conn, start_ms, now_ms, *, declarations):
+def load(conn, start_ms, now_ms, *, declarations, shared_owners=False):
+    """The trend cohort's facts. With `shared_owners` the owner tables are read from the caller's
+    resolution when it holds the cohort's window (`holders.prepare`)."""
     physical=list(rows(conn,SQL.read_text()))
     sessions={(r['harness'],r['session_id']):r for r in physical if r['holder_rank']==1}
     unknown={key for key,s in sessions.items() if s['subagent'] == 1 and s['start_ms'] is None}
@@ -34,10 +42,10 @@ def load(conn, start_ms, now_ms, *, declarations):
         conn.executemany('INSERT INTO usage_unknown VALUES (?,?,?)',
             [(s['file_id'],s['harness'],s['session_id']) for s in physical
              if (s['harness'],s['session_id']) in unknown])
-        for source in ('turns','tool_calls','skill_calls'):
-            for h,sid,at in conn.execute(f'SELECT t.harness,t.session_id,MIN(t.at_ms) FROM {source} t '
-                    'JOIN usage_unknown USING(file_id,harness,session_id) WHERE t.at_ms<=? '
-                    'GROUP BY t.harness,t.session_id',(now_ms,)):
+        for source in EVENT_SOURCES:
+            for h,sid,at in conn.execute('SELECT t.harness,t.session_id,MIN(t.at_ms) '
+                    +MEMBER_EVENTS.format(source=source,members='usage_unknown')
+                    +' WHERE t.at_ms<=? GROUP BY t.harness,t.session_id',(now_ms,)):
                 observed[(h,sid)]=min(at,observed.get((h,sid),at))
 
     def visible(key):
@@ -73,7 +81,7 @@ def load(conn, start_ms, now_ms, *, declarations):
                     'at_ms':s['start_ms'],'harness':key[0],
                     'scope':'unresolved child; root project unknown'})
         elif current in roots:members[current].append(key)
-    if not roots:return {'sessions':[],'diagnostics':diagnostics,'calibration':[]}
+    if not roots:return {'sessions':[],'diagnostics':diagnostics,'calibration':context.calibration_index([])}
     conn.execute('DROP TABLE IF EXISTS temp.usage_members')
     conn.execute('CREATE TEMP TABLE usage_members(file_id,harness,session_id,root, '
                  'PRIMARY KEY(file_id,harness,session_id))')
@@ -83,11 +91,11 @@ def load(conn, start_ms, now_ms, *, declarations):
         [(s['file_id'],s['harness'],s['session_id'],
           ':'.join(root_for[(s['harness'],s['session_id'])])) for s in member_holders])
     # The window limits needed identities, never the competing holders of those identities.
-    earliest=conn.execute('SELECT MIN(at_ms) FROM ('
-        'SELECT t.at_ms FROM turns t JOIN usage_members m USING(file_id,harness,session_id) '
-        'UNION ALL SELECT t.at_ms FROM tool_calls t JOIN usage_members m USING(file_id,harness,session_id) '
-        'UNION ALL SELECT t.at_ms FROM skill_calls t JOIN usage_members m USING(file_id,harness,session_id))').fetchone()[0]
-    holders.prepare(conn,{'start_ms':min(start_ms,earliest if earliest is not None else start_ms),'end_ms':now_ms})
+    earliest=conn.execute('SELECT MIN(at_ms) FROM ('+' UNION ALL '.join(
+        'SELECT t.at_ms '+MEMBER_EVENTS.format(source=source,members='usage_members')
+        for source in EVENT_SOURCES)+')').fetchone()[0]
+    holders.prepare(conn,{'start_ms':min(start_ms,earliest if earliest is not None else start_ms),'end_ms':now_ms},
+                    shared=shared_owners)
     owned=collections.defaultdict(list)
     for r in rows(conn,'SELECT u.harness,u.response_id,u.at_ms,u.context_tokens,u.cached_tokens,'
             'u.cache_write_tokens,u.uncached_tokens,u.output_tokens,'
@@ -175,4 +183,4 @@ def load(conn, start_ms, now_ms, *, declarations):
                     'skills':dict(skill_calls[root]),
                     'skill_evidence':{skill:sorted(skill_kinds[(root,skill)]) for skill in skill_calls[root]},
                     'version':r['harness_version']})
-    return {'sessions':out,'diagnostics':diagnostics,'calibration':list(samples.values())}
+    return {'sessions':out,'diagnostics':diagnostics,'calibration':context.calibration_index(samples.values())}

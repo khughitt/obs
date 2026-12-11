@@ -85,10 +85,10 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("sweep", help="snapshot static harness context",
                         parents=[globals_parser], formatter_class=_WideFormatter)
 
-    report_command = commands.add_parser("report", help="query context, growth, cache, calibration, skills, cost, quiet, hooks, tests, recurrences, doc_findings, long_doing, profile, usage-trend, trace or lore-context",
+    report_command = commands.add_parser("report", help="query context, growth, cache, calibration, skills, cost, quiet, hooks, tests, failures, recurrences, revisits, doc_findings, long_doing, profile, usage-trend, trace or lore-context",
                                          parents=[globals_parser], formatter_class=_WideFormatter)
     report_command.add_argument("view", choices=runner.PUBLIC_VIEWS,
-                                help="context, growth, cache, calibration, skills, cost, quiet, hooks, tests, recurrences, doc_findings, long_doing, profile, usage-trend, trace, or lore-context")
+                                help="context, growth, cache, calibration, skills, cost, quiet, hooks, tests, failures, recurrences, revisits, doc_findings, long_doing, profile, usage-trend, trace, or lore-context")
     report_command.add_argument("--project")
     report_command.add_argument("--harness", choices=stores.HARNESSES)
     report_command.add_argument("--since", type=dates.when, metavar="WHEN",
@@ -173,7 +173,7 @@ def build_parser() -> argparse.ArgumentParser:
     dashboard_summary.add_argument("--color",choices=("auto","always","never"),
                                    help="summary color (effective default: never; OBS_COLOR); explicit flag overrides NO_COLOR")
     dashboard_tasks = dashboard_actions.add_parser(
-        "tasks",help="print missed recurrences, aged doc findings and long-doing tasks",
+        "tasks",help="print missed recurrences, elapsed deferrals, aged doc findings and long-doing tasks",
         parents=[globals_parser],formatter_class=_WideFormatter)
     dashboard_attention = dashboard_actions.add_parser(
         "attention",help="print live findings and grouped drift findings",
@@ -322,7 +322,7 @@ def main() -> int:
             parser.error("--days and --bucket are only valid for report usage-trend")
         elif args.color is not None:
             parser.error("--color is only valid for report usage-trend")
-    if args.command == "report" and args.view in ("recurrences", "doc_findings", "long_doing") and any(
+    if args.command == "report" and args.view in runner.PROJECT_ONLY_VIEWS and any(
             value is not None for value in (args.harness, args.since)):
         parser.error(f"report {args.view} takes --project only")
     if args.command == "report" and args.task is not None and args.view not in ("cost", "quiet", "tests", "profile", "trace"):

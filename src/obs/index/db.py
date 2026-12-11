@@ -106,7 +106,7 @@ OUTCOME_COLUMNS = {
                      "evidence_version": "INTEGER NOT NULL DEFAULT 0",
                      "every": "TEXT", "last_done_ms": "INTEGER", "due_ms": "INTEGER",
                      "source": "TEXT", "lane": "INTEGER NOT NULL DEFAULT 0",
-                     "root_status": "TEXT", "depends": "TEXT NOT NULL DEFAULT '[]'"},
+                     "root_status": "TEXT", "depends": "TEXT NOT NULL DEFAULT '[]'", "defer_ms": "INTEGER"},
     "shell_calls": {"places": "TEXT NOT NULL DEFAULT '[]'"},
     # Schema 22's failure labels follow schema 16's truncation. A file read before them has
     # NULL (unlabelled), distinct from 'unclassified'.
@@ -210,7 +210,7 @@ CREATE TABLE IF NOT EXISTS task_records (
   checkout TEXT, divergent TEXT, copies TEXT, spec TEXT, plan TEXT,
   evidence_version INTEGER NOT NULL DEFAULT 0, every TEXT, last_done_ms INTEGER,
   due_ms INTEGER, source TEXT, lane INTEGER NOT NULL DEFAULT 0,
-  root_status TEXT, depends TEXT NOT NULL DEFAULT '[]');
+  root_status TEXT, depends TEXT NOT NULL DEFAULT '[]', defer_ms INTEGER);
 CREATE TABLE IF NOT EXISTS task_events (
   task_id TEXT NOT NULL REFERENCES task_records(task_id), note_index INTEGER NOT NULL,
   at_ms INTEGER NOT NULL, kind TEXT NOT NULL, session_key TEXT, state TEXT, detail TEXT,
@@ -669,20 +669,21 @@ def _migrate(conn):
 def effort_coverage(conn, harness):
     """Turns with and without a recorded reasoning effort, and missing files whose rows
     predate effort parsing. Unknown effort is NULL, never a default value."""
+    # `+harness` forces a sequential table scan instead of random lookups through turns_by_session.
     known, unknown = conn.execute(
-        "SELECT COUNT(effort), COUNT(*) - COUNT(effort) FROM turns WHERE harness = ?",
+        "SELECT COUNT(effort), COUNT(*) - COUNT(effort) FROM turns WHERE +harness = ?",
         (harness,)).fetchone()
     history = conn.execute(
-        "SELECT COUNT(*) FROM files WHERE harness = ? AND indexed_schema < ? "
-        "AND missing_since_ms IS NOT NULL", (harness, EFFORT_SCHEMA)).fetchone()[0]
+        "SELECT COUNT(*) FROM files WHERE harness = ? AND missing_since_ms IS NOT NULL "
+        "AND indexed_schema < ?", (harness, EFFORT_SCHEMA)).fetchone()[0]
     return {"effort_known": known, "effort_unknown": unknown, "history_without_effort": history}
 
 
 def coverage_history(conn, harness):
     """Missing files whose rows predate record counts and field presence (schema 5)."""
     return conn.execute(
-        "SELECT COUNT(*) FROM files WHERE harness = ? AND indexed_schema < ? "
-        "AND missing_since_ms IS NOT NULL", (harness, COVERAGE_SCHEMA)).fetchone()[0]
+        "SELECT COUNT(*) FROM files WHERE harness = ? AND missing_since_ms IS NOT NULL "
+        "AND indexed_schema < ?", (harness, COVERAGE_SCHEMA)).fetchone()[0]
 
 
 def begin_run(conn, started_ms):
@@ -754,8 +755,8 @@ def run_coverage(conn, harness):
     total = conn.execute("SELECT COUNT(*) FROM tool_runs WHERE harness = ?",
                          (harness,)).fetchone()[0]
     history = conn.execute(
-        "SELECT COUNT(*) FROM files WHERE harness = ? AND indexed_schema < ? "
-        "AND missing_since_ms IS NOT NULL", (harness, RUNS_SCHEMA)).fetchone()[0]
+        "SELECT COUNT(*) FROM files WHERE harness = ? AND missing_since_ms IS NOT NULL "
+        "AND indexed_schema < ?", (harness, RUNS_SCHEMA)).fetchone()[0]
     return {"runs_total": total, "history_without_runs": history}
 
 
@@ -769,12 +770,14 @@ def command_coverage(conn, harness):
     total = conn.execute("SELECT COUNT(*) FROM tool_commands WHERE harness = ?",
                          (harness,)).fetchone()[0]
     history = conn.execute(
-        "SELECT COUNT(*) FROM files WHERE harness = ? AND indexed_schema < ? "
-        "AND missing_since_ms IS NOT NULL", (harness, OUTCOMES_SCHEMA)).fetchone()[0]
+        "SELECT COUNT(*) FROM files WHERE harness = ? AND missing_since_ms IS NOT NULL "
+        "AND indexed_schema < ?", (harness, OUTCOMES_SCHEMA)).fetchone()[0]
     # Summed in SQLite: decoding every file's whole parser state here costs seconds.
     sums = ", ".join(f"COALESCE(SUM(json_extract(parser_state, '$.command_diagnostics.{name}')), 0)"
                      for name in COMMAND_DIAGNOSTICS)
-    values = conn.execute(f"SELECT {sums} FROM files WHERE harness = ?", (harness,)).fetchone()
+    values = conn.execute(
+        f"SELECT {sums} FROM files WHERE harness = ? AND instr(parser_state, 'command_diagnostics') > 0",
+        (harness,)).fetchone()
     counters = dict(zip(COMMAND_DIAGNOSTICS, values))
     return {"commands_total": total, "history_without_outcomes": history, **counters}
 
@@ -782,15 +785,17 @@ def command_coverage(conn, harness):
 def truncation_coverage(conn, harness):
     """Calls whose output the harness cut short, by kind; calls whose output was never
     seen (NULL); and missing files whose rows predate truncation parsing (schema 16)."""
+    # CROSS JOIN + `+c.harness` drives from `files` into `tool_calls`'s (file_id, call_id) primary
+    # key even under ANALYZE skew, avoiding tool_calls_by_call scans with random lookups into `files`.
     dropped, persisted, unknown = conn.execute(
-        "SELECT COUNT(*) FILTER (WHERE truncation = 'dropped'), "
-        "COUNT(*) FILTER (WHERE truncation = 'persisted'), "
-        "COUNT(*) FILTER (WHERE truncation IS NULL) FROM tool_calls c JOIN files f "
-        "ON f.file_id = c.file_id WHERE c.harness = ? AND f.indexed_schema >= ?",
-        (harness, TRUNCATION_SCHEMA)).fetchone()
+        "SELECT COUNT(*) FILTER (WHERE c.truncation = 'dropped'), "
+        "COUNT(*) FILTER (WHERE c.truncation = 'persisted'), "
+        "COUNT(*) FILTER (WHERE c.truncation IS NULL) FROM files f CROSS JOIN tool_calls c "
+        "ON c.file_id = f.file_id WHERE f.harness = ? AND f.indexed_schema >= ? AND +c.harness = ?",
+        (harness, TRUNCATION_SCHEMA, harness)).fetchone()
     history = conn.execute(
-        "SELECT COUNT(*) FROM files WHERE harness = ? AND indexed_schema < ? "
-        "AND missing_since_ms IS NOT NULL", (harness, TRUNCATION_SCHEMA)).fetchone()[0]
+        "SELECT COUNT(*) FROM files WHERE harness = ? AND missing_since_ms IS NOT NULL "
+        "AND indexed_schema < ?", (harness, TRUNCATION_SCHEMA)).fetchone()[0]
     return {"truncated_dropped": dropped, "truncated_persisted": persisted,
             "truncation_unknown": unknown, "history_without_truncation": history}
 
@@ -803,8 +808,8 @@ def injection_coverage(conn, harness):
         "AND kind IN ('hook_blocking_error', 'hook_success', 'hook_additional_context', "
         "'hook_non_blocking_error')", (harness,)).fetchone()
     history = conn.execute(
-        "SELECT COUNT(*) FROM files WHERE harness = ? AND indexed_schema < ? "
-        "AND missing_since_ms IS NOT NULL", (harness, SOURCE_SCHEMA)).fetchone()[0]
+        "SELECT COUNT(*) FROM files WHERE harness = ? AND missing_since_ms IS NOT NULL "
+        "AND indexed_schema < ?", (harness, SOURCE_SCHEMA)).fetchone()[0]
     return {"hook_injections_total": total,
             "hook_injections_without_source": nulls or 0,
             "history_without_source": history}
@@ -815,8 +820,8 @@ def turn_end_coverage(conn, harness):
     total = conn.execute("SELECT COUNT(*) FROM turn_ends WHERE harness = ?",
                          (harness,)).fetchone()[0]
     history = conn.execute(
-        "SELECT COUNT(*) FROM files WHERE harness = ? AND indexed_schema < ? "
-        "AND missing_since_ms IS NOT NULL", (harness, TURN_ENDS_SCHEMA)).fetchone()[0]
+        "SELECT COUNT(*) FROM files WHERE harness = ? AND missing_since_ms IS NOT NULL "
+        "AND indexed_schema < ?", (harness, TURN_ENDS_SCHEMA)).fetchone()[0]
     return {"turn_ends_total": total, "history_without_turn_ends": history}
 
 
@@ -1247,22 +1252,19 @@ def index_file(conn, harness, path: Path, adapter, now_ms: int, full=False,
 def mark_missing(conn, harness, present: set[str], now_ms) -> int:
     conn.execute("BEGIN IMMEDIATE")
     try:
-        if present:
-            placeholders = ", ".join("?" for _ in present)
-            values = (harness, *present)
-            conn.execute(
-                f"UPDATE files SET missing_since_ms = NULL WHERE harness = ? "
-                f"AND path IN ({placeholders})", values)
-            cursor = conn.execute(
-                f"UPDATE files SET missing_since_ms = ? WHERE harness = ? "
-                f"AND path NOT IN ({placeholders}) AND missing_since_ms IS NULL",
-                (now_ms, harness, *present))
-        else:
-            cursor = conn.execute(
-                "UPDATE files SET missing_since_ms = ? WHERE harness = ? "
-                "AND missing_since_ms IS NULL", (now_ms, harness))
+        rows = conn.execute(
+            "SELECT file_id, path, missing_since_ms FROM files WHERE harness = ?",
+            (harness,)).fetchall()
+        reappeared = [(file_id,) for file_id, path, missing in rows
+                      if missing is not None and path in present]
+        vanished = [(now_ms, file_id) for file_id, path, missing in rows
+                    if missing is None and path not in present]
+        if reappeared:
+            conn.executemany("UPDATE files SET missing_since_ms = NULL WHERE file_id = ?", reappeared)
+        if vanished:
+            conn.executemany("UPDATE files SET missing_since_ms = ? WHERE file_id = ?", vanished)
         conn.execute("COMMIT")
-        return cursor.rowcount
+        return len(vanished)
     except BaseException:
         conn.execute("ROLLBACK")
         raise

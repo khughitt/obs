@@ -23,8 +23,8 @@ SKILL_COVERAGE='recorded occurrences; true absence unknown'
 UNWEIGHTED=tuple(h for h in HARNESSES if h!='claude-code')
 
 
-def collect(conn, *, start_ms, now_ms, declarations):
-    return _usage_cohort.load(conn,start_ms,now_ms, declarations=declarations)
+def collect(conn, *, start_ms, now_ms, declarations, shared_owners=False):
+    return _usage_cohort.load(conn,start_ms,now_ms, declarations=declarations, shared_owners=shared_owners)
 
 
 def _mean(values):
