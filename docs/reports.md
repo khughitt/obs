@@ -3,7 +3,7 @@
 Type: guide, data model; document types 1. This covers report selection, attribution,
 clocks, review/concern notes and judgment records. Report payloads and note grammars
 are currently unversioned; write/claim attribution uses authorship-v4/claims-v4,
-and judgments use followup-rubric-v2. Related: [evidence](evidence.md),
+and judgments use followup-rubric-v3. Related: [evidence](evidence.md),
 [operations](operations.md) and [task profiles](postmortems.md).
 
 ## Choose a report
@@ -463,13 +463,15 @@ is a diagnostic comparison, with no rollout admission threshold.
 ## Follow-up judgments and failures
 
 Export with `obs outcomes candidates --out candidates.jsonl`; apply the current
-[rubric](rubrics/followup-links-v2.md), then import with
-`obs outcomes judge --input judgments.jsonl`. Candidates contain both tasks' titles
-and bodies and the follow-up's first three notes. They contain private task text.
+[rubric](rubrics/followup-links-v3.md), then import with
+`obs outcomes judge --input judgments.jsonl`. Candidates contain both tasks' titles,
+bodies and created/started/completed/closed times, the follow-up's first three notes, and the
+concerned task's spec, plan, references and notes with their times (lifecycle markers
+and retention or attachment bookkeeping left out). They contain private task text.
 
 A JSONL judgment has exactly followup, concerned, kind, rubric and judge. Both IDs
 are canonical, distinct task IDs; kind is defect/change/extension/none; rubric on
-new input is followup-rubric-v2; judge is a nonempty string. All five fields are
+new input is followup-rubric-v3; judge is a nonempty string. All five fields are
 strings. Extra/missing fields, self-links and invalid kinds/IDs/rubrics fail before
 any append. Latest judgment for a pair under the current rubric wins; none prevents
 re-export but creates no link. Older stored rubric rows remain history.

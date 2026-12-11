@@ -7,7 +7,7 @@ import json
 import os
 import re
 
-RUBRIC = "followup-rubric-v2"
+RUBRIC = "followup-rubric-v3"
 KINDS = ("defect", "change", "extension", "none")
 TASK_ID = re.compile(r"\b[a-z0-9]+-[0-9a-f]{6}\b")
 FILE = "followup-judgments.jsonl"
@@ -50,18 +50,42 @@ def candidates(conn, judgments):
     return [{"followup": f, "concerned": c} for f, c in rows if (f, c) not in judged]
 
 
+# The concerned task's notes the judge does not read: lifecycle markers whose times the
+# record already carries, and retention and attachment bookkeeping.
+MARKERS = ("created", "started", "resumed", "done")
+BOOKKEEPING = ("took over ", "arm:", "trial:", "retained:", "retained branch ref:",
+               "retention ", "attached:")
+LIFECYCLE = ("created", "started", "completed", "closed")
+
+
+def _record_notes(task):
+    return [{"at": note.get("at"), "text": note.get("text") or ""}
+            for note in task.get("notes") or []
+            if (note.get("text") or "") not in MARKERS
+            and not (note.get("text") or "").startswith(BOOKKEEPING)]
+
+
 def export(pairs, show):
-    """Each pair with the judge's inputs (see docs/rubrics/followup-links-v2.md), through `show(task_id)`:
-    both tasks' titles (with `long_title` and `tldr` when set) and bodies, and the
-    follow-up's first notes only."""
-    def text(task_id, notes):
+    """Each pair with the judge's inputs (see docs/rubrics/followup-links-v3.md), through `show(task_id)`:
+    both tasks' titles (with `long_title` and `tldr` when set), bodies and lifecycle times
+    (`created`, `started`, `completed`, `closed` when set); the follow-up's first notes; and the
+    concerned task's record: its `spec`, `plan` and references when set and every note but
+    lifecycle markers and bookkeeping, each with its time."""
+    def text(task_id, concerned):
         task = show(task_id)
         found = {"title": task.get("title") or ""}
         found.update({key: task[key] for key in ("long_title", "tldr") if task.get(key)})
         found["body"] = task.get("body") or ""
-        return {**found, "notes": _notes(task)} if notes else found
-    return [{**pair, "followup_text": text(pair["followup"], True),
-             "concerned_text": text(pair["concerned"], False)} for pair in pairs]
+        found.update({key: task[key] for key in LIFECYCLE if task.get(key)})
+        if not concerned:
+            return {**found, "notes": _notes(task)}
+        found.update({key: task[key] for key in ("spec", "plan") if task.get(key)})
+        if task.get("refs"):
+            found["refs"] = [{key: ref[key] for key in ("relation", "reference", "description") if ref.get(key)}
+                             for ref in task["refs"]]
+        return {**found, "notes": _record_notes(task)}
+    return [{**pair, "followup_text": text(pair["followup"], False),
+             "concerned_text": text(pair["concerned"], True)} for pair in pairs]
 
 
 def _valid(row, rubric=None):

@@ -25,7 +25,7 @@ GOOD = {"followup": "a-000002", "concerned": "a-000001", "kind": "defect",
 # A stand-in `tasks show <id>`: the judge's text for the two fixture tasks.
 FAKE_TASKS = """#!/usr/bin/env python3
 import json, sys
-texts = {"a-000001": {"title": "Build x", "body": "c", "notes": [{"text": "not for the judge"}]},
+texts = {"a-000001": {"title": "Build x", "body": "c", "notes": [{"text": "a concerned note"}]},
          "a-000002": {"title": "Fix x", "body": "see a-000001", "notes": [{"text": "n1"}]}}
 if sys.argv[1] == "resolve":
     task_id = sys.stdin.read().strip()
@@ -369,7 +369,8 @@ class OutcomesCli(unittest.TestCase):
         rows = [json.loads(line) for line in out.read_text().splitlines()]
         self.assertEqual(rows, [{"followup": "a-000002", "concerned": "a-000001",
                                  "followup_text": {"title": "Fix x", "body": "see a-000001", "notes": ["n1"]},
-                                 "concerned_text": {"title": "Build x", "body": "c"}}])
+                                 "concerned_text": {"title": "Build x", "body": "c",
+                                                    "notes": [{"at": None, "text": "a concerned note"}]}}])
         self.assertEqual(stat.S_IMODE(os.stat(out).st_mode), 0o600)
 
     def test_export_task_text_follows_alias_and_refuses_mismatched_show(self):
@@ -444,10 +445,10 @@ else:
         self.assertEqual(rows, [
             {"followup": "a-000002", "concerned": "a-000001",
              "followup_text": {"title": "Fix x", "body": "see a-000001", "notes": ["n1"]},
-             "concerned_text": {"title": "Build x", "body": "in worktree"}},
+             "concerned_text": {"title": "Build x", "body": "in worktree", "notes": []}},
             {"followup": "a-000003", "concerned": "a-000001",
              "followup_text": {"title": "Extend x", "body": "also a-000001", "notes": ["n2"]},
-             "concerned_text": {"title": "Build x", "body": "in worktree"}},
+             "concerned_text": {"title": "Build x", "body": "in worktree", "notes": []}},
         ])
         logged = [json.loads(line) for line in calls.read_text().splitlines()]
         self.assertEqual(logged, [

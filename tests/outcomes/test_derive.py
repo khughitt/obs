@@ -542,9 +542,9 @@ class Derive(unittest.TestCase):
         add_event(self.conn, "demo-000002", 0, 7001, "concerns", state="defect",
                   detail=json.dumps({"concerns": "demo-000001", "kind": "defect"}))
         judged = [{"followup": "demo-000002", "concerned": "demo-000001", "kind": "change",
-                   "rubric": "followup-rubric-v2", "judge": "j"},
+                   "rubric": "followup-rubric-v3", "judge": "j"},
                   {"followup": "demo-000003", "concerned": "demo-000001", "kind": "extension",
-                   "rubric": "followup-rubric-v2", "judge": "j"}]
+                   "rubric": "followup-rubric-v3", "judge": "j"}]
         counts = derive.derive(self.conn, RESOLVER, 10_000, judged)
         links = self.conn.execute("SELECT followup, kind, evidence, conflict FROM outcome_links ORDER BY followup").fetchall()
         self.assertEqual(links, [("demo-000002", "defect", "claimed", 1), ("demo-000003", "extension", "inferred", 0)])
@@ -559,7 +559,7 @@ class Derive(unittest.TestCase):
                   detail=json.dumps({"concerns": "demo-000001", "kind": "defect"}))
         derive.derive(self.conn, RESOLVER, 10_000,
                         [{"followup": "demo-000002", "concerned": "demo-000001", "kind": "none",
-                          "rubric": "followup-rubric-v2", "judge": "j"}])
+                          "rubric": "followup-rubric-v3", "judge": "j"}])
         self.assertEqual(self.conn.execute("SELECT kind, evidence, conflict FROM outcome_links").fetchall(),
                          [("defect", "claimed", 1)])
         self.assertEqual(self.conn.execute("SELECT defects FROM outcome_tasks").fetchone(), (1,))
@@ -571,10 +571,10 @@ class Derive(unittest.TestCase):
             _insert(self.conn, "task_records", project="demo", task_id=task, status="todo", title="f",
                     created_ms=created, child_count=0, indexed_at_ms=0)
         judged = [{"followup": task, "concerned": "demo-000001", "kind": kind, "rubric": rubric, "judge": "j"}
-                  for task, kind, rubric in (("demo-000002", "defect", "followup-rubric-v2"),
+                  for task, kind, rubric in (("demo-000002", "defect", "followup-rubric-v3"),
                                              ("demo-000003", "defect", "followup-rubric-v1"),
-                                             ("demo-000004", "none", "followup-rubric-v2"),
-                                             ("demo-000005", "change", "followup-rubric-v2"))]
+                                             ("demo-000004", "none", "followup-rubric-v3"),
+                                             ("demo-000005", "change", "followup-rubric-v3"))]
         derive.derive(self.conn, RESOLVER, 10_000, judged)
         # past the window: a link, not counted; an older rubric's judgment and `none`: no link
         self.assertEqual(self.conn.execute("SELECT followup, kind FROM outcome_links ORDER BY 1").fetchall(),
@@ -590,7 +590,7 @@ class Derive(unittest.TestCase):
             "SELECT versions, counts FROM outcome_derivations WHERE derived_at_ms = 11000").fetchone()
         self.assertEqual(json.loads(versions),
                          {"authorship": "authorship-v4", "claims": "claims-v4", "clear": "clear-v1",
-                          "followup": "followup-rubric-v2", "place": "place-v3", "review": "review-v1",
+                          "followup": "followup-rubric-v3", "place": "place-v3", "review": "review-v1",
                           "tasks": 2})
         self.assertEqual(json.loads(counts),
                          {"series": 1, "rounds": 2, "unplaced": 0, "disagreements": 0, "tasks": 0, "links": 0})
