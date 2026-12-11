@@ -701,7 +701,9 @@ class ReportTests(unittest.TestCase):
         self.add_cost_session(22, "codex", "held")
         for event in ((0, 100, "start", "claude-code:held"), (1, 200, "note", "claude-code:gone"),
                       (2, 300, "note", "claude-code:gone"), (3, 400, "note", "codex:gone"),
-                      (4, 500, "note", None), (5, 600, "note", "codex:held")):
+                      (4, 500, "note", None), (5, 600, "note", "codex:held"),
+                      # setUp's session `s` exists under claude-code only.
+                      (6, 700, "note", "codex:s")):
             self.add_task_event("demo-keys", *event)
         self.add_task_event("other-keys", 0, 250, "note", "claude-code:elsewhere")
 
@@ -710,10 +712,12 @@ class ReportTests(unittest.TestCase):
             return [(row["session_key"], row["events"])
                     for row in report["diagnostics"]["keys_without_sessions"]]
 
-        self.assertEqual(keys(), [("claude-code:elsewhere", 1), ("claude-code:gone", 2), ("codex:gone", 1)])
-        self.assertEqual(keys(project="demo"), [("claude-code:gone", 2), ("codex:gone", 1)])
-        self.assertEqual(keys(harness="codex"), [("codex:gone", 1)])
-        self.assertEqual(keys(since_ms=300), [("claude-code:gone", 1), ("codex:gone", 1)])
+        self.assertEqual(keys(), [("claude-code:elsewhere", 1), ("claude-code:gone", 2),
+                                  ("codex:gone", 1), ("codex:s", 1)])
+        self.assertEqual(keys(project="demo"),
+                         [("claude-code:gone", 2), ("codex:gone", 1), ("codex:s", 1)])
+        self.assertEqual(keys(harness="codex"), [("codex:gone", 1), ("codex:s", 1)])
+        self.assertEqual(keys(since_ms=300), [("claude-code:gone", 1), ("codex:gone", 1), ("codex:s", 1)])
         # The session keys are read once for the statement. No index serves
         # harness || ':' || session_id, so a lookup per event scanned every session: 10.7 of
         # the report's 12 billion VM steps on the 2026-12-11 copy, under every scope
@@ -725,6 +729,12 @@ class ReportTests(unittest.TestCase):
                           if node.startswith("SCAN") and parent.startswith("CORRELATED")], [])
         self.assertTrue(any(node.startswith("SCAN s") and parent.startswith("LIST SUBQUERY")
                             for node, parent in under), under)
+        # With no session at all every key is listed, and an event without a key still is not:
+        # NOT IN over an empty list is true even for a null key.
+        c.execute("DELETE FROM sessions")
+        self.assertEqual(keys(), [("claude-code:elsewhere", 1), ("claude-code:gone", 2),
+                                  ("claude-code:held", 1), ("codex:gone", 1), ("codex:held", 1),
+                                  ("codex:s", 1)])
 
     def test_cost_since_and_ordering_time_dropped_tasks_by_their_last_close_event(self):
         c = self.conn
