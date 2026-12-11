@@ -182,7 +182,7 @@ class UsageTrend(unittest.TestCase):
         session(self.conn,3,'pi-unrecorded',harness='pi',output=30)
         self.conn.execute('UPDATE turns SET output_text_bytes=80 WHERE file_id IN (1,2,3)')
         facts=usage_trend.collect(self.conn,start_ms=START,now_ms=NOW,declarations=DECLARATIONS)
-        self.assertEqual([row['harness'] for row in facts['calibration']],['claude-code'])
+        self.assertEqual([row[0] for row in facts['calibration']['all']],['claude-code'])
 
     def test_adjustment_and_unrated_share_use_independent_totals(self):
         c=self.conn
