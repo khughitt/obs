@@ -10,6 +10,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from unittest.mock import patch
 
@@ -92,6 +93,124 @@ class Contention(unittest.TestCase):
         self.assertEqual(unflagged, {"a": [1.0]})
 
 
+class Clock:
+    """perf_counter replaced by a scripted clock: each read returns `now`, which a test adds to."""
+
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+
+class Timed(unittest.TestCase):
+    """Step timers share one stack, so a step inside another is keyed by its caller and the
+    step seconds stay exclusive."""
+
+    def setUp(self):
+        self.clock = Clock()
+        patcher = patch.object(snapshot_bench.time, "perf_counter", self.clock)
+        patcher.start(); self.addCleanup(patcher.stop)
+        self.profile, self.running = {}, []
+
+    def step(self, key, seconds, *inner, **options):
+        def function(*args):
+            self.clock.now += seconds
+            for call in inner:
+                call()
+        return snapshot_bench._timed(self.profile, key, function, running=self.running, **options)
+
+    def seconds(self, mapping=None):
+        return {name: (entry["seconds"], entry["calls"])
+                for name, entry in (self.profile if mapping is None else mapping).items()}
+
+    def test_a_step_inside_another_is_keyed_by_its_caller_and_taken_out_of_it(self):
+        inner = self.step("apply_views", 4.0)
+        self.step("cost_rows", 6.0, inner, inner)()
+        self.assertEqual(self.seconds(), {"apply_views:cost_rows": (8.0, 2), "cost_rows": (6.0, 1)})
+        self.assertEqual(sum(entry["seconds"] for entry in self.profile.values()), self.clock.now)
+
+    def test_a_step_on_its_own_keeps_its_name_after_a_called_one(self):
+        inner = self.step("apply_views", 4.0)
+        self.step("cost_rows", 6.0, inner)()
+        inner()
+        self.assertEqual(self.seconds(), {"apply_views:cost_rows": (4.0, 1), "cost_rows": (6.0, 1),
+                                          "apply_views": (4.0, 1)})
+
+    def test_three_levels_take_each_step_out_of_its_direct_caller_only(self):
+        innermost = self.step("prepare", 1.0)
+        middle = self.step("collect", 2.0, innermost)
+        self.step("usage_trend_tables", 4.0, middle)()
+        self.assertEqual(self.seconds(), {"prepare:collect": (1.0, 1),
+                                          "collect:usage_trend_tables": (2.0, 1),
+                                          "usage_trend_tables": (4.0, 1)})
+
+    def test_a_failing_called_step_is_still_timed_and_leaves_no_caller_behind(self):
+        def fail():
+            self.clock.now += 3.0
+            raise ValueError("no such view")
+        failing = snapshot_bench._timed(self.profile, "apply_views", fail, running=self.running)
+        def outer():
+            self.clock.now += 5.0
+            with self.assertRaises(ValueError):
+                failing()
+        snapshot_bench._timed(self.profile, "cost_rows", outer, running=self.running)()
+        self.assertEqual(self.running, [])
+        self.step("coverage", 2.0)()
+        self.assertEqual(self.seconds(), {"apply_views:cost_rows": (3.0, 1), "cost_rows": (5.0, 1),
+                                          "coverage": (2.0, 1)})
+
+    def test_a_nested_timing_is_inclusive_and_stays_in_its_step(self):
+        inner = self.step("apply_views", 1.0)
+        nested = snapshot_bench._timed(self.profile, "usage_trend_collect",
+                                       self.step("prepare", 2.0, inner), nested=True)
+        self.step("usage_trend_tables", 4.0, nested)()
+        self.assertEqual(self.seconds(self.profile.pop("nested")), {"usage_trend_collect": (3.0, 1)})
+        self.assertEqual(self.seconds(), {"apply_views:prepare": (1.0, 1),
+                                          "prepare:usage_trend_tables": (2.0, 1),
+                                          "usage_trend_tables": (4.0, 1)})
+
+    def test_the_health_key_wins_over_the_caller(self):
+        health = [True]
+        self.step("health_sessions", 1.0, self.step("prepare", 2.0, health=health))()
+        health[0] = False
+        self.step("usage_trend_tables", 1.0, self.step("prepare", 2.0, health=health))()
+        self.assertEqual(self.seconds(), {"prepare:health": (2.0, 1), "health_sessions": (1.0, 1),
+                                          "prepare:usage_trend_tables": (2.0, 1),
+                                          "usage_trend_tables": (1.0, 1)})
+
+    def test_a_keyed_step_names_its_view_before_its_caller(self):
+        keyed = snapshot_bench._timed(self.profile, "facts", lambda conn, name: None,
+                                      running=self.running)
+        self.step("tasks", 1.0, lambda: keyed(None, "usage"))()
+        self.assertEqual(set(self.profile), {"facts:usage:tasks", "tasks"})
+
+
+class Stepped(unittest.TestCase):
+    def test_a_called_step_hands_the_recorder_back_to_its_caller(self):
+        recorder = types.SimpleNamespace(step="snapshot")
+        seen = []
+        inner = snapshot_bench._stepped(recorder, "apply_views", lambda: seen.append(recorder.step))
+        def outer():
+            seen.append(recorder.step)
+            inner()
+            seen.append(recorder.step)
+        snapshot_bench._stepped(recorder, "cost_rows", outer)()
+        self.assertEqual(seen, ["cost_rows", "apply_views", "cost_rows"])
+        self.assertEqual(recorder.step, "snapshot")
+
+    def test_a_failing_called_step_also_hands_the_recorder_back(self):
+        recorder = types.SimpleNamespace(step="snapshot")
+        def fail():
+            raise ValueError("no such view")
+        inner = snapshot_bench._stepped(recorder, "apply_views", fail)
+        def outer():
+            with self.assertRaises(ValueError):
+                inner()
+            return recorder.step
+        self.assertEqual(snapshot_bench._stepped(recorder, "cost_rows", outer)(), "cost_rows")
+
+
 STUB_INDEX = "CURRENT_SCHEMA = 7\n"
 STUB_DASHBOARD = (
     "def zone(env):\n    return 'UTC'\n"
@@ -152,6 +271,17 @@ class Layouts(unittest.TestCase):
                 self.assertGreater(timing["process_seconds"], 0)
                 self.assertEqual(result["window"], {"days": 3})
                 self.assertEqual(result["failed_sections"], [])
+
+    def test_a_tree_without_the_timed_steps_is_profiled_as_all_residual(self):
+        for era in ("flat", "package"):
+            with self.subTest(era=era):
+                tree = self.tree(era, era)
+                profiled, _ = snapshot_bench.launch(tree, self.state, 1, 3, 0, "profile")
+                self.assertEqual(list(profiled["steps"]), ["other"])
+                self.assertEqual(profiled["nested"], {})
+                self.assertEqual(profiled["sha256"], snapshot_bench.tables_hash({"rows": [1, 2]}))
+                explained, _ = snapshot_bench.launch(tree, self.state, 1, 3, 0, "plans")
+                self.assertEqual(explained["statements"], [])
 
     def run_worker(self, tree, preimport=None):
         """The worker in a fresh process on `tree`, with `preimport` stubbed into sys.modules
@@ -285,13 +415,30 @@ class EndToEnd(unittest.TestCase):
         for step in ("prepare:health", "health_sessions", "health_hooks", "health_daily",
                      "health_markers", "health_commits"):
             self.assertIn(step, version["profile"])
-        self.assertEqual(version["profile"]["prepare"]["calls"], 2)
-        self.assertEqual(version["profile"]["prepare:health"]["calls"], 1)
+        # One call per window: the dashboard's, the 62-day health owners' and the trend cohort's.
+        self.assertEqual({step: entry["calls"] for step, entry in version["profile"].items()
+                          if step.startswith("prepare")},
+                         {"prepare": 1, "prepare:health": 1, "prepare:usage_trend_tables": 1})
+        # The views are applied by the snapshot itself and inside three of its steps; the outcome
+        # report is handed its costs, so it applies none.
+        self.assertEqual({step: entry["calls"] for step, entry in version["profile"].items()
+                          if step.startswith("apply_views")},
+                         {"apply_views": 1, "apply_views:cost_rows": 2,
+                          "apply_views:usage_trend_tables": 1, "apply_views:thaw_turn_owners": 1})
+        for step in ("usage_trend_tables", "recurrences", "revisits", "doc_findings", "long_doing"):
+            self.assertEqual(version["profile"][step]["calls"], 1, step)
+        # `other` is the run less every step, so a step counted in its caller too turns it negative.
+        self.assertGreaterEqual(version["profile"]["other"]["seconds"], 0)
         # Nested timings sit beside the exclusive steps and are not part of their sum.
         for step in ("health_tables", "health_query:health_sessions", "health_query:health_hooks",
-                     "health_query:health_daily"):
+                     "health_query:health_daily", "usage_trend_collect", "usage_trend_summarize"):
             self.assertIn(step, version["nested"])
             self.assertNotIn(step, version["profile"])
+        self.assertEqual(version["nested"]["usage_trend_collect"]["calls"], 1)
+        self.assertGreater(version["nested"]["usage_trend_summarize"]["calls"], 1)
+        # Statements keep the innermost step: the trend cohort's own reads, and each view applied.
+        for step in ("usage_trend_tables", "apply_views"):
+            self.assertTrue(version["plans"][step]["statements"], step)
         self.assertEqual(len(version["analyzed_seconds"]), 1)
         owners = version["plans"]["prepare"]["statements"]
         built = [s for s in owners if s["sql"].startswith("CREATE TEMP TABLE response_owner")]
