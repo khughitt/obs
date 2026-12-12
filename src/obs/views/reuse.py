@@ -1,8 +1,12 @@
 """The reuse store (spec §5.1): the owner rows of the last dashboard build, the inputs they
 came from and the bookkeeping that says which sessions a changed file reaches, under a key
 naming everything the rows depend on. The store is recoverable data, never the only copy of
-anything; only `obs dashboard build` writes it, and no other subsystem opens it."""
+anything; only `obs dashboard build` writes it, and no other subsystem opens it.
 
+`freeze` is the build's owner phase with the store (spec §5.5): from a current store it
+recomputes only the sessions the RULES reach and updates the store in place."""
+
+import contextlib
 import hashlib
 import json
 import os
@@ -11,7 +15,7 @@ import sqlite3
 import stat
 
 from obs.harness import metadata, usage
-from obs.index import db
+from obs.index import db, lock
 from obs.state import private, state_directory
 from obs.views import apply
 
@@ -33,6 +37,21 @@ COPIES = {"turn_owner_rows": apply.FROZEN, "windows": "owner_windows",
 INPUTS = ("files", "session_copies", "dispatch")
 BOOKKEEPING = ("file_sessions", "dangling_calls", "partners")
 TABLES = ("meta", *COPIES, *INPUTS, *BOOKKEEPING)
+# Each stored input a warm build diffs and replaces whole, and the temp table that holds its
+# current rows: the resolution's own input stages, and INPUTS derived by their statements.
+CURRENT = {**{table: source for table, source in COPIES.items() if table != "turn_owner_rows"},
+           **{table: f"reuse_current_{table}" for table in INPUTS}}
+# The rows of a stored input and its current rows that differ, from either side (spec §5.3:
+# each rule compares stored rows with current rows, so a change made outside a file read is
+# caught by content).
+CHANGED = ("CREATE TEMP TABLE reuse_changed_{table} AS "
+           "SELECT * FROM (SELECT * FROM temp.{source} EXCEPT SELECT * FROM reuse.{table}) "
+           "UNION ALL "
+           "SELECT * FROM (SELECT * FROM reuse.{table} EXCEPT SELECT * FROM temp.{source})")
+# The temp tables of a warm build besides the resolution's stages, dropped before it commits.
+WARM_TABLES = (*(f"reuse_current_{table}" for table in INPUTS),
+               *(f"reuse_changed_{table}" for table in CURRENT),
+               "reuse_changed_file_sessions", "reuse_dirty")
 
 
 class Defect(Exception):
@@ -167,3 +186,124 @@ def group(conn, sessions):
     session_id), the given ones included, sorted."""
     seeds = json.dumps([[harness, session_id] for harness, session_id in sessions])
     return conn.execute(_statement("group"), (seeds,)).fetchall()
+
+
+def _rules():
+    """The rule statements of spec §5.3 (the Key rule is the store's status), in order."""
+    names = ("file", "linkage", "windows", "ancestry", "stage_intervals", "dispatch")
+    return {name: _statement(f"rule_{name}") for name in names}
+
+
+# Each rule's name and the statement selecting the (harness, session_id) rows it reaches. Each
+# reads the changed rows a warm build diffs into temp tables and drives every lookup from them.
+RULES = _rules()
+
+
+def _report(mode, reason, *, dirty_sessions=None, recomputed_owner_rows=None, error=None):
+    """The `reuse` report of a build (the plan's report table)."""
+    return {"mode": mode, "reason": reason, "dirty_sessions": dirty_sessions,
+            "recomputed_owner_rows": recomputed_owner_rows, "error": error}
+
+
+def defect_report(error):
+    """The from-scratch report of a build whose store failed with `error`. A Defect raised from
+    another error reports that original error; any other error reports itself."""
+    if isinstance(error, Defect) and error.__cause__ is not None:
+        error = error.__cause__
+    return _report("from_scratch", "defect", error={"type": type(error).__name__, "message": str(error)})
+
+
+def _refuse_a_second_freeze(conn):
+    # The marker apply.freeze_turn_owners checks: the turn_owners view, whichever table it reads.
+    if conn.execute("SELECT 1 FROM temp.sqlite_master WHERE type = 'view' AND name = 'turn_owners'").fetchone():
+        raise RuntimeError("turn_owners is already frozen")
+
+
+def _from_scratch(conn, now_ms, digest, declarations):
+    """Spec §5.5 step 3: resolve every session and write the store anew from it. Leaves FROZEN."""
+    apply.owner_inputs(conn, declarations=declarations)
+    apply.owner_rows(conn)
+    establish(conn, now_ms, digest)
+    apply.release_owner_stages(conn)
+
+
+def _warm(conn, declarations):
+    """Spec §5.5 steps 4 to 8 for owners: diff each stored input against the current one,
+    collect the sessions the RULES reach, resolve them, and replace their stored owner rows,
+    the changed files' stored session ids and every other stored input. Returns the number of
+    dirty sessions and of owner rows resolved for them."""
+    apply.owner_inputs(conn, declarations=declarations)
+    for table in INPUTS:
+        conn.execute(f"CREATE TEMP TABLE reuse_current_{table} AS {_statement(table)}")
+    for table, source in CURRENT.items():
+        conn.execute(CHANGED.format(table=table, source=source))
+    conn.execute(f"CREATE TEMP TABLE reuse_changed_file_sessions AS {_statement('changed_file_sessions')}")
+    conn.execute("CREATE TEMP TABLE reuse_dirty (harness TEXT NOT NULL, session_id TEXT NOT NULL, "
+                 "PRIMARY KEY (harness, session_id))")
+    for statement in RULES.values():
+        conn.execute(f"INSERT OR IGNORE INTO temp.reuse_dirty (harness, session_id) {statement}")
+    dirty = conn.execute("SELECT harness, session_id FROM temp.reuse_dirty").fetchall()
+    apply.owner_rows(conn, dirty)
+    recomputed = conn.execute(f"SELECT COUNT(*) FROM temp.{apply.FROZEN}").fetchone()[0]
+    for statement in _statements(SQL / "replace.sql"):
+        conn.execute(statement)
+    for table, source in CURRENT.items():
+        conn.execute(f"DELETE FROM {SCHEMA}.{table}")
+        conn.execute(f"INSERT INTO {SCHEMA}.{table} SELECT * FROM temp.{source}")
+    apply.release_owner_stages(conn)
+    for table in (*WARM_TABLES, apply.FROZEN):
+        conn.execute(f"DROP TABLE temp.{table}")
+    return len(dirty), recomputed
+
+
+def freeze(conn, state_dir, now_ms, *, declarations, store):
+    """Freeze `turn_owners` with the reuse store at `store` (spec §5.5 steps 2 to 8 and 11).
+
+    During an index run (the index lock is held) it resolves from scratch without opening the
+    store. Otherwise it attaches the store and fixes the index state in one read transaction
+    while it holds the index lock shared; an absent or stale store is written anew from a full
+    resolution, a current one is updated in place for the sessions the RULES reach. The
+    transaction commits the store, and `turn_owners` reads the stored rows (a full resolution
+    reads its temp table). Returns the `reuse` report.
+
+    An error after the store is attached and before the commit returns raises Defect from the
+    original error, with nothing repaired: the caller closes the connection, which leaves the
+    store as its last commit left it. Freezing twice is refused, as apply's freeze refuses it."""
+    _refuse_a_second_freeze(conn)
+    digest = key(declarations)
+    with contextlib.ExitStack() as held:
+        try:
+            held.enter_context(lock.shared(state_dir))
+        except lock.Busy:
+            apply.freeze_turn_owners(conn, declarations=declarations)
+            return _report("from_scratch", "index_run_active")
+        attach(conn, store)
+        with _defects():
+            # A deferred transaction fixes each database's state at its first read of that
+            # database: the index is read here, before the lock is released.
+            conn.execute("BEGIN")
+            conn.execute("SELECT MAX(file_id) FROM main.files").fetchone()
+    with _defects():
+        found = status(conn, digest)
+        if found == "current":
+            dirty, recomputed = _warm(conn, declarations)
+            report = _report("warm", None, dirty_sessions=dirty, recomputed_owner_rows=recomputed)
+            source = f"{SCHEMA}.turn_owner_rows"
+        else:
+            _from_scratch(conn, now_ms, digest, declarations)
+            report = _report("from_scratch", {"absent": "no_store", "stale": "key_changed"}[found])
+            source = f"temp.{apply.FROZEN}"
+        conn.execute("COMMIT")
+    conn.execute(f"CREATE TEMP VIEW turn_owners AS SELECT * FROM {source}")
+    return report
+
+
+@contextlib.contextmanager
+def _defects():
+    """Raise any error of the block as a Defect from it; a Defect passes as it is."""
+    try:
+        yield
+    except Defect:
+        raise
+    except Exception as error:
+        raise Defect(f"the reuse store's update failed: {type(error).__name__}: {error}") from error
