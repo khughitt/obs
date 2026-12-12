@@ -3,6 +3,7 @@ from the index outside any hook, one owner per response and per call, aggregated
 the page."""
 
 import collections
+import contextlib
 import datetime as dt
 import json
 import os
@@ -13,13 +14,14 @@ import subprocess
 from obs.dashboard import _changes, _health, health_view
 from obs.harness import usage
 from obs.harness.stores import HARNESSES, LABELS
-from obs.index import db
+from obs.index import db, lock
 from obs.reports import lore_context, usage_trend
 from obs.outcomes import report
 from obs.outcomes import derive
 from obs.observer import reconcile
 from obs import quiet_hours
-from obs.views import apply, calendar, holders, style
+from obs.state import state_directory
+from obs.views import apply, calendar, holders, reuse, style
 from obs.views.apply import freeze_turn_owners
 
 SQL = Path(__file__).parent / "sql"
@@ -613,10 +615,26 @@ def health_tables(conn, now_ms, tz, env, *, settled_only=False,
     return tables, failed
 
 
+def _freeze_with_store(conn, state_dir, now_ms, declarations, store):
+    """reuse.freeze with the store at `store`, its report returned. A file-system refusal of
+    the store file at attach (its mode, a symlink, a second link) is a Defect too: the store
+    cannot be read (spec §5.7). The state directory itself is checked by the build lock before
+    this, so a directory that is not private fails the build instead."""
+    try:
+        return reuse.freeze(conn, state_dir, now_ms, declarations=declarations, store=store)
+    except OSError as error:
+        raise reuse.Defect(f"the reuse store cannot be opened: {error}") from error
+
+
 def snapshot(conn, state_dir, now_ms, days, tz, env, host, *, settled_only=False,
-             run=subprocess.run, run_names=subprocess.run, declarations):
+             run=subprocess.run, run_names=subprocess.run, declarations, store=None, reuse_report=None):
     """Build the dashboard snapshot. A table whose query fails is left out and marks the
-    sections that read it; everything else still builds."""
+    sections that read it; everything else still builds.
+
+    Without `store` the snapshot is stateless and from scratch, and nothing in the state dir is
+    touched. With the reuse store's path, owners are frozen through reuse.freeze, whose report
+    is copied into `reuse_report` (never into the snapshot); a reuse.Defect is raised for the
+    caller's recovery (spec §5.7)."""
     win = calendar.window(now_ms, days, tz)
     calendar.register_day(conn, tz)
     # Owners are resolved once over the wider of this window and the health window; each stage
@@ -629,7 +647,12 @@ def snapshot(conn, state_dir, now_ms, days, tz, env, host, *, settled_only=False
     tables, failed = {}, {}
     try:
         try:
-            freeze_turn_owners(conn, declarations=declarations)
+            if store is None:
+                freeze_turn_owners(conn, declarations=declarations)
+            else:
+                report = _freeze_with_store(conn, state_dir, now_ms, declarations, store)
+                if reuse_report is not None:
+                    reuse_report.update(report)
             frozen = None
         except sqlite3.Error as error:
             frozen = type(error).__name__
@@ -711,6 +734,8 @@ def snapshot(conn, state_dir, now_ms, days, tz, env, host, *, settled_only=False
                          for name, spec in SECTIONS.items()}}
 
 
+# The state dir's lock that admits one build at a time, held until the snapshot is published.
+BUILD_LOCK = "dashboard-build.lock"
 PREFIX = "window.OBS_SNAPSHOT = "
 SUFFIX = ";\n"
 MAX_BYTES = 16 * 1024 * 1024
@@ -822,19 +847,74 @@ def lore_context_panel(receipt_path, seal_path=None):
     return {"status": "ok", **lore_context.report(receipt, seal_value=seal_value)}
 
 
+def _remove_store(state_dir):
+    """Remove the reuse store and then its rollback journal from the state dir. unlink removes
+    a symlink, never its target. Returns None, or the refusal as {type, message}; when the store
+    stays, its journal is left with it."""
+    try:
+        directory = state_directory(Path(state_dir))
+        try:
+            for name in (reuse.STORE, f"{reuse.STORE}-journal"):
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(name, dir_fd=directory)
+        finally:
+            os.close(directory)
+    except OSError as error:
+        return {"type": type(error).__name__, "message": str(error)}
+    return None
+
+
+def _snapshot_with_store(conn, state_dir, now_ms, *args, **kwargs):
+    """The snapshot built with the reuse store, and the store's report; closes `conn`. On a
+    reuse.Defect the one recovery of spec §5.7 runs: the connection is closed (which leaves the
+    store as its last commit left it), the store and its journal are removed, and the snapshot
+    is built from scratch on a fresh connection with the same clock reading. Its report is
+    reuse.defect_report's, with `removal_error` saying whether the store could be removed."""
+    report = {}
+    try:
+        try:
+            snap = snapshot(conn, state_dir, now_ms, *args, store=Path(state_dir) / reuse.STORE,
+                            reuse_report=report, **kwargs)
+        finally:
+            conn.close()
+        return snap, report
+    except reuse.Defect as error:
+        report = {**reuse.defect_report(error), "removal_error": _remove_store(state_dir)}
+        fresh = db.open_index_readonly(state_dir)
+        try:
+            return snapshot(fresh, state_dir, now_ms, *args, **kwargs), report
+        except BaseException as rebuild:
+            rebuild.add_note(f"after the reuse store failed: {report['error']['type']}: "
+                             f"{report['error']['message']}")
+            raise
+        finally:
+            fresh.close()
+
+
 def build(state_dir, out_dir, now_ms, days, env, host, *, settled_only=False,
              run=subprocess.run, run_names=subprocess.run, declarations, lore_context_receipt=None,
              lore_context_seal=None):
-    """Write snapshot.js and the page into out_dir. A failure before the write
-    leaves the previous snapshot in place; a section error is written and returned."""
+    """Write snapshot.js and the page into out_dir, holding the state dir's build lock from
+    before the reuse store is touched until the page is published; another build holding it
+    raises lock.Busy and nothing is written. A failure before the write leaves the previous
+    snapshot in place; a section error is written and returned. The result's `reuse` is the
+    store's report (spec §5.8)."""
     panel = lore_context_panel(lore_context_receipt, lore_context_seal)
     tz = calendar.zone(env)
+    # Opened first: a state dir without an index is refused before the lock creates anything in it
     conn = db.open_index_readonly(state_dir)
     try:
-        snap = snapshot(conn, state_dir, now_ms, days, tz, env, host, settled_only=settled_only,
-                        run=run, run_names=run_names, declarations=declarations)
+        with lock.hold(state_dir, name=BUILD_LOCK, what="a dashboard build"):
+            snap, reuse_report = _snapshot_with_store(
+                conn, state_dir, now_ms, days, tz, env, host, settled_only=settled_only, run=run,
+                run_names=run_names, declarations=declarations)
+            return _publish(snap, panel, out_dir, now_ms, days, reuse_report)
     finally:
         conn.close()
+
+
+def _publish(snap, panel, out_dir, now_ms, days, reuse_report):
+    """Write snapshot.js and the page; the build's result."""
     snap["lore_context"] = panel
     data = encode(snap).encode()
     if len(data) > MAX_BYTES:
@@ -849,7 +929,7 @@ def build(state_dir, out_dir, now_ms, days, env, host, *, settled_only=False,
     errors = {name: section["error"] for name, section in snap["sections"].items()
               if section["status"] == "error"}
     return {"built_at_ms": now_ms, "out": str(out_dir), "bytes": len(data), "days": days,
-            "errors": errors}
+            "errors": errors, "reuse": reuse_report}
 
 
 def read_snapshot(out_dir):
