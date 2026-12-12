@@ -3,6 +3,7 @@ status reads, and what a full derivation writes into it."""
 
 import copy
 import os
+import re
 import shutil
 import sqlite3
 import stat
@@ -138,6 +139,17 @@ class StoreTests(unittest.TestCase):
                 ("x",) * where.count("?"))]
             self.assertEqual(len(plan), 1, plan)
             self.assertTrue(plan[0].startswith(f"SEARCH reuse.turn_owner_rows USING INDEX {index} "), plan)
+
+    def test_the_index_derivations_find_each_partner_by_its_shared_id(self):
+        # A self-join of turns or tool_calls that searches its inner side by a session range
+        # compares every row with every later session's rows of its harness: quadratic in the
+        # index's millions of rows. Each inner search must use an equality past the harness.
+        for table in (*reuse.INPUTS, *reuse.BOOKKEEPING):
+            plan = [row[3] for row in self.conn.execute(
+                "EXPLAIN QUERY PLAN " + reuse._statement(table))]
+            ranged = [line for line in plan
+                      if re.match(r"SEARCH \w+ USING (?:COVERING )?INDEX \w+ \(\w+=\? AND \w+[<>]", line)]
+            self.assertEqual(ranged, [], f"{table}: {plan}")
 
     def test_establish_replaces_a_stale_store(self):
         self.established()
