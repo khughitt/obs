@@ -86,7 +86,7 @@ tables a from-scratch build writes from the same index and clock. Only owners ar
 the cost rows are still resolved in full on every build.
 
 The store is valid for one key: a digest of the SQL that defines the ownership, window and
-close results and the reuse rules, the index schema version, the harness declarations those
+close results, the cost view and the reuse rules, the index schema version, the harness declarations those
 texts read and the store's format. A store with another key (the first build after such a
 change), no store, or an empty file is written anew from a full resolution. An index run
 holding `index.lock` when the build starts makes the build resolve from scratch without
