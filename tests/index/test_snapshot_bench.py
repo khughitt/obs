@@ -1,11 +1,13 @@
 from support.harness_metadata import DECLARATIONS
 import contextlib
+import hashlib
 import io
 import json
 import os
 from pathlib import Path
 import shutil
 import sqlite3
+import stat
 import statistics
 import subprocess
 import sys
@@ -283,6 +285,16 @@ class Layouts(unittest.TestCase):
                 explained, _ = snapshot_bench.launch(tree, self.state, 1, 3, 0, "plans")
                 self.assertEqual(explained["statements"], [])
 
+    def test_a_tree_whose_snapshot_takes_no_store_refuses_both_options(self):
+        for era in ("flat", "package"):
+            for option in ("store", "save_store"):
+                with self.subTest(era=era, option=option):
+                    file = self.root / "store.sqlite"
+                    file.write_bytes(b"")
+                    with self.assertRaisesRegex(RuntimeError, "snapshot takes no store parameter"):
+                        snapshot_bench.launch(self.tree(f"{era}-{option}", era), self.state, 1, 3, 0,
+                                              "time", **{option: file})
+
     def run_worker(self, tree, preimport=None):
         """The worker in a fresh process on `tree`, with `preimport` stubbed into sys.modules
         first; the finished process."""
@@ -482,6 +494,123 @@ class EndToEnd(unittest.TestCase):
                                   "--runs", "1", "--cold", "0")
         self.assertEqual(again["versions"][0]["sha256"], version["sha256"])
 
+    def establish(self, copy, store):
+        """A store left by an establishing run on `copy`, kept with --save-store."""
+        result, _ = self.run_bench("HEAD", "--copy-to", str(copy), "--state-dir", str(self.state),
+                                   "--now-ms", str(NOW), "--runs", "1", "--cold", "0",
+                                   "--save-store", str(store))
+        return result
+
+    def digest(self, path):
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def test_copy_to_makes_a_private_directory(self):
+        copy = self.root / "copy"
+        self.run_bench("HEAD", "--copy-to", str(copy), "--state-dir", str(self.state),
+                       "--now-ms", str(NOW), "--runs", "1", "--cold", "0")
+        self.assertEqual(stat.S_IMODE(copy.stat().st_mode), 0o700)
+
+    def test_save_store_keeps_the_store_an_establishing_run_leaves(self):
+        store = self.root / "kept.sqlite"
+        result = self.establish(self.root / "copy", store)
+        self.assertTrue(result["accepted"])
+        self.assertEqual(store.stat().st_mode & 0o777, 0o600)
+        conn = sqlite3.connect(store)
+        try:
+            tables = {name for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        finally:
+            conn.close()
+        self.assertTrue({"meta", "turn_owner_rows", "partners"} <= tables)
+        for record in result["runs"]:
+            self.assertEqual((record["reuse"]["mode"], record["reuse"]["reason"]), ("from_scratch", "no_store"))
+
+    def test_a_store_run_matches_a_stateless_run_and_leaves_the_file_alone(self):
+        copy, store = self.root / "copy", self.root / "kept.sqlite"
+        stateless, _ = self.run_bench("HEAD", "--copy-to", str(copy), "--state-dir", str(self.state),
+                                      "--now-ms", str(NOW), "--runs", "1", "--cold", "0")
+        self.assertTrue(all(record["reuse"] is None for record in stateless["runs"]))
+        self.establish(self.root / "copy2", store)
+        before = (self.digest(store), store.stat().st_mtime_ns)
+        result, _ = self.run_bench("HEAD", "--index-copy", str(copy), "--now-ms", str(NOW),
+                                   "--runs", "1", "--cold", "0", "--store", str(store))
+        self.assertTrue(result["accepted"])
+        self.assertEqual(result["versions"][0]["sha256"], stateless["versions"][0]["sha256"])
+        self.assertEqual((self.digest(store), store.stat().st_mtime_ns), before)
+        self.assertEqual(sorted(path.name for path in self.root.glob("kept.sqlite*")), ["kept.sqlite"])
+        for record in result["runs"]:
+            self.assertEqual(record["reuse"]["mode"], "warm", record["kind"])
+            self.assertEqual(record["reuse"]["dirty_sessions"], 0)
+        self.assertEqual({record["kind"] for record in result["runs"]}, {"warm", "profile", "plans"})
+
+    def test_the_plans_output_names_the_reuse_step_with_its_vm_steps(self):
+        copy, store = self.root / "copy", self.root / "kept.sqlite"
+        self.establish(copy, store)
+        result, _ = self.run_bench("HEAD", "--index-copy", str(copy), "--now-ms", str(NOW),
+                                   "--runs", "1", "--cold", "0", "--store", str(store))
+        (version,) = result["versions"]
+        statements = version["plans"]["reuse.freeze"]["statements"]
+        self.assertTrue(statements)
+        self.assertGreater(sum(statement["vm_steps"] for statement in statements), 0)
+        self.assertIn("reuse.freeze", version["profile"])
+        self.assertEqual(version["profile"]["reuse.freeze"]["calls"], 1)
+        self.assertNotIn("freeze_turn_owners", version["profile"])
+
+    def test_a_store_run_that_fell_back_to_from_scratch_is_not_accepted(self):
+        copy, store = self.root / "copy", self.root / "empty.sqlite"
+        store.write_bytes(b"")
+        result, log = self.run_bench("HEAD", "--copy-to", str(copy), "--state-dir", str(self.state),
+                                     "--now-ms", str(NOW), "--runs", "1", "--cold", "0",
+                                     "--store", str(store), status=1)
+        self.assertTrue(result["tables_identical"])
+        self.assertFalse(result["accepted"])
+        self.assertEqual(result["reuse_not_accepted"][0]["reuse"]["reason"], "no_store")
+        self.assertIn("not accepted", log)
+        self.assertIn("reuse", log)
+        self.assertEqual(store.read_bytes(), b"")
+
+    def test_a_store_run_with_a_due_clock_is_accepted_when_its_check_is_equal(self):
+        copy, store = self.root / "copy", self.root / "kept.sqlite"
+        self.establish(copy, store)
+        result, _ = self.run_bench("HEAD", "--index-copy", str(copy), "--now-ms", str(NOW + 25 * 3_600_000),
+                                   "--runs", "1", "--cold", "0", "--store", str(store))
+        self.assertTrue(result["accepted"])
+        for record in result["runs"]:
+            self.assertEqual((record["reuse"]["mode"], record["reuse"]["reason"]),
+                             ("from_scratch", "verification_due"))
+            self.assertEqual(record["reuse"]["verification"]["outcome"], "equal")
+
+    def test_a_due_check_that_differs_is_not_accepted(self):
+        copy, store = self.root / "copy", self.root / "kept.sqlite"
+        self.establish(copy, store)
+        real_launch = snapshot_bench.launch
+
+        def launch(tree, state, now_ms, days, core, mode, **options):
+            result, timing = real_launch(tree, state, now_ms, days, core, mode, **options)
+            result["reuse"]["verification"]["outcome"] = "different"
+            return result, timing
+
+        with patch.object(snapshot_bench, "launch", side_effect=launch):
+            result, _ = self.run_bench("HEAD", "--index-copy", str(copy),
+                                       "--now-ms", str(NOW + 25 * 3_600_000), "--runs", "1",
+                                       "--cold", "0", "--store", str(store), status=1)
+        self.assertFalse(result["accepted"])
+
+    def test_a_store_run_on_a_directory_that_is_not_private_is_refused(self):
+        copy, store = self.root / "copy", self.root / "kept.sqlite"
+        self.establish(copy, store)
+        copy.chmod(0o755)
+        for option in ("--store", "--save-store"):
+            with self.subTest(option=option):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+                    snapshot_bench.main(["HEAD", "--index-copy", str(copy), "--now-ms", str(NOW),
+                                         option, str(store)])
+                self.assertIn("not private", err.getvalue())
+        # Stateless runs on such a directory are as before.
+        result, _ = self.run_bench("HEAD", "--index-copy", str(copy), "--now-ms", str(NOW),
+                                   "--runs", "1", "--cold", "0")
+        self.assertTrue(result["accepted"])
+
     def test_relative_directories(self):
         here = os.getcwd()
         os.chdir(self.root); self.addCleanup(os.chdir, here)
@@ -518,8 +647,8 @@ class EndToEnd(unittest.TestCase):
 
         real_launch = snapshot_bench.launch
 
-        def launch_with_deep_statement(tree, state, now_ms, days, core, mode):
-            result, timing = real_launch(tree, state, now_ms, days, core, mode)
+        def launch_with_deep_statement(tree, state, now_ms, days, core, mode, **options):
+            result, timing = real_launch(tree, state, now_ms, days, core, mode, **options)
             if mode == "plans":
                 result["statements"].append(synthetic)
             return result, timing
@@ -552,8 +681,8 @@ class EndToEnd(unittest.TestCase):
         real_launch = snapshot_bench.launch
         pending = list(shares)
 
-        def launch(tree, state, now_ms, days, core, mode):
-            result, _ = real_launch(tree, state, now_ms, days, core, mode)
+        def launch(tree, state, now_ms, days, core, mode, **options):
+            result, _ = real_launch(tree, state, now_ms, days, core, mode, **options)
             share = pending.pop(0) if pending else 0.97
             return result, {"process_seconds": 1.0, "cpu_user_seconds": share,
                             "cpu_system_seconds": 0.0}
