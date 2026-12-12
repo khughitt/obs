@@ -5,8 +5,10 @@ anything; only `obs dashboard build` writes it, and no other subsystem opens it.
 
 `freeze` is the build's owner phase with the store (spec §5.5): from a current store it
 updates the bookkeeping for the changed files, recomputes only the sessions the RULES reach
-and updates the store in place."""
+and updates the store in place. About once a day it checks itself (spec §5.6): it resolves
+from scratch as well, compares, and rewrites the store from the from-scratch rows."""
 
+import collections
 import contextlib
 import hashlib
 import json
@@ -24,6 +26,11 @@ from obs.views import apply
 STORE = "dashboard-reuse.sqlite"
 # The store's layout. A change to it changes the key, so the next build writes the store anew.
 FORMAT = 1
+# A build at least this long after the store's rows were last rebuilt from scratch or verified
+# checks them against a from-scratch resolution (spec §5.6).
+VERIFY_AFTER_MS = 86_400_000
+# How many differing sessions and tasks a failed check names.
+VERIFY_NAMES = 10
 # The schema name the store is attached under; the statements in SQL qualify with it.
 SCHEMA = "reuse"
 SQL = apply.VIEWS / "reuse"
@@ -201,11 +208,18 @@ RULES = _rules()
 
 
 def _report(mode, reason, *, dirty_sessions=None, recomputed_owner_rows=None, largest_group=None,
-            error=None):
+            verification=None, error=None):
     """The `reuse` report of a build (the plan's report table)."""
     return {"mode": mode, "reason": reason, "dirty_sessions": dirty_sessions,
             "recomputed_owner_rows": recomputed_owner_rows, "largest_group": largest_group,
-            "error": error}
+            "verification": verification, "error": error}
+
+
+def failed(report):
+    """Whether `report` makes the build exit non-zero: the store failed (a defect), or the
+    daily check found a difference. Either way the rows the build used are from scratch."""
+    verification = report["verification"]
+    return report["reason"] == "defect" or (verification is not None and verification["outcome"] == "different")
 
 
 def defect_report(error):
@@ -278,15 +292,93 @@ def _warm(conn, declarations):
     return len(dirty), recomputed, largest
 
 
+def _due(conn, now_ms):
+    """Whether the stored rows were last rebuilt from scratch or verified VERIFY_AFTER_MS or
+    more before `now_ms` (spec §5.6)."""
+    rebuilt_ms, verified_ms = conn.execute(f"SELECT rebuilt_ms, verified_ms FROM {SCHEMA}.meta").fetchone()
+    last = rebuilt_ms if verified_ms is None else max(rebuilt_ms, verified_ms)
+    return now_ms - last >= VERIFY_AFTER_MS
+
+
+def _owner_differences(conn):
+    """The statement whose rows are the owner rows the store and FROZEN do not hold equally,
+    compared by every column with their multiplicity (spec §5.5): each such row once, with
+    `surplus`, its count in the store less its count in FROZEN."""
+    names = [d[0] for d in conn.execute(f"SELECT * FROM temp.{apply.FROZEN} LIMIT 0").description]
+    columns = ", ".join(f'"{name}"' for name in names)
+    return (f"SELECT {columns}, SUM(side) AS surplus FROM ("
+            f"SELECT {columns}, 1 AS side FROM {SCHEMA}.turn_owner_rows "
+            f"UNION ALL SELECT {columns}, -1 AS side FROM temp.{apply.FROZEN}) "
+            f"GROUP BY {columns} HAVING SUM(side) <> 0")
+
+
+def _check_owner_rows(conn):
+    """The stored owner rows against FROZEN: the number of rows either holds that the other
+    does not, and the sessions and task ids of those rows."""
+    conn.execute(f"CREATE TEMP TABLE reuse_verify_owners AS {_owner_differences(conn)}")
+    count = conn.execute("SELECT COALESCE(SUM(ABS(surplus)), 0) FROM temp.reuse_verify_owners").fetchone()[0]
+    sessions = set(conn.execute("SELECT harness, session_id FROM temp.reuse_verify_owners").fetchall())
+    tasks = {task for (task,) in conn.execute(
+        "SELECT task_id FROM temp.reuse_verify_owners WHERE task_id IS NOT NULL")}
+    conn.execute("DROP TABLE temp.reuse_verify_owners")
+    return count, sessions, tasks
+
+
+def _check_bookkeeping(conn):
+    """The stored bookkeeping against a full derivation (spec §5.6 step 3): every stored file
+    entry and call without a local turn that the derivation lacks or holds alone, and every
+    derived pair whose two sessions are not in one stored group (stored pairs outlive the rows
+    that made them, and a group can be connected without one derivable pair). Returns their
+    number and their sessions."""
+    derived = bookkeeping(conn)
+    count, sessions = 0, set()
+    for table in ("file_sessions", "dangling_calls"):
+        stored = collections.Counter(conn.execute(f"SELECT * FROM {SCHEMA}.{table}").fetchall())
+        wanted = collections.Counter(derived[table])
+        for row, n in ((stored - wanted) + (wanted - stored)).items():
+            count += n
+            sessions.add(row[1:3])
+    groups = {}
+    for harness, one, other in derived["partners"]:
+        if (harness, one) not in groups:
+            members = frozenset(group(conn, [(harness, one)]))
+            groups.update(dict.fromkeys(members, members))
+        if (harness, other) not in groups[(harness, one)]:
+            count += 1
+            sessions.update({(harness, one), (harness, other)})
+    return count, sessions
+
+
+def _verify(conn, now_ms, digest, declarations):
+    """Spec §5.5 step 10, after the warm path updated the store: resolve every session, compare
+    the stored owner rows and bookkeeping with the full resolution and derivation, then write the
+    store anew from them, verified at `now_ms`. Leaves FROZEN. Returns the report's
+    `verification`."""
+    apply.owner_inputs(conn, declarations=declarations)
+    apply.owner_rows(conn)
+    owner_count, owner_sessions, tasks = _check_owner_rows(conn)
+    bookkeeping_count, bookkeeping_sessions = _check_bookkeeping(conn)
+    establish(conn, now_ms, digest)
+    conn.execute(f"UPDATE {SCHEMA}.meta SET verified_ms = ?", (now_ms,))
+    apply.release_owner_stages(conn)
+    different = owner_count or bookkeeping_count
+    return {"outcome": "different" if different else "equal", "owner_rows": owner_count,
+            "bookkeeping": bookkeeping_count,
+            "sessions": [list(s) for s in sorted(owner_sessions | bookkeeping_sessions)[:VERIFY_NAMES]],
+            "tasks": sorted(tasks)[:VERIFY_NAMES]}
+
+
 def freeze(conn, state_dir, now_ms, *, declarations, store):
-    """Freeze `turn_owners` with the reuse store at `store` (spec §5.5 steps 2 to 8 and 11).
+    """Freeze `turn_owners` with the reuse store at `store` (spec §5.5 steps 2 to 11).
 
     During an index run (the index lock is held) it resolves from scratch without opening the
     store. Otherwise it attaches the store and fixes the index state in one read transaction
     while it holds the index lock shared; an absent or stale store is written anew from a full
-    resolution, a current one is updated in place for the sessions the RULES reach. The
-    transaction commits the store, and `turn_owners` reads the stored rows (a full resolution
-    reads its temp table). Returns the `reuse` report.
+    resolution, a current one is updated in place for the sessions the RULES reach. When the
+    check is due (_due), the updated store is then compared with a full resolution and written
+    anew from it (_verify), and the build reads the full resolution's rows. The transaction
+    commits the store, and `turn_owners` reads the stored rows (a full resolution reads its
+    temp table). Returns the `reuse` report.
 
     An error after the store is attached and before the commit returns raises Defect from the
     original error, with nothing repaired: the caller closes the connection, which leaves the
@@ -308,10 +400,17 @@ def freeze(conn, state_dir, now_ms, *, declarations, store):
     with _defects():
         found = status(conn, digest)
         if found == "current":
+            due = _due(conn, now_ms)
+            # A due build runs the warm path first: the check compares what it produced
             dirty, recomputed, largest = _warm(conn, declarations)
-            report = _report("warm", None, dirty_sessions=dirty, recomputed_owner_rows=recomputed,
-                             largest_group=largest)
-            source = f"{SCHEMA}.turn_owner_rows"
+            counts = {"dirty_sessions": dirty, "recomputed_owner_rows": recomputed, "largest_group": largest}
+            if due:
+                verification = _verify(conn, now_ms, digest, declarations)
+                report = _report("from_scratch", "verification_due", **counts, verification=verification)
+                source = f"temp.{apply.FROZEN}"
+            else:
+                report = _report("warm", None, **counts)
+                source = f"{SCHEMA}.turn_owner_rows"
         else:
             _from_scratch(conn, now_ms, digest, declarations)
             report = _report("from_scratch", {"absent": "no_store", "stale": "key_changed"}[found])

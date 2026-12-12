@@ -155,9 +155,11 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(run(self, SEQUENCES["nothing changed"],
                              after_build=lambda state, report: reports.append(report)), [])
         self.assertEqual(reports[1], {"mode": "warm", "reason": None, "dirty_sessions": 0,
-                                      "recomputed_owner_rows": 0, "largest_group": 0, "error": None})
+                                      "recomputed_owner_rows": 0, "largest_group": 0, "verification": None,
+                                      "error": None})
         self.assertEqual(reports[0], {"mode": "from_scratch", "reason": "no_store", "dirty_sessions": None,
-                                      "recomputed_owner_rows": None, "largest_group": None, "error": None})
+                                      "recomputed_owner_rows": None, "largest_group": None, "verification": None,
+                                      "error": None})
 
     def test_a_warm_build_counts_what_it_recomputed(self):
         reports = []
@@ -218,7 +220,7 @@ class IndexRunTests(Fixture):
                     report = self.freeze(conn)
                     self.assertEqual(report, {"mode": "from_scratch", "reason": "index_run_active",
                                               "dirty_sessions": None, "recomputed_owner_rows": None,
-                                              "largest_group": None, "error": None})
+                                              "largest_group": None, "verification": None, "error": None})
                     self.assertEqual([name for _, name, _ in conn.execute("PRAGMA database_list")], ["main", "temp"])
                     self.assertEqual(rows(conn, "SELECT * FROM turn_owners"), scratch_build(self.state)[0])
                     self.assertEqual(self.store.read_bytes(), stored)
@@ -351,7 +353,7 @@ class FreezeTests(Fixture):
         except reuse.Defect as defect:
             caught = defect
         expected = {"mode": "from_scratch", "reason": "defect", "dirty_sessions": None,
-                    "recomputed_owner_rows": None, "largest_group": None,
+                    "recomputed_owner_rows": None, "largest_group": None, "verification": None,
                     "error": {"type": "OperationalError", "message": "database or disk is full"}}
         self.assertEqual(reuse.defect_report(caught), expected)
         self.assertEqual(reuse.defect_report(original), expected)
