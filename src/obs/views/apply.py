@@ -25,6 +25,17 @@ EVIDENCE_SINCE = {'recurrences': 4, 'doc_findings': 5, 'revisits': 10}
 
 FROZEN = 'turn_owners_frozen'
 OWNER_STAGES = VIEWS / 'staged' / 'turn_owners.sql'
+# The temp table of the sessions whose responses the session-dependent stages resolve.
+OWNER_SESSIONS = 'owner_sessions'
+# The stages that depend on no set of sessions, in the order the file creates them first.
+OWNER_INPUT_STAGES = ('owner_windows', 'owner_stage_intervals', 'owner_ancestry',
+                      'owner_session_keys', OWNER_SESSIONS)
+# The indexes the windows-first read of a set needs, created right after the stage they
+# index. Not stage statements: owner_stages() lists only the CREATE TEMP TABLE statements.
+OWNER_INDEXES = {
+    'owner_windows': {'owner_windows_by_key': 'session_key'},
+    'owner_session_keys': {'owner_session_keys_by_session': 'harness, session_id'},
+}
 
 
 def owner_stages():
@@ -42,30 +53,81 @@ def owner_stages():
               for statement in statements]
     if tables[-1] != FROZEN:
         raise ValueError(f'{OWNER_STAGES.name} must end by creating {FROZEN}')
+    if tuple(tables[:len(OWNER_INPUT_STAGES)]) != OWNER_INPUT_STAGES:
+        raise ValueError(f'{OWNER_STAGES.name} must begin with the input stages {OWNER_INPUT_STAGES}')
     return statements, tables
 
 
-def freeze_turn_owners(conn, *, declarations):
-    """Resolve `turn_owners` once, stage by stage, into a temp table and read it through a
-    view of that name, so `task_turns`, `cost` and every diagnostic share one resolution; there is no unfrozen `turn_owners`: as one statement the
-    resolution exceeds SQLite's nesting limit (views/staged/turn_owners.sql). It reads
-    neither report_params nor dash_params. Freezing twice is a bug."""
-    if conn.execute('SELECT 1 FROM temp.sqlite_master WHERE name = ?', (FROZEN,)).fetchone():
-        raise RuntimeError('turn_owners is already frozen')
+def _create_stage(conn, statement, table):
+    conn.execute(statement)
+    for name, columns in OWNER_INDEXES.get(table, {}).items():
+        conn.execute(f'CREATE INDEX temp.{name} ON {table}({columns})')
+
+
+def _drop_stages(conn, tables):
+    for table in tables:
+        conn.execute(f'DROP TABLE IF EXISTS temp.{table}')
+
+
+def owner_inputs(conn, *, declarations):
+    """Register the dispatch function and create the stages that depend on no set of
+    sessions (OWNER_INPUT_STAGES), OWNER_SESSIONS holding every session. They stay in place
+    for owner_rows."""
     # Availability describes what the decoder reads, independently of OBS ownership rules.
     prompts = metadata.dispatch_availability(declarations)
     conn.create_function('obs_dispatch_prompts', 1, lambda harness: prompts[harness])
     statements, tables = owner_stages()
+    for statement, table in zip(statements, tables):
+        if table in OWNER_INPUT_STAGES:
+            _create_stage(conn, statement, table)
+
+
+def owner_rows(conn, sessions=None):
+    """Resolve the responses whose canonical turn copy belongs to `sessions`, an iterable
+    of (harness, session_id), or of every session when it is None, into FROZEN. Needs
+    owner_inputs; drops an earlier run's session-dependent tables first, so it can run again
+    on the same connection. OWNER_SESSIONS is created by its own stage statement in both
+    forms, so a set and every session run the same statements."""
+    statements, tables = owner_stages()
+    _drop_stages(conn, [t for t in tables if t not in OWNER_INPUT_STAGES])
+    conn.execute(f'DROP TABLE temp.{OWNER_SESSIONS}')
+    conn.execute(statements[tables.index(OWNER_SESSIONS)])
+    if sessions is not None:
+        conn.execute(f'DELETE FROM temp.{OWNER_SESSIONS}')
+        conn.executemany(f'INSERT INTO temp.{OWNER_SESSIONS} (harness, session_id) VALUES (?, ?)',
+                         sorted(set(map(tuple, sessions))))
+    for statement, table in zip(statements, tables):
+        if table not in OWNER_INPUT_STAGES:
+            _create_stage(conn, statement, table)
+
+
+def release_owner_stages(conn):
+    """Drop every stage table except FROZEN, with the indexes on them."""
+    _, tables = owner_stages()
+    _drop_stages(conn, tables[:-1])
+
+
+def freeze_turn_owners(conn, *, declarations, sessions=None):
+    """Resolve `turn_owners` once, stage by stage, into a temp table and read it through a
+    view of that name, so `task_turns`, `cost` and every diagnostic share one resolution; there is no unfrozen `turn_owners`: as one statement the
+    resolution exceeds SQLite's nesting limit (views/staged/turn_owners.sql). It reads
+    neither report_params nor dash_params. `sessions`, an iterable of (harness, session_id),
+    limits the rows to the responses whose canonical turn copy belongs to one of them; None
+    resolves every session. Freezing twice is a bug: the `turn_owners` view marks a freeze,
+    whichever table it reads."""
+    if conn.execute("SELECT 1 FROM temp.sqlite_master WHERE type = 'view' AND name = 'turn_owners'").fetchone():
+        raise RuntimeError('turn_owners is already frozen')
+    _, tables = owner_stages()
     try:
-        for statement in statements:
-            conn.execute(statement)
-        for table in tables[:-1]:
-            conn.execute(f'DROP TABLE temp.{table}')
+        owner_inputs(conn, declarations=declarations)
+        owner_rows(conn, sessions)
+        release_owner_stages(conn)
         conn.execute(f'CREATE TEMP VIEW turn_owners AS SELECT * FROM {FROZEN}')
     except BaseException as error:
         # A partial freeze leaves nothing behind, so the next freeze can run. The freeze's
         # error is the one that surfaces: a drop that fails is attached to it as a note.
-        for kind, name in [('TABLE', table) for table in tables] + [('VIEW', 'turn_owners')]:
+        indexes = [('INDEX', name) for table in tables for name in OWNER_INDEXES.get(table, {})]
+        for kind, name in indexes + [('TABLE', table) for table in tables] + [('VIEW', 'turn_owners')]:
             try:
                 conn.execute(f'DROP {kind} IF EXISTS temp.{name}')
             except Exception as cleanup_error:

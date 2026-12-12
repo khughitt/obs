@@ -11,6 +11,11 @@
 -- SQLITE_LIMIT_EXPR_DEPTH cursors (1000 by default): 'VIEWs and/or subqueries nested too
 -- deep'. Each statement here reads the stage tables before it instead, and
 -- tests/views/test_depth.py pins each one well under that limit.
+--
+-- The first five stages depend on no set of sessions (apply.OWNER_INPUT_STAGES); the rest
+-- resolve the responses whose canonical turn copy belongs to a session in owner_sessions.
+-- That stage holds every session; apply.owner_rows replaces its rows to resolve a set, so a
+-- set and the whole index run the same statements.
 
 CREATE TEMP TABLE owner_windows AS SELECT * FROM task_windows;
 
@@ -64,21 +69,35 @@ owner_ancestry_walk(task_id, ancestor_id) AS (
 )
 SELECT * FROM owner_ancestry_walk;
 
+-- Each session's key, parent and subagent flag, from any of its copies.
+CREATE TEMP TABLE owner_session_keys AS
+SELECT DISTINCT harness, session_id, harness || ':' || session_id AS session_key,
+       parent_session, subagent
+FROM sessions;
+
+-- The sessions to resolve: every session here.
+CREATE TEMP TABLE owner_sessions AS
+SELECT DISTINCT harness, session_id FROM sessions;
+
 CREATE TEMP TABLE owner_top AS
 WITH
 owner_expanded AS (
+  -- A session's direct candidates: the windows on its own key.
   SELECT DISTINCT w.task_id, w.session_key, w.open_ms, w.close_ms, w.open_note,
-         w.close_note, w.basis, s.harness, s.session_id, 1 AS direct
-  FROM owner_windows w JOIN sessions s
-    ON s.harness || ':' || s.session_id = w.session_key
+         w.close_note, w.basis, k.harness, k.session_id, 1 AS direct
+  FROM owner_sessions o
+  JOIN owner_session_keys k ON k.harness = o.harness AND k.session_id = o.session_id
+  JOIN owner_windows w ON w.session_key = k.session_key
   UNION ALL
+  -- A subagent session's inherited candidates: the windows on its parent's key.
   SELECT DISTINCT w.task_id, w.session_key, w.open_ms, w.close_ms, w.open_note,
          w.close_note, w.basis, child.harness, child.session_id, 0 AS direct
-  FROM owner_windows w JOIN sessions parent
-    ON parent.harness || ':' || parent.session_id = w.session_key
-  JOIN sessions child
-    ON child.harness = parent.harness AND child.parent_session = parent.session_id
-   AND child.subagent = 1
+  FROM owner_sessions o
+  JOIN owner_session_keys child
+    ON child.harness = o.harness AND child.session_id = o.session_id AND child.subagent = 1
+  JOIN owner_session_keys parent
+    ON parent.harness = child.harness AND parent.session_id = child.parent_session
+  JOIN owner_windows w ON w.session_key = parent.session_key
 ), owner_candidates AS (
   -- Only the turn columns the output carries: t.* would drag `native` through every step.
   SELECT t.harness, t.response_id, t.file_id, t.session_id, t.at_ms, t.model, t.effort,
@@ -92,7 +111,8 @@ owner_expanded AS (
          -- class first, so rank 1 is the plain owner and its class is the best class.
          ROW_NUMBER() OVER owner_order AS plain_pick,
          FIRST_VALUE(e.direct * 2 + (e.basis = 'window')) OVER owner_order AS best_class
-  FROM owner_expanded e JOIN turns_unique t
+  -- The windows drive the read of turns (obs-78a24e: fewer steps, identical rows).
+  FROM owner_expanded e CROSS JOIN turns_unique t
     ON t.harness = e.harness AND t.session_id = e.session_id
    AND t.at_ms >= e.open_ms AND (e.close_ms IS NULL OR t.at_ms < e.close_ms)
   JOIN sessions s
