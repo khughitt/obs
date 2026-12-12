@@ -344,6 +344,23 @@ class DefectTests(Fixture):
         self.assertEqual(json.loads(err)["error"]["kind"], "dashboard_failed")
         self.assertEqual((self.files(self.out), self.store.read_bytes()), (published, stored))
 
+    def test_an_index_lock_that_is_not_private_fails_the_build_and_keeps_the_store(self):
+        """Only the store file's own refusals are a defect: a refused index lock is a fault of
+        the state directory, so the build fails as the indexer would and the store stays."""
+        self.establish()
+        published, stored = self.files(self.out), self.store.read_bytes()
+        index_lock = self.state / lock.LOCK
+        index_lock.touch(mode=0o600)
+        index_lock.chmod(0o644)
+        try:
+            status, result, err = self.cli()
+        finally:
+            index_lock.chmod(0o600)
+        self.assertEqual((status, result), (1, ""))
+        self.assertEqual(json.loads(err)["error"]["kind"], "dashboard_failed")
+        self.assertIn("private", json.loads(err)["error"]["detail"])
+        self.assertEqual((self.files(self.out), self.store.read_bytes()), (published, stored))
+
     def test_a_store_that_cannot_be_removed_is_reported(self):
         self.store.mkdir(mode=0o700)   # attach refuses it, and unlink cannot remove it
         for mode in ("--json", None):

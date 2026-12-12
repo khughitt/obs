@@ -380,8 +380,8 @@ def freeze(conn, state_dir, now_ms, *, declarations, store):
     commits the store, and `turn_owners` reads the stored rows (a full resolution reads its
     temp table). Returns the `reuse` report.
 
-    An error after the store is attached and before the commit returns raises Defect from the
-    original error, with nothing repaired: the caller closes the connection, which leaves the
+    A file-system refusal of the store file at attach, and an error after the store is
+    attached and before the commit returns, raise Defect from the original error, with nothing repaired: the caller closes the connection, which leaves the
     store as its last commit left it. Freezing twice is refused, as apply's freeze refuses it."""
     _refuse_a_second_freeze(conn)
     digest = key(declarations)
@@ -391,7 +391,13 @@ def freeze(conn, state_dir, now_ms, *, declarations, store):
         except lock.Busy:
             apply.freeze_turn_owners(conn, declarations=declarations)
             return _report("from_scratch", "index_run_active")
-        attach(conn, store)
+        try:
+            attach(conn, store)
+        except OSError as error:
+            # The store file's own refusals (its mode, a symlink, a second link): the store
+            # cannot be read (spec §5.7). Other state faults, such as the index lock's, are
+            # not the store's and fail the build.
+            raise Defect(f"the reuse store cannot be opened: {error}") from error
         with _defects():
             # A deferred transaction fixes each database's state at its first read of that
             # database: the index is read here, before the lock is released.

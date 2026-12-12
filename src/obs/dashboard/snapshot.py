@@ -615,17 +615,6 @@ def health_tables(conn, now_ms, tz, env, *, settled_only=False,
     return tables, failed
 
 
-def _freeze_with_store(conn, state_dir, now_ms, declarations, store):
-    """reuse.freeze with the store at `store`, its report returned. A file-system refusal of
-    the store file at attach (its mode, a symlink, a second link) is a Defect too: the store
-    cannot be read (spec §5.7). The state directory itself is checked by the build lock before
-    this, so a directory that is not private fails the build instead."""
-    try:
-        return reuse.freeze(conn, state_dir, now_ms, declarations=declarations, store=store)
-    except OSError as error:
-        raise reuse.Defect(f"the reuse store cannot be opened: {error}") from error
-
-
 def snapshot(conn, state_dir, now_ms, days, tz, env, host, *, settled_only=False,
              run=subprocess.run, run_names=subprocess.run, declarations, store=None, reuse_report=None):
     """Build the dashboard snapshot. A table whose query fails is left out and marks the
@@ -650,7 +639,8 @@ def snapshot(conn, state_dir, now_ms, days, tz, env, host, *, settled_only=False
             if store is None:
                 freeze_turn_owners(conn, declarations=declarations)
             else:
-                report = _freeze_with_store(conn, state_dir, now_ms, declarations, store)
+                report = reuse.freeze(conn, state_dir, now_ms, declarations=declarations,
+                                      store=store)
                 if reuse_report is not None:
                     reuse_report.update(report)
             frozen = None
