@@ -100,8 +100,8 @@ class IndexTests(unittest.TestCase):
     def test_existing_index_gains_long_doing_fields_without_losing_tasks(self):
         self.conn.execute("INSERT INTO task_records (project, task_id, status, title, child_count, "
                           "indexed_at_ms) VALUES ('a', 'a-000001', 'doing', 'task', 0, 1)")
-        # Simulate the current schema before long-doing evidence was introduced.
-        for column in ("root_status", "depends"):
+        # Simulate the current schema before long-doing and decay evidence were introduced.
+        for column in ("root_status", "depends", "decayed"):
             present = {row[1] for row in self.conn.execute("PRAGMA table_info(task_records)")}
             if column in present:
                 self.conn.execute(f"ALTER TABLE task_records DROP COLUMN {column}")
@@ -109,10 +109,10 @@ class IndexTests(unittest.TestCase):
         repaired = db.open_index(self.state)
         self.addCleanup(repaired.close)
         columns = {row[1] for row in repaired.execute("PRAGMA table_info(task_records)")}
-        self.assertTrue({"root_status", "depends"} <= columns)
+        self.assertTrue({"root_status", "depends", "decayed"} <= columns)
         self.assertEqual(repaired.execute(
-            "SELECT task_id, root_status, depends FROM task_records").fetchall(),
-            [("a-000001", None, "[]")])
+            "SELECT task_id, root_status, depends, decayed FROM task_records").fetchall(),
+            [("a-000001", None, "[]", 0)])
 
     def test_nested_transaction_rolls_back_only_its_scope_and_never_commits_its_parent(self):
         with db.transaction(self.conn):

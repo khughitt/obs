@@ -63,9 +63,10 @@ def own_costs_from(columns, rows):
 
 
 def closed_roots(conn, since_ms):
-    """The roots `since_ms` selects in views/sql/cost.sql (`selected`): status done or dropped, closed_ms >= since_ms."""
+    """The roots `since_ms` selects in views/sql/cost.sql (`selected`): done or deliberate drop, closed_ms >= since_ms."""
     return {row[0] for row in conn.execute(
-        "SELECT task_id FROM task_closes WHERE status IN ('done', 'dropped') AND closed_ms >= ?",
+        "SELECT task_id FROM task_closes "
+        "WHERE (status = 'done' OR (status = 'dropped' AND NOT decayed)) AND closed_ms >= ?",
         (since_ms,))}
 
 

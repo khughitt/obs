@@ -65,6 +65,8 @@ def _investigations(investigations, paths, members):
 def _reason(task, members, windows):
     if task['lane']:
         return 'lane'
+    if task['status'] == 'dropped' and task.get('decayed'):
+        return 'decayed'
     if task['status'] in ('dropped', 'moved'):
         return task['status']
     if (task['source'] or '').startswith(metadata.SOURCE):

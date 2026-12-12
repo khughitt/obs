@@ -249,7 +249,8 @@ class Policy(unittest.TestCase):
                ('demo-000002',{'status':'dropped'},'dropped'),
                ('demo-000003',{'status':'moved'},'moved'),
                ('demo-000004',{'source':'obs:postmortem:'+A},'generated_investigation'),
-               ('demo-000005',{'every':'1w'},'recurring')]
+               ('demo-000005',{'every':'1w'},'recurring'),
+               ('demo-000006',{'status':'dropped','decayed':1},'decayed')]
         for n,(key,fields,reason) in enumerate(cases,1):
             task(self.conn,key,**fields)
             session(self.conn,n,key,((0,10*HOUR),))
