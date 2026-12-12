@@ -49,7 +49,8 @@ gates AS MATERIALIZED (
 ), selected AS MATERIALIZED (
   SELECT t.* FROM task_closes t, report_params p
   WHERE (p.task_id IS NOT NULL AND t.task_id = p.task_id
-         OR p.task_id IS NULL AND (p.any_status OR t.status IN ('done', 'dropped')))
+         OR p.task_id IS NULL AND (p.any_status OR t.status = 'done'
+                                   OR (t.status = 'dropped' AND NOT t.decayed)))
     AND (p.project IS NULL OR t.project = p.project)
     AND (p.since_ms IS NULL OR t.closed_ms >= p.since_ms)
 ), descendants(root_id, member_id) AS (

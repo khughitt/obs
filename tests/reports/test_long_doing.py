@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from obs.index import db
 from obs.reports import runner
+from obs.work import join
 from support.dashboard_fixtures import _insert, add_event, add_file, add_session
 
 
@@ -151,3 +152,49 @@ class LongDoingTests(unittest.TestCase):
         self.task('demo-a', age=30, parent='demo-b')
         self.task('demo-b', age=30, parent='demo-a')
         self.assertEqual({r['task_id'] for r in self.rows()}, {'demo-a', 'demo-b'})
+
+    def test_decayed_prerequisite_and_child_read_as_not_closed(self):
+        receipt = 'decayed: was todo; class default; lifetime 30d; last attention 2026-08-01'
+        decayed_show = {
+            'task': {'id': 'demo-decayed', 'title': 'Decayed prereq', 'status': 'dropped',
+                     'tags': ['decayed'], 'created': '1970-01-01T00:00:00Z',
+                     'updated': '1970-03-01T00:00:00Z',
+                     'notes': [{'at': '1970-01-01T00:00:00Z', 'by': 'add', 'text': 'created'},
+                               {'at': '1970-03-01T00:00:00Z', 'by': 'decay', 'text': receipt}]},
+        }
+        deliberate_show = {
+            'task': {'id': 'demo-deliberate', 'title': 'Deliberate drop', 'status': 'dropped',
+                     'created': '1970-01-01T00:00:00Z', 'updated': '1970-03-01T00:00:00Z',
+                     'notes': [{'at': '1970-01-01T00:00:00Z', 'by': 'add', 'text': 'created'},
+                               {'at': '1970-03-01T00:00:00Z', 'by': 'drop', 'text': 'dropped'}]},
+        }
+        confirmed_show = {
+            'task': {'id': 'demo-confirmed', 'title': 'Confirmed drop', 'status': 'dropped',
+                     'created': '1970-01-01T00:00:00Z', 'updated': '1970-03-02T00:00:00Z',
+                     'notes': [{'at': '1970-01-01T00:00:00Z', 'by': 'add', 'text': 'created'},
+                               {'at': '1970-03-01T00:00:00Z', 'by': 'decay', 'text': receipt},
+                               {'at': '1970-03-02T00:00:00Z', 'by': 'edit', 'text': 'decay confirmed'}]},
+        }
+        for payload in (decayed_show, deliberate_show, confirmed_show):
+            rec, evs, _ = join.task_index_rows(payload, NOW, '/c')
+            db.replace_task(self.conn, rec, evs, [])
+
+        for name, dep in (('waits-decayed', 'demo-decayed'),
+                          ('cleared-deliberate', 'demo-deliberate'),
+                          ('cleared-confirmed', 'demo-confirmed')):
+            self.task('demo-' + name, depends=json.dumps([dep]))
+            self.park('demo-' + name)
+
+        self.task('demo-parent-decayed-child', age=20)
+        self.task('demo-decayed-child', parent='demo-parent-decayed-child',
+                  status='dropped', root_status='dropped', decayed=1)
+
+        rows = {r['task_id']: r for r in self.rows()}
+        self.assertEqual((rows['demo-waits-decayed']['depends_closed'],
+                          rows['demo-waits-decayed']['inferred_shape']), (0, 'agent-wait'))
+        self.assertEqual((rows['demo-cleared-deliberate']['depends_closed'],
+                          rows['demo-cleared-deliberate']['inferred_shape']), (1, 'wake-met'))
+        self.assertEqual((rows['demo-cleared-confirmed']['depends_closed'],
+                          rows['demo-cleared-confirmed']['inferred_shape']), (1, 'wake-met'))
+        self.assertEqual((rows['demo-parent-decayed-child']['open_children'],
+                          rows['demo-parent-decayed-child']['inferred_shape']), (1, 'silent'))

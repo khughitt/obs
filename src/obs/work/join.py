@@ -29,7 +29,7 @@ REASONS = {"review", "decision", "approval", "environment", "dependency", "sessi
            "capability", "quiet"}
 OPEN_STATUSES = {"idea", "todo", "doing", "blocked", "shelved"}
 CLOSED_STATUSES = {"done", "dropped"}
-CLOSE_TEXTS = {"done", "dropped"}
+CLOSE_TEXTS = {"done", "dropped", "decay confirmed"}
 RECURRING_RE = re.compile(r"completed; next due \d{4}-\d{2}-\d{2}")
 # The recipe runs to the first `): `: a pin summary may hold `)` in a watched path, but
 # neither a ref, a path nor a project prefix can hold a colon followed by a space.
@@ -67,12 +67,12 @@ TREE_RE = re.compile(r"tree:([0-9a-f]{40})")
 
 # The version of the task evidence task_index_rows derives; bump it whenever that
 # derivation changes, so `obs index` re-reads records it would otherwise skip.
-EVIDENCE_VERSION = 10  # 2: close events carry their kind in `state`; 3: task mentions;
+EVIDENCE_VERSION = 11  # 2: close events carry their kind in `state`; 3: task mentions;
                        # 4: a recurrence's cadence, last completion and due time;
                        # 5: curate-docs review, resolution and confirmation notes;
                        # 6: task source and lane eligibility; 7: note sessions and occurrences;
                        # 8: main status, dependencies and park dates; 9: `tools:` declarations;
-                       # 10: one-time deferral dates
+                       # 10: one-time deferral dates; 11: decayed drops and decay confirmations
 
 
 def normalize_session(value: str, harness: str | None) -> str | None:
@@ -134,8 +134,16 @@ def _marker(text: str):
     return None, {}
 
 
+def is_decayed(task: dict) -> bool:
+    """Whether a task record is decayed: `status == 'dropped'` and tagged `decayed`."""
+    tags = task.get("tags") or ()
+    return task.get("status") == "dropped" and "decayed" in tags
+
+
 def _close_kind(text: str) -> str:
     """A close's kind: only `done` is an eligible close of work."""
+    if text == "decay confirmed":
+        return "dropped"
     if text in CLOSE_TEXTS:
         return text
     if RECURRING_RE.fullmatch(text):
@@ -310,6 +318,9 @@ def task_index_rows(show: dict, indexed_at_ms: int, checkout) -> tuple[dict, lis
     depends = task.get("depends", [])
     if not isinstance(depends, list) or any(not _text(value) for value in depends):
         raise ValueError("invalid task dependencies")
+    tags = task.get("tags", [])
+    if not isinstance(tags, list) or any(not _text(value) for value in tags):
+        raise ValueError("invalid task tags")
     task_id = task["id"]
     prefix, separator, _ = task_id.rpartition("-")
     if not separator or not prefix:
@@ -432,6 +443,7 @@ def task_index_rows(show: dict, indexed_at_ms: int, checkout) -> tuple[dict, lis
         "spec": task.get("spec"), "plan": task.get("plan"), "evidence_version": EVIDENCE_VERSION,
         "every": every, "last_done_ms": last_done_ms, "due_ms": due_ms,
         "defer_ms": epoch_ms(f"{defer}T00:00:00Z") if defer is not None else None,
+        "decayed": is_decayed(task),
         "source": task.get("source"), "lane": task.get("lane", False),
         "depends": json.dumps(depends),
     }
@@ -491,6 +503,9 @@ def normalize_task(show: dict, store: dict, store_ref: str) -> dict:
             or task.get("status") not in OPEN_STATUSES | CLOSED_STATUSES
             or not isinstance(task.get("notes", []), list)):
         raise ValueError("invalid task record")
+    tags = task.get("tags", [])
+    if not isinstance(tags, list) or any(not _text(value) for value in tags):
+        raise ValueError("invalid task tags")
     _validate_store(store, store_ref)
     task_id = task["id"]
     claim = _entry(store, "claims", task_id, ("owner", "session", "host", "worktree", "started", "seen"),
@@ -533,7 +548,8 @@ def normalize_task(show: dict, store: dict, store_ref: str) -> dict:
     if gate is not None:
         evidence.append(gate["source"])
     return {
-        "id": task_id, "status": task["status"], "open": is_open, "started": started,
+        "id": task_id, "status": task["status"], "decayed": is_decayed(task),
+        "open": is_open, "started": started,
         "started_at": epoch_ms(task["started"]) if "started" in task else None,
         "park": park, "claim": claim, "session_key": session_key,
         "harness_session_source": source, "host": location["host"],

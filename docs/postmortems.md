@@ -108,7 +108,7 @@ No hook runs these commands, and file mode does not refresh the index or write c
 
 The trigger is ordinary-window activity after C, off-task exclusions and earlier
 masks, **strictly greater than H**. Leaves and planned parents may qualify; lanes,
-recurrences, dropped/moved records, generated investigations and ideas without
+recurrences, dropped/decayed/moved records, generated investigations and ideas without
 windows do not. Direct/unassessed parents remain report-only. Candidates are deepest
 first, then canonical ID. Dry comparison simulates successful filings in that order.
 

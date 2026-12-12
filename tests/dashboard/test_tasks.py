@@ -3,10 +3,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from obs.index import db
 from obs.views import calendar, holders
 from obs.dashboard import snapshot
 from obs.reports import runner
 from obs.views import apply
+from obs.work import join
 from support.dashboard_fixtures import (NOW, TZ, add_event, add_file, add_session, add_task,
                                 add_turn, ms, open_fixture, tasks_fixture)
 
@@ -166,3 +168,63 @@ class Tasks(unittest.TestCase):
         self.assertNotIn("a-00000g", roots)
         task_idx = columns.index("task_id")
         self.assertEqual([r for r in rows if r[task_idx] in roots], direct)
+
+    def test_decayed_drops_are_excluded_from_close_counts_until_confirmed(self):
+        c = self.conn
+        receipt = "decayed: was todo; class default; lifetime 30d; last attention 2026-08-01"
+        fixtures = [
+            # Decayed record (no prior close)
+            {"task": {"id": "a-000010", "title": "Decayed", "status": "dropped", "tags": ["decayed"],
+                      "created": "2026-08-01T10:00:00Z", "updated": "2026-09-21T15:00:00Z",
+                      "notes": [{"at": "2026-08-01T10:00:00Z", "by": "add", "text": "created"},
+                                {"at": "2026-09-21T15:00:00Z", "by": "decay", "text": receipt}]}},
+            # Decayed record that previously had a deliberate close before reopening and decaying
+            {"task": {"id": "a-000011", "title": "Reopened then decayed", "status": "dropped",
+                      "tags": ["decayed"],
+                      "created": "2026-08-01T10:00:00Z", "updated": "2026-09-21T16:00:00Z",
+                      "notes": [{"at": "2026-08-01T10:00:00Z", "by": "add", "text": "created"},
+                                {"at": "2026-09-19T12:00:00Z", "by": "drop", "text": "dropped"},
+                                {"at": "2026-09-21T16:00:00Z", "by": "decay", "text": receipt}]}},
+            # Deliberate drop
+            {"task": {"id": "a-000012", "title": "Deliberate drop", "status": "dropped",
+                      "created": "2026-08-01T10:00:00Z", "updated": "2026-09-21T15:00:00Z",
+                      "notes": [{"at": "2026-08-01T10:00:00Z", "by": "add", "text": "created"},
+                                {"at": "2026-09-21T15:00:00Z", "by": "drop", "text": "dropped"}]}},
+            # Confirmed decayed drop (--rm-tag decayed)
+            {"task": {"id": "a-000013", "title": "Confirmed drop", "status": "dropped",
+                      "created": "2026-08-01T10:00:00Z", "updated": "2026-09-22T15:00:00Z",
+                      "notes": [{"at": "2026-08-01T10:00:00Z", "by": "add", "text": "created"},
+                                {"at": "2026-09-21T15:00:00Z", "by": "decay", "text": receipt},
+                                {"at": "2026-09-22T15:00:00Z", "by": "edit", "text": "decay confirmed"}]}},
+        ]
+        for payload in fixtures:
+            rec, evs, _ = join.task_index_rows(payload, NOW, "/c")
+            db.replace_task(c, rec, evs, [])
+
+        apply.apply_views(c, now_ms=NOW, declarations=DECLARATIONS)
+        with apply.frozen_turn_owners(c, declarations=DECLARATIONS):
+            tables = {"task_usage": snapshot.facts(c, "task_usage", declarations=DECLARATIONS),
+                      "task_diagnostics": snapshot.task_diagnostics(c)}
+            tables["tasks"] = snapshot.tasks(c, tables)
+            stages = dicts(snapshot.task_stages(c, self.win, tables, snapshot.cost_rows(c, NOW)))
+
+        roots = snapshot.closed_roots(c, self.win["start_ms"])
+        added_roots = roots & {"a-000010", "a-000011", "a-000012", "a-000013"}
+        self.assertEqual(added_roots, {"a-000012", "a-000013"})
+        self.assertEqual({r["task"] for r in stages} & {"a-000010", "a-000011", "a-000012", "a-000013"},
+                         {"a-000012", "a-000013"})
+        # A decay receipt does not pull a decayed task into active dashboard tasks.
+        tasks = {r["task"]: r for r in dicts(tables["tasks"])}
+        self.assertNotIn("a-000010", tasks)
+        # Even if pulled in by an earlier event, closed_ms stays NULL for a decayed record.
+        self.assertIsNone(tasks["a-000011"]["closed_ms"])
+        self.assertIsNotNone(tasks["a-000012"]["closed_ms"])
+        self.assertIsNotNone(tasks["a-000013"]["closed_ms"])
+
+        # Default cost view without since_ms also excludes decayed drops, while --task still works.
+        columns, unwindowed = self.view_rows()
+        task_idx = columns.index("task_id")
+        unwindowed_ids = {r[task_idx] for r in unwindowed} & {"a-000010", "a-000011", "a-000012", "a-000013"}
+        self.assertEqual(unwindowed_ids, {"a-000012", "a-000013"})
+        _, explicit = self.view_rows(task_id="a-000010")
+        self.assertEqual({r[task_idx] for r in explicit}, {"a-000010"})

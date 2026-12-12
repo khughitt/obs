@@ -4,7 +4,7 @@ CREATE TEMP VIEW long_doing AS
 WITH RECURSIVE children AS (
   SELECT parent, COUNT(*) AS indexed_children,
          SUM(missing_since_ms IS NOT NULL) AS missing_children,
-         SUM(status NOT IN ('done', 'dropped')) AS open_children
+         SUM(status NOT IN ('done', 'dropped') OR (status = 'dropped' AND decayed = 1)) AS open_children
   FROM task_records WHERE parent IS NOT NULL GROUP BY parent
 ), selected AS MATERIALIZED (
   SELECT r.*, q.now_ms,
@@ -52,7 +52,8 @@ WITH RECURSIVE children AS (
                            WHERE t.task_id IS NULL OR t.missing_since_ms IS NOT NULL) THEN NULL
               ELSE NOT EXISTS (SELECT 1 FROM json_each(r.depends) d
                                JOIN task_records t ON t.task_id = d.value
-                               WHERE t.status NOT IN ('done', 'dropped')) END AS depends_closed,
+                               WHERE t.status NOT IN ('done', 'dropped')
+                                  OR (t.status = 'dropped' AND t.decayed = 1)) END AS depends_closed,
          CASE WHEN r.has_children THEN r.open_children = 0 END AS children_closed
   FROM selected r LEFT JOIN tree_activity a ON a.root_id = r.task_id
   LEFT JOIN lifecycle e ON e.task_id = r.task_id AND e.ordinal = 1 AND e.kind = 'park'
