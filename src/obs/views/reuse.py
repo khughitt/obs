@@ -4,7 +4,8 @@ naming everything the rows depend on. The store is recoverable data, never the o
 anything; only `obs dashboard build` writes it, and no other subsystem opens it.
 
 `freeze` is the build's owner phase with the store (spec §5.5): from a current store it
-recomputes only the sessions the RULES reach and updates the store in place."""
+updates the bookkeeping for the changed files, recomputes only the sessions the RULES reach
+and updates the store in place."""
 
 import contextlib
 import hashlib
@@ -51,7 +52,7 @@ CHANGED = ("CREATE TEMP TABLE reuse_changed_{table} AS "
 # The temp tables of a warm build besides the resolution's stages, dropped before it commits.
 WARM_TABLES = (*(f"reuse_current_{table}" for table in INPUTS),
                *(f"reuse_changed_{table}" for table in CURRENT),
-               "reuse_changed_file_sessions", "reuse_dirty")
+               "reuse_changed_file_sessions", "reuse_changed_sessions", "reuse_dirty")
 
 
 class Defect(Exception):
@@ -190,7 +191,7 @@ def group(conn, sessions):
 
 def _rules():
     """The rule statements of spec §5.3 (the Key rule is the store's status), in order."""
-    names = ("file", "linkage", "windows", "ancestry", "stage_intervals", "dispatch")
+    names = ("file", "group", "linkage", "windows", "ancestry", "stage_intervals", "dispatch")
     return {name: _statement(f"rule_{name}") for name in names}
 
 
@@ -199,10 +200,12 @@ def _rules():
 RULES = _rules()
 
 
-def _report(mode, reason, *, dirty_sessions=None, recomputed_owner_rows=None, error=None):
+def _report(mode, reason, *, dirty_sessions=None, recomputed_owner_rows=None, largest_group=None,
+            error=None):
     """The `reuse` report of a build (the plan's report table)."""
     return {"mode": mode, "reason": reason, "dirty_sessions": dirty_sessions,
-            "recomputed_owner_rows": recomputed_owner_rows, "error": error}
+            "recomputed_owner_rows": recomputed_owner_rows, "largest_group": largest_group,
+            "error": error}
 
 
 def defect_report(error):
@@ -227,22 +230,41 @@ def _from_scratch(conn, now_ms, digest, declarations):
     apply.release_owner_stages(conn)
 
 
+def _largest_group(conn):
+    """The size of the largest partner group among the sessions the changed files carry (a
+    session without a partner is a group of one); 0 when no file changed."""
+    largest, seen = 0, set()
+    for seed in conn.execute("SELECT harness, session_id FROM temp.reuse_changed_sessions").fetchall():
+        if seed not in seen:
+            members = group(conn, [seed])
+            seen.update(members)
+            largest = max(largest, len(members))
+    return largest
+
+
 def _warm(conn, declarations):
     """Spec §5.5 steps 4 to 8 for owners: diff each stored input against the current one,
-    collect the sessions the RULES reach, resolve them, and replace their stored owner rows,
-    the changed files' stored session ids and every other stored input. Returns the number of
-    dirty sessions and of owner rows resolved for them."""
+    update the bookkeeping for the changed files, collect the sessions the RULES reach,
+    resolve them, and replace their stored owner rows, the changed files' stored session ids
+    and every other stored input. Returns the number of dirty sessions, of owner rows resolved
+    for them, and the size of the largest partner group the changed files reach."""
     apply.owner_inputs(conn, declarations=declarations)
     for table in INPUTS:
         conn.execute(f"CREATE TEMP TABLE reuse_current_{table} AS {_statement(table)}")
     for table, source in CURRENT.items():
         conn.execute(CHANGED.format(table=table, source=source))
     conn.execute(f"CREATE TEMP TABLE reuse_changed_file_sessions AS {_statement('changed_file_sessions')}")
+    # The File rule's sessions, read before replace.sql updates the stored session ids: the
+    # seeds of the Group rule and of the report's largest group
+    conn.execute(f"CREATE TEMP TABLE reuse_changed_sessions AS {_statement('rule_file')}")
+    for statement in _statements(SQL / "changed_bookkeeping.sql"):
+        conn.execute(statement)
     conn.execute("CREATE TEMP TABLE reuse_dirty (harness TEXT NOT NULL, session_id TEXT NOT NULL, "
                  "PRIMARY KEY (harness, session_id))")
     for statement in RULES.values():
         conn.execute(f"INSERT OR IGNORE INTO temp.reuse_dirty (harness, session_id) {statement}")
     dirty = conn.execute("SELECT harness, session_id FROM temp.reuse_dirty").fetchall()
+    largest = _largest_group(conn)
     apply.owner_rows(conn, dirty)
     recomputed = conn.execute(f"SELECT COUNT(*) FROM temp.{apply.FROZEN}").fetchone()[0]
     for statement in _statements(SQL / "replace.sql"):
@@ -253,7 +275,7 @@ def _warm(conn, declarations):
     apply.release_owner_stages(conn)
     for table in (*WARM_TABLES, apply.FROZEN):
         conn.execute(f"DROP TABLE temp.{table}")
-    return len(dirty), recomputed
+    return len(dirty), recomputed, largest
 
 
 def freeze(conn, state_dir, now_ms, *, declarations, store):
@@ -286,8 +308,9 @@ def freeze(conn, state_dir, now_ms, *, declarations, store):
     with _defects():
         found = status(conn, digest)
         if found == "current":
-            dirty, recomputed = _warm(conn, declarations)
-            report = _report("warm", None, dirty_sessions=dirty, recomputed_owner_rows=recomputed)
+            dirty, recomputed, largest = _warm(conn, declarations)
+            report = _report("warm", None, dirty_sessions=dirty, recomputed_owner_rows=recomputed,
+                             largest_group=largest)
             source = f"{SCHEMA}.turn_owner_rows"
         else:
             _from_scratch(conn, now_ms, digest, declarations)

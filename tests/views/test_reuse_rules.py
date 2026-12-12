@@ -20,7 +20,7 @@ from support.reuse_fixtures import (
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from snapshot_bench import CURSOR_CEILING, explain_cursors  # noqa: E402
 
-RULE_NAMES = ("file", "linkage", "windows", "ancestry", "stage_intervals", "dispatch")
+RULE_NAMES = ("file", "group", "linkage", "windows", "ancestry", "stage_intervals", "dispatch")
 # The stored inputs and how a fresh connection derives each from the index.
 DERIVED = {"files": "SELECT file_id, indexed_at_ms FROM main.files",
            "session_copies": "SELECT file_id, harness, session_id, parent_session, subagent FROM main.sessions",
@@ -39,6 +39,40 @@ def store_tables(path):
         return {name: rows(conn, f'SELECT * FROM "{name}"') for name in names}
     finally:
         conn.close()
+
+
+def explain_warm(test, conn, freeze):
+    """Run `freeze` (a warm one) on `conn` and explain every statement it ran that reads or
+    writes the store or a warm build's temp table, with every table still in place: {statement:
+    query plan details} and {statement: cursors}."""
+    seen, plans, cursors = [], {}, {}
+    release = apply.release_owner_stages
+
+    def explain(conn):
+        conn.set_trace_callback(None)
+        for statement in seen:
+            body = re.sub(r"^\s*CREATE TEMP TABLE \w+ AS\s*", "", statement)
+            head = re.sub(r"^(?:--[^\n]*\n|\s)*", "", body).split(None, 1)[0].upper()
+            if re.search(r"\breuse[._]", statement) and head in ("SELECT", "WITH", "INSERT", "DELETE"):
+                plans[statement] = [row[3] for row in conn.execute("EXPLAIN QUERY PLAN " + body)]
+                cursors[statement] = explain_cursors(conn.execute("EXPLAIN " + body))
+        release(conn)
+
+    conn.set_trace_callback(seen.append)
+    with patch.object(apply, "release_owner_stages", explain):
+        test.assertEqual(freeze(conn)["mode"], "warm")
+    return plans, cursors
+
+
+def assert_unscanned(test, plans, cursors):
+    """No explained statement scans turns, tool_calls or the stored owner rows (under any alias),
+    and each stays under test_depth's cursor ceiling."""
+    for statement, plan in plans.items():
+        aliases = set(UNSCANNED) | set(re.findall(
+            rf"\b(?:FROM|JOIN)\s+(?:\w+\.)?(?:{'|'.join(UNSCANNED)})\s+(?:AS\s+)?(\w+)", statement))
+        scans = [d for d in plan if (m := re.match(r"SCAN (?:\w+\.)?(\w+)", d)) and m.group(1) in aliases]
+        test.assertEqual(scans, [], f"{statement}\n{plan}")
+    test.assertEqual({s: n for s, n in cursors.items() if n > CURSOR_CEILING}, {})
 
 
 class Fixture(unittest.TestCase):
@@ -121,16 +155,17 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(run(self, SEQUENCES["nothing changed"],
                              after_build=lambda state, report: reports.append(report)), [])
         self.assertEqual(reports[1], {"mode": "warm", "reason": None, "dirty_sessions": 0,
-                                      "recomputed_owner_rows": 0, "error": None})
+                                      "recomputed_owner_rows": 0, "largest_group": 0, "error": None})
         self.assertEqual(reports[0], {"mode": "from_scratch", "reason": "no_store", "dirty_sessions": None,
-                                      "recomputed_owner_rows": None, "error": None})
+                                      "recomputed_owner_rows": None, "largest_group": None, "error": None})
 
     def test_a_warm_build_counts_what_it_recomputed(self):
         reports = []
         self.assertEqual(run(self, SEQUENCES["file: turns appended"],
                              after_build=lambda state, report: reports.append(report)), [])
-        # The subagent's file reaches the subagent alone; it holds three responses now
-        self.assertEqual((reports[1]["dirty_sessions"], reports[1]["recomputed_owner_rows"]), (1, 3))
+        # The subagent's file reaches the subagent alone, a group of one; it holds three responses now
+        self.assertEqual((reports[1]["dirty_sessions"], reports[1]["recomputed_owner_rows"],
+                          reports[1]["largest_group"]), (1, 3, 1))
 
     def test_a_warm_build_leaves_the_stored_inputs_equal_to_the_index(self):
         checked = []
@@ -183,7 +218,7 @@ class IndexRunTests(Fixture):
                     report = self.freeze(conn)
                     self.assertEqual(report, {"mode": "from_scratch", "reason": "index_run_active",
                                               "dirty_sessions": None, "recomputed_owner_rows": None,
-                                              "error": None})
+                                              "largest_group": None, "error": None})
                     self.assertEqual([name for _, name, _ in conn.execute("PRAGMA database_list")], ["main", "temp"])
                     self.assertEqual(rows(conn, "SELECT * FROM turn_owners"), scratch_build(self.state)[0])
                     self.assertEqual(self.store.read_bytes(), stored)
@@ -271,33 +306,11 @@ class FreezeTests(Fixture):
     def test_each_rule_statement_starts_from_the_changed_rows(self):
         """No statement the warm path runs on the store scans turns, tool_calls or the stored
         owner rows, and each stays under test_depth's cursor ceiling."""
-        conn = self.connection()
-        seen, plans, cursors = [], {}, {}
-        release = apply.release_owner_stages
-
-        def explain(conn):
-            # Every table the warm path made is still in place here
-            conn.set_trace_callback(None)
-            for statement in seen:
-                body = re.sub(r"^\s*CREATE TEMP TABLE \w+ AS\s*", "", statement)
-                head = re.sub(r"^(?:--[^\n]*\n|\s)*", "", body).split(None, 1)[0].upper()
-                if re.search(r"\breuse[._]", statement) and head in ("SELECT", "WITH", "INSERT", "DELETE"):
-                    plans[statement] = [row[3] for row in conn.execute("EXPLAIN QUERY PLAN " + body)]
-                    cursors[statement] = explain_cursors(conn.execute("EXPLAIN " + body))
-            release(conn)
-
-        conn.set_trace_callback(seen.append)
-        with patch.object(apply, "release_owner_stages", explain):
-            self.assertEqual(self.freeze(conn)["mode"], "warm")
+        plans, cursors = explain_warm(self, self.connection(), self.freeze)
         for name, statement in reuse.RULES.items():
             self.assertTrue([s for s in plans if statement.strip() in s], f"rule {name} was not explained")
         self.assertTrue([s for s in plans if "DELETE FROM reuse.turn_owner_rows" in s])
-        for statement, plan in plans.items():
-            aliases = set(UNSCANNED) | set(re.findall(
-                rf"\b(?:FROM|JOIN)\s+(?:\w+\.)?(?:{'|'.join(UNSCANNED)})\s+(?:AS\s+)?(\w+)", statement))
-            scans = [d for d in plan if (m := re.match(r"SCAN (?:\w+\.)?(\w+)", d)) and m.group(1) in aliases]
-            self.assertEqual(scans, [], f"{statement}\n{plan}")
-        self.assertEqual({s: n for s, n in cursors.items() if n > CURSOR_CEILING}, {})
+        assert_unscanned(self, plans, cursors)
 
     def test_an_error_before_the_commit_is_a_defect_and_changes_no_stored_row(self):
         stored = store_tables(self.store)
@@ -338,7 +351,7 @@ class FreezeTests(Fixture):
         except reuse.Defect as defect:
             caught = defect
         expected = {"mode": "from_scratch", "reason": "defect", "dirty_sessions": None,
-                    "recomputed_owner_rows": None,
+                    "recomputed_owner_rows": None, "largest_group": None,
                     "error": {"type": "OperationalError", "message": "database or disk is full"}}
         self.assertEqual(reuse.defect_report(caught), expected)
         self.assertEqual(reuse.defect_report(original), expected)

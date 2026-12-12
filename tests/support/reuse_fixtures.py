@@ -4,12 +4,14 @@ with windows and gates, and an unrelated task open beside them.
 
 SEQUENCES holds named change sequences (build, change the index, build warm) and `run` replays
 one, comparing every build with a from-scratch freeze of the same index (spec §6 items 2 and
-7); Task 7 replays the same sequences through the snapshot."""
+7); `random_sequence` makes a fixed-seed sequence of the same kinds of change (item 8). Task 7
+replays both through the snapshot."""
 
 import copy
 import dataclasses
 import json
 import os
+import random
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -214,6 +216,43 @@ def _record_d(conn):
     name_in_prompt(conn, D)
 
 
+# Group (spec §5.3): partner pairs, from shared turns of a response or shared call ids
+
+
+def _a2_copied_into_the_lower_file(conn):
+    """The controller's file (1, lower than the subagent's 2) is read again and holds a2 under
+    the controller's session id: its copy is now the lowest, so a2's owner row moves."""
+    turn(conn, 1, CTL, "a2", 26)
+    restamp(conn, 1)
+
+
+def _r2_copied_into_a_higher_file(conn):
+    """A copy of the subagent in a new file (4) holds r2: the controller's copy in file 1 stays
+    the lowest, so no owner row changes, but the two sessions are now partners."""
+    add_copy(conn, 4, CC, AGENT, parent=CTL, subagent=1)
+    turn(conn, 4, AGENT, "r2", 25)
+
+
+def _r2_removed_from_the_lower_file(conn):
+    conn.execute("DELETE FROM turns WHERE file_id = 1 AND response_id = 'r2'")
+    restamp(conn, 1)
+
+
+def _q1_named_by_the_controller(conn):
+    add_call(conn, 1, CC, CTL, "q1", "kq", at(1))
+    restamp(conn, 1)
+
+
+def _q1_arrives_beside_its_call(conn):
+    turn(conn, 1, CTL, "q1", 40)
+    restamp(conn, 1)
+
+
+def _kq_removed(conn):
+    conn.execute("DELETE FROM tool_calls WHERE file_id = 1 AND call_id = 'kq'")
+    restamp(conn, 1)
+
+
 def _prompts_unavailable():
     declarations = copy.deepcopy(DECLARATIONS)
     declarations[CC]["fields"]["calls[].prompt"]["provenance"] = []
@@ -230,6 +269,18 @@ SEQUENCES = {
     "file: a file gone": Sequence("file", (Step("file 4 gone", _file_gone),), prepare=_two_copies_of_a5),
     "file: a row whose session id has no session row": Sequence("file", (
         Step("a2 copied into the controller's file", _copy_without_a_session_row),)),
+    # Group
+    "group: a response copied into a lower file under another session id": Sequence("group", (
+        Step("a2 copied into the controller's file", _a2_copied_into_the_lower_file),)),
+    "group: a response copied into a higher file under another session id": Sequence("group", (
+        Step("r2 copied into a higher file of the subagent", _r2_copied_into_a_higher_file),
+        Step("the controller's file rewritten without r2", _r2_removed_from_the_lower_file))),
+    "group: a call without a turn in its file gains one, then goes": Sequence(None, (
+        Step("the controller's call kq names q1, which no file holds", _q1_named_by_the_controller),
+        Step("q1 arrives in the controller's file", _q1_arrives_beside_its_call),
+        Step("q1 removed again", lambda c: (c.execute("DELETE FROM turns WHERE file_id = 1 AND response_id = 'q1'"),
+                                            restamp(c, 1))),
+        Step("kq removed", _kq_removed))),
     # Linkage
     "linkage: a subagent's parent arriving after the subagent": Sequence("linkage", (
         Step("the controller's session row arrives", _parent_arrives),), prepare=_without_the_parent_session),
@@ -276,6 +327,212 @@ SEQUENCES = {
         Step("nothing changes under the new key"))),
     "nothing changed": Sequence(None, (Step("nothing changes"),)),
 }
+
+
+# ---- Seeded random sequences (spec §6 item 8) ----
+
+B1 = "b1"   # a third Claude Code session, which only random sequences give a file
+# Each Claude Code session a random file copy may hold: its parent and subagent flag
+COPIES = {CTL: (None, 0), AGENT: (CTL, 1), B1: (None, 0)}
+RESPONSES = ("r1", "r2", "a1", "a2", "n1", "n2", "n3")
+CALL_IDS = ("call-a", "k1", "k2", "n-k1", "n-k2")
+# Seeds 3, 4 and 26 move a response's lowest copy between sessions, so their comparison fails
+# without the Group rule (GROUP_SEEDS)
+RANDOM_SEEDS = (1, 2, 3, 4, 5, 26)
+GROUP_SEEDS = (3, 4, 26)
+RANDOM_STEPS = 12
+
+
+def _cc_rows(conn, table, columns):
+    """The Claude Code rows of `table` (the Codex file is never changed), in a fixed order."""
+    return conn.execute(f"SELECT {columns} FROM {table} WHERE harness = ? ORDER BY {columns}", (CC,)).fetchall()
+
+
+class _Nothing(Exception):
+    """The index holds nothing a change applies to."""
+
+
+def _draw(rng, choices):
+    if not choices:
+        raise _Nothing
+    return rng.choice(choices)
+
+
+def _cc_files(conn):
+    return [f for (f,) in conn.execute("SELECT file_id FROM files WHERE harness = ? ORDER BY file_id", (CC,))]
+
+
+def _random_turn_added(conn, rng):
+    """Mostly under a session the file holds a row for, as a file's turns usually are, so a
+    copy of another session's response can take over its owner row."""
+    file_id = rng.choice(_cc_files(conn))
+    own = [sid for (sid,) in conn.execute("SELECT session_id FROM sessions WHERE file_id = ? ORDER BY 1",
+                                          (file_id,))]
+    sid = rng.choice(own if own and rng.random() < 0.75 else sorted(COPIES))
+    held = {r for (r,) in conn.execute("SELECT response_id FROM turns WHERE file_id = ?", (file_id,))}
+    response = rng.choice([r for r in RESPONSES if r not in held] or [f"n-{file_id}-{len(held)}"])
+    turn(conn, file_id, sid, response, rng.randrange(120), output=rng.choice((50, 100, 400)))
+    restamp(conn, file_id)
+    return f"turn {response} of {sid} added to file {file_id}"
+
+
+def _random_turn_removed(conn, rng):
+    file_id, response = _draw(rng, _cc_rows(conn, "turns", "file_id, response_id"))
+    conn.execute("DELETE FROM turns WHERE file_id = ? AND response_id = ?", (file_id, response))
+    restamp(conn, file_id)
+    return f"turn {response} removed from file {file_id}"
+
+
+def _random_call_added(conn, rng):
+    file_id, sid = rng.choice(_cc_files(conn)), rng.choice(sorted(COPIES))
+    held = {c for (c,) in conn.execute("SELECT call_id FROM tool_calls WHERE file_id = ?", (file_id,))}
+    call = rng.choice([c for c in CALL_IDS if c not in held] or [f"n-k-{file_id}-{len(held)}"])
+    response = rng.choice((*RESPONSES, None))
+    add_call(conn, file_id, CC, sid, response, call, at(rng.randrange(120)))
+    restamp(conn, file_id)
+    return f"call {call} of {sid} naming {response} added to file {file_id}"
+
+
+def _random_call_removed(conn, rng):
+    file_id, call = _draw(rng, _cc_rows(conn, "tool_calls", "file_id, call_id"))
+    conn.execute("DELETE FROM tool_calls WHERE file_id = ? AND call_id = ?", (file_id, call))
+    restamp(conn, file_id)
+    return f"call {call} removed from file {file_id}"
+
+
+def _random_call_moved(conn, rng):
+    """A call leaves one file and arrives in another, under any session: a call change across
+    sessions."""
+    file_id, call, response = _draw(rng, _cc_rows(conn, "tool_calls", "file_id, call_id, response_id"))
+    targets = [f for f in _cc_files(conn) if f != file_id and not conn.execute(
+        "SELECT 1 FROM tool_calls WHERE file_id = ? AND call_id = ?", (f, call)).fetchone()]
+    if not targets:
+        return None
+    target, sid = rng.choice(targets), rng.choice(sorted(COPIES))
+    conn.execute("DELETE FROM tool_calls WHERE file_id = ? AND call_id = ?", (file_id, call))
+    add_call(conn, target, CC, sid, response, call, at(rng.randrange(120)))
+    restamp(conn, file_id)
+    restamp(conn, target)
+    return f"call {call} moved from file {file_id} to file {target} under {sid}"
+
+
+def _random_file_added(conn, rng):
+    file_id = conn.execute("SELECT MAX(file_id) + 1 FROM files").fetchone()[0]
+    sid = rng.choice(sorted(COPIES))
+    parent, subagent = COPIES[sid]
+    add_copy(conn, file_id, CC, sid, parent=parent, subagent=subagent)
+    conn.execute("UPDATE files SET indexed_at_ms = ? WHERE file_id = ?", (at(100 + file_id), file_id))
+    return f"file {file_id} holding a copy of {sid} added"
+
+
+def _random_file_gone(conn, rng):
+    added = [f for f in _cc_files(conn) if f > 3]
+    if not added:
+        return None
+    file_id = rng.choice(added)
+    for table in ("turns", "tool_calls", "sessions", "dispatch_prompts", "files"):
+        conn.execute(f"DELETE FROM {table} WHERE file_id = ?", (file_id,))
+    return f"file {file_id} gone"
+
+
+def _random_session_row(conn, rng):
+    """A file read again with a session row it lacked, or without one it had."""
+    file_id, sid = rng.choice(_cc_files(conn)), rng.choice(sorted(COPIES))
+    if conn.execute("DELETE FROM sessions WHERE file_id = ? AND session_id = ?", (file_id, sid)).rowcount:
+        restamp(conn, file_id)
+        return f"the session row of {sid} removed from file {file_id}"
+    parent, subagent = COPIES[sid]
+    add_session(conn, file_id, CC, sid, "demo", at(0), at(120), parent=parent, subagent=subagent)
+    restamp(conn, file_id)
+    return f"a session row of {sid} added to file {file_id}"
+
+
+def _random_linkage(conn, rng):
+    """Post-processing rewrites a copy's linkage without reading its file again."""
+    copies = conn.execute("SELECT file_id, session_id FROM sessions WHERE harness = ? AND session_id <> ? "
+                          "ORDER BY 1, 2", (CC, CTL)).fetchall()
+    if not copies:
+        return None
+    file_id, sid = rng.choice(copies)
+    parent, subagent = rng.choice(((CTL, 1), (CTL, 0), (None, 0), (B1, 1)))
+    conn.execute("UPDATE sessions SET parent_session = ?, subagent = ? WHERE file_id = ? AND session_id = ?",
+                 (parent, subagent, file_id, sid))
+    return f"the copy of {sid} in file {file_id} gets parent {parent}, subagent {subagent}"
+
+
+def _random_window_event(conn, rng):
+    # U's events stay before its Codex window (60 to 90), which keeps x-r1 owned by an open
+    # task, so every build's cost rows hold one with turns
+    task_id = rng.choice((T, U))
+    minute = rng.randrange(120 if task_id == T else 55)
+    kind = rng.choice(("start", "resume", "park", "note"))
+    key = None if kind == "note" else f"{CC}:{rng.choice(sorted(COPIES))}"
+    event(conn, task_id, minute, kind, key)
+    return f"{kind} of {task_id} on {key} at {minute}"
+
+
+def _random_gate(conn, rng):
+    minute, state = rng.randrange(120), rng.choice(("designed", "planned", "implementing", "verified"))
+    event(conn, T, minute, "gate", state=state)
+    return f"a {state} gate on {T} at {minute}"
+
+
+def _random_reparent(conn, rng):
+    present = {t for (t,) in conn.execute("SELECT task_id FROM task_records")}
+    task_id = rng.choice([t for t in (T, X, D) if t in present])
+    parent = rng.choice((P, U, None) if task_id == T else (P, U, T, None))
+    conn.execute("UPDATE task_records SET parent = ? WHERE task_id = ?", (parent, task_id))
+    return f"{task_id} moves under {parent}"
+
+
+def _random_record(conn, rng):
+    """A record the dispatch prompt may name arrives or is removed (it carries no events)."""
+    task_id = rng.choice((X, D))
+    if conn.execute("DELETE FROM task_records WHERE task_id = ?", (task_id,)).rowcount:
+        return f"the record of {task_id} removed"
+    add_task(conn, task_id, "demo")
+    return f"the record of {task_id} added"
+
+
+def _random_dispatch(conn, rng):
+    named = rng.sample((T, U, X, D), rng.randrange(3))
+    name_in_prompt(conn, *named)
+    return f"the dispatch prompt names {named}"
+
+
+# Every kind of change the named sequences make (Tasks 4 and 5), turns drawn more often, since
+# moving a response's lowest copy is what the Group rule exists for. A change that finds
+# nothing to apply to (returns None or raises _Nothing) changes nothing, and another is drawn.
+CHANGES = (_random_turn_added, _random_turn_added, _random_turn_added, _random_turn_removed,
+           _random_turn_removed, _random_call_added, _random_call_removed,
+           _random_call_moved, _random_file_added, _random_file_gone, _random_session_row,
+           _random_linkage, _random_window_event, _random_gate, _random_reparent, _random_record,
+           _random_dispatch)
+
+
+def random_sequence(seed, steps=RANDOM_STEPS, log=None):
+    """A sequence of `steps` builds, each after one change drawn by a generator seeded with
+    `seed`. The draws depend on the index as the earlier steps left it, so replaying the
+    sequence on the fixture (prepare reseeds the generator) makes the same changes. `log`
+    collects each step's description."""
+    rng = random.Random(seed)
+    log = [] if log is None else log
+
+    def prepare(conn):
+        rng.seed(seed)
+        log.clear()
+
+    def change(conn):
+        made = None
+        while made is None:
+            try:
+                made = rng.choice(CHANGES)(conn, rng)
+            except _Nothing:
+                pass
+        log.append(made)
+
+    return Sequence(None, tuple(Step(f"seed {seed} step {n}", change) for n in range(1, steps + 1)),
+                    prepare=prepare)
 
 
 # ---- Builds and their comparison ----
