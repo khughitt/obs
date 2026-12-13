@@ -35,6 +35,7 @@ DATA_PATHS = (
     ("obs.reports._usage_cohort", "SQL"),
     ("obs.views.apply", "VIEWS"),
     ("obs.views.apply", "OWNER_STAGES"),
+    ("obs.views.reuse", "SQL"),
     ("obs.dashboard.snapshot", "SQL"),
     ("obs.dashboard.snapshot", "PAGE"),
     ("obs.cleanup._retained", "TASKS_SCHEMAS"),

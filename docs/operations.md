@@ -35,6 +35,28 @@ Subcommand `--help` lists its flags; `--state-dir` belongs before the subcommand
 Task/project reads use the tasks registry. Reports needing tasks or relay require
 those legitimate sources; they do not acquire substitutes from private history.
 
+State directory files beyond the index:
+
+- `index.lock`: held exclusive by one index run; a dashboard build holds it shared and
+  without waiting while it fixes the index state it reads, and resolves from scratch when
+  a run holds it.
+- `dashboard-build.lock`: held exclusive by one `obs dashboard build` from before it
+  touches the reuse store until its page is published. A build that cannot take it is
+  refused with `busy`, naming the holder's pid, publishes nothing and exits 1. Builds on
+  different state directories are not serialized, even when they share an output directory.
+- `dashboard-reuse.sqlite`: the dashboard build's reuse store, mode 0600, one file (a
+  rollback journal, `-journal`, exists only during a commit). It is disposable: it is never
+  the only copy of anything. Removing it, with no build running, makes the next build resolve
+  everything from scratch and write a new one; that is how to force a from-scratch build.
+  The build removes it itself after a defect. See [dashboard](dashboard.md#reuse-between-builds).
+
+`obs dashboard build` exits 0 on success. It exits 1 when a section failed, when another
+build holds the build lock, when the reuse store failed (the snapshot written was built from
+scratch and the store removed) and when the store's daily self-check found a difference (the
+snapshot written is correct and the store was rewritten). A non-zero exit with a published
+snapshot therefore does not mean the snapshot is wrong: stderr and the result's `reuse`
+object say which case it was.
+
 ## Bounded observer collection
 
 ```sh

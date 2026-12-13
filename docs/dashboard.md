@@ -77,6 +77,54 @@ replacing the prior snapshot. A failed section is marked in the new snapshot and
 returns exit 1 while the successful sections remain readable. An older snapshot
 without health tables asks for a rebuild rather than inventing values.
 
+### Reuse between builds
+
+A build resolves response ownership only for the sessions whose inputs changed since the
+previous build and reads the rest from a disposable store, `dashboard-reuse.sqlite` in the
+state directory, which only `obs dashboard build` writes. The snapshot it writes has the
+tables a from-scratch build writes from the same index and clock. Only owners are reused;
+the cost rows are still resolved in full on every build.
+
+The store is valid for one key: a digest of the SQL that defines the ownership, window and
+close results, the cost view and the reuse rules, the index schema version, the harness declarations those
+texts read and the store's format. A store with another key (the first build after such a
+change), no store, or an empty file is written anew from a full resolution. An index run
+holding `index.lock` when the build starts makes the build resolve from scratch without
+opening the store, so the store only ever records a state of the index read outside a run.
+
+The JSON result carries a `reuse` object:
+
+| Field | Meaning |
+| --- | --- |
+| `mode` | `warm` (owners updated in the store) or `from_scratch` |
+| `reason` | `null` when warm; else `no_store`, `key_changed`, `verification_due`, `index_run_active` or `defect` |
+| `dirty_sessions`, `recomputed_owner_rows`, `largest_group` | counts of the sessions recomputed, the owner rows rewritten and the size of the largest partner group among the sessions the changed files carry; `null` when the build did not diff |
+| `verification` | `null`, or the daily self-check's `outcome` (`equal` or `different`), the counts of differing owner rows and bookkeeping entries, and up to ten sessions and tasks that differ |
+| `error` | `null`, or the original error's type and message when `reason` is `defect` |
+
+A `defect` report adds `removal_error`: `null` when the store was removed, else why not.
+
+The self-check runs on the first build at least 24 hours after the store's rows were last
+rebuilt from scratch or checked. A due build runs the warm path, resolves owners from
+scratch, compares the two, checks the stored bookkeeping against a full derivation,
+publishes the from-scratch rows and writes the store anew. Its report is `from_scratch`
+with the reason `verification_due`. The check detects a difference still present on the
+index the due build reads, and the store is right afterwards. It does not report a wrong
+row that an earlier build recomputed for another reason before the check, and when builds
+are late or missed the check is late with them. A difference is a defect in a reuse rule:
+the snapshot written is still correct, the counts and the first differing sessions and
+tasks go to the result and stderr, and the build exits 1.
+
+When the store cannot be read, or any step between attaching it and its commit fails, the
+build closes its connection, removes the store, builds the complete snapshot again from
+scratch with the same clock, publishes it, reports the original error (reason `defect`) and
+exits 1. The next build writes a new store. No snapshot is published from rows the build
+could not account for.
+
+To force a from-scratch build, remove `dashboard-reuse.sqlite` from the state directory (see
+[operations](operations.md)); the build has no option for it. `scripts/snapshot_bench.py`
+benchmarks a warm build with `--store FILE` and `--save-store FILE` (below).
+
 ## Task-associated usage trends
 
 The Usage trends tables describe main sessions with a task start/resume, including
@@ -294,6 +342,20 @@ refuses the run. Each commit runs in a fresh process on one allowed CPU; warm an
 optional file-cold runs precede profiling and query-plan collection. `--analyze`
 adds a separate run on another copy and can be expensive. Start with the bounded
 example, inspect its verdict, then widen only when needed.
+
+A warm build is benchmarked against a reuse store. `--save-store FILE` keeps the store the
+last run leaves (an establishing run leaves one); `--store FILE` makes every run build
+against its own private copy of FILE, so FILE is never modified and every run starts from
+the same stored state. Each run's record carries the build's `reuse` report. A `--store`
+run is accepted only when its report is `warm`, or `from_scratch` with the reason
+`verification_due` and the outcome `equal` (a due build continues with the from-scratch
+rows); any other report lists the run under `reuse_not_accepted` and fails the verdict, since
+a fallback to from scratch gives the same tables hash by design. A store run takes the index
+lock in the copy's directory, so that directory must be private (mode 700): `--copy-to`
+makes it so, and a store run on an `--index-copy` directory that is not private is refused.
+A tree whose `snapshot` takes no `store` parameter refuses both options. The profile and
+plans runs file the reuse steps under `reuse.freeze`, so the owner phase's seconds and
+virtual-machine steps can be read.
 
 The benchmark uses Linux CPU affinity. It times the snapshot computation,
 excluding the static page write.

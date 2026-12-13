@@ -9,7 +9,8 @@ import sys
 import time
 
 from obs.dashboard import health_view, render, snapshot
-from obs.views import style
+from obs.index import lock
+from obs.views import reuse, style
 from obs.commands import _output
 from obs.decoder import DecoderError
 from obs.harness import metadata
@@ -25,6 +26,25 @@ def summary_usage_error(detail: str) -> int:
 CHECKOUT = Path(__file__).resolve().parents[3]
 
 
+def _store_failure(report):
+    """The kind and the line for stderr when the build's reuse report fails it (reuse.failed):
+    the store's original error, or the daily check's counts and first sessions and tasks. The
+    snapshot is from scratch in both cases."""
+    if report["reason"] == "defect":
+        error, removal = report["error"], report["removal_error"]
+        tail = ("the store was removed" if removal is None else
+                f"the store could not be removed ({removal['type']}: {removal['message']})")
+        return "reuse_defect", (f"the reuse store failed ({error['type']}: {error['message']}); "
+                                f"the snapshot was built from scratch and {tail}")
+    check = report["verification"]
+    sessions = ", ".join(f"{harness}:{session}" for harness, session in check["sessions"]) or "none"
+    return "reuse_verification", (
+        f"the reuse store's daily check found {check['owner_rows']} owner rows and "
+        f"{check['bookkeeping']} bookkeeping entries different (sessions: {sessions}; tasks: "
+        f"{', '.join(check['tasks']) or 'none'}); the snapshot was built from scratch and the "
+        "store rewritten")
+
+
 def run(args, mode: str) -> int:
     try:
         state_dir = state.state_dir(args)
@@ -37,6 +57,8 @@ def run(args, mode: str) -> int:
                                      lore_context_receipt=args.lore_context_receipt,
                                      lore_context_seal=args.lore_context_seal)
             print(json.dumps(result) if mode == "json" else _output.render_kv(result))
+            if reuse.failed(result["reuse"]):
+                return _output.fail(mode, *_store_failure(result["reuse"]))
             return 1 if result["errors"] else 0
         command = args.dashboard_command
         if command == "summary":
@@ -62,6 +84,8 @@ def run(args, mode: str) -> int:
                 payload = {"window":args.window,"markers":None,"commits":None,"diagnostics":[],
                            "missing":["health_markers","health_commits"]}
             text = lambda:render.render_changes(payload,width=render.terminal_size(sys.stdout)[0])
+    except lock.Busy as error:
+        return _output.fail(mode, "busy", str(error))
     except (OSError, ValueError, KeyError, sqlite3.Error, DecoderError) as error:
         return _output.fail(mode, "dashboard_failed", _output.error_detail(error))
     print(json.dumps(payload) if mode == "json" else text())
