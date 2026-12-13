@@ -284,7 +284,7 @@ class AssociationTests(unittest.TestCase):
             "checkout": "/checkout", "divergent": None, "copies": None,
             "spec": None, "plan": None, "evidence_version": join.EVIDENCE_VERSION,
             "every": None, "last_done_ms": None, "due_ms": None, "source": None, "lane": False,
-            "depends": "[]", "defer_ms": None,
+            "depends": "[]", "defer_ms": None, "decayed": False,
         })
         self.assertEqual([event["note_index"] for event in events], list(range(7)))
         self.assertEqual([event["kind"] for event in events],
@@ -458,7 +458,7 @@ class OutcomeNotes(unittest.TestCase):
         self.assertEqual(events[0]["session_key"], "codex:t1")
         # The malformed note is its own event and diagnostic; the declaration before it is unchanged.
         self.assertEqual(diagnostics, [{"kind": "tools_malformed", "source": "task:demo-000001:note:1"}])
-        self.assertEqual(join.EVIDENCE_VERSION, 10)
+        self.assertEqual(join.EVIDENCE_VERSION, 11)
 
     def test_spec_plan_links_and_evidence_version_are_recorded(self):
         data = show()
@@ -492,6 +492,44 @@ class OutcomeNotes(unittest.TestCase):
         data["task"]["defer"] = "2026-10-24"
         record, _, _ = task_index_rows(data, 1, "/checkout")
         self.assertEqual(record["defer_ms"], 1792800000000)
+
+    def test_decayed_drops_and_confirmations_are_distinguished_from_deliberate_drops(self):
+        receipt = "decayed: was todo; class default; lifetime 30d; last attention 2026-08-01"
+        decayed_show = show(status="dropped", started=None, notes=[
+            note("2026-08-01T10:00:00Z", "created"),
+            note("2026-09-17T10:00:00Z", receipt, "claude-code:s", "CLAUDE_CODE_SESSION_ID"),
+        ])
+        decayed_show["task"]["tags"] = ["decayed"]
+        record, events, _ = task_index_rows(decayed_show, 1, "/checkout")
+        self.assertTrue(record["decayed"])
+        self.assertEqual([(e["kind"], e["state"]) for e in events], [("note", None), ("note", None)])
+        self.assertTrue(normalize_task(decayed_show, {}, STORE)["decayed"])
+
+        confirmed_show = show(status="dropped", started=None, notes=[
+            note("2026-08-01T10:00:00Z", "created"),
+            note("2026-09-17T10:00:00Z", receipt, "claude-code:s", "CLAUDE_CODE_SESSION_ID"),
+            note("2026-09-18T10:00:00Z", "decay confirmed", "claude-code:s", "CLAUDE_CODE_SESSION_ID"),
+        ])
+        record, events, _ = task_index_rows(confirmed_show, 1, "/checkout")
+        self.assertFalse(record["decayed"])
+        self.assertEqual([(e["kind"], e["state"]) for e in events],
+                         [("note", None), ("note", None), ("close", "dropped")])
+        self.assertFalse(normalize_task(confirmed_show, {}, STORE)["decayed"])
+
+        # A `decayed` tag on any non-dropped status has no effect.
+        for status in ("todo", "done"):
+            tagged = show(status=status, started=None)
+            tagged["task"]["tags"] = ["decayed"]
+            rec, _, _ = task_index_rows(tagged, 1, "/checkout")
+            self.assertFalse(rec["decayed"])
+            self.assertFalse(normalize_task(tagged, {}, STORE)["decayed"])
+
+        bad = show(status="dropped", started=None)
+        bad["task"]["tags"] = "decayed"
+        with self.assertRaises(ValueError):
+            task_index_rows(bad, 1, "/checkout")
+        with self.assertRaises(ValueError):
+            normalize_task(bad, {}, STORE)
 
     def test_a_recurrence_records_its_cadence_last_completion_and_due_time(self):
         data = show(status="done")
