@@ -145,6 +145,12 @@ class Coverage(unittest.TestCase):
             with self.subTest(detail=detail):
                 self.assertIsNone(review_coverage(detail))
 
+    def test_a_detail_flows_reads_as_free_text_is_not_coverage(self):
+        # flows parses a verdict only from a detail holding `review:` itself.
+        detail = self.COVERED.replace("review:", "review :")
+        self.assertIsNone(review_coverage(detail))
+        self.assertIsNone(review_deferral(Deferral.DEFERRED.replace("review:", "review :")))
+
     def test_a_round_too_long_to_read_is_not_coverage(self):
         self.assertIsNone(review_coverage(self.COVERED.replace("impl 2", "impl " + "9" * 5000)))
 

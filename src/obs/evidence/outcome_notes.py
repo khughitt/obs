@@ -150,8 +150,7 @@ def review_deferral(detail: str | None) -> str | None:
 def review_coverage(detail: str | None) -> dict | None:
     """The primary `task`, `round` and review `sha256` a valid coverage reference names, or None
     for other verdicts."""
-    words = (detail or "").split(None, 1)
-    if not words or not LEADING_TREE_RE.fullmatch(words[0]):
+    if not detail or "review:" not in detail or not LEADING_TREE_RE.fullmatch(detail.split(None, 1)[0]):
         return None
     match = COVERAGE_RE.fullmatch(_unreviewed_field(detail) or "")
     if match is None:
