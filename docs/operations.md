@@ -12,9 +12,9 @@ Use Linux with procfs mounted: the index writer opens SQLite through
 `/proc/self/fd`. Use Python 3.11+, Git, `just` and the tasks CLI; Node.js is
 needed for dashboard tests and the relay listing used by reconciliation. There
 are no third-party Python packages. From a checkout, run `just setup` to check
-Python, configure Git hooks and extract the runtime and historical decoder pins
-from hq. The [fixture quick start](../README.md#usage) shows how to
-supply a full hq clone and use a temporary home and state directory.
+Python, configure Git hooks and extract the runtime decoder pinned in
+`harness-evidence.toml` from local hq Git objects. The [fixture quick start](../README.md#usage) shows how to
+supply an hq clone and use a temporary home and state directory.
 `bin/obs --help` works without installation.
 In the main checkout only, `just install` links the `obs` launcher under `~/.local/bin`.
 It refuses worktrees and an existing destination that is not a symlink.
@@ -159,8 +159,8 @@ counts before relying on totals. A failed source is not zero activity. Broken de
 transport is also an index failure; it cannot finish the run as an empty success.
 
 Indexing uses the pinned decoder for every harness. The command owns one persistent
-client, starts it only for changed files and closes it on success or failure. Tests and
-frozen verification may supply a caller-owned client and checked discovery together.
+client, starts it only for changed files and closes it on success or failure. Tests
+may supply a caller-owned client and checked discovery together.
 The project filter batches headers before decoding, preserving the first truthy CWD
 in the first 50 physical lines or side-input header evidence. Invalid CWD values,
 unreadable sources and incomplete listings fail visibly; transcripts that disappear

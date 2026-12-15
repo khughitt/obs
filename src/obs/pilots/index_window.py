@@ -8,12 +8,12 @@ import tomllib
 
 from obs.evidence import followups
 from obs.harness import stores
-from obs.pilots import _index_inputs
+from obs.pilots import _index_inputs, _window_support
 from obs.work import registry, task_records
 from obs.timing import tt_runs
 
-# The harness population the frozen cutover and index-window pilots were recorded over;
-# Pi joined obs's public harnesses later (obs-5cff80) and stays outside them.
+# The harness population the index-window pilot was recorded over;
+# Pi joined obs's public harnesses later (obs-5cff80) and stays outside it.
 WINDOW_HARNESSES = ('claude-code', 'codex', 'agy')
 
 
@@ -146,14 +146,13 @@ def run(manifest_path, output, live_state, env, *, wait_minutes, null_only=False
     import sys
     import time
     from contextlib import closing
-    from obs.pilots import index_cutover as cutover
     if not math.isfinite(wait_minutes) or wait_minutes < 0:
         raise ValueError('wait_minutes must be finite and nonnegative')
     manifest = json.loads(Path(manifest_path).read_text())
     binding = _index_inputs.digest(manifest_path)
     checkouts = {side: Path(manifest['builds'][side]['checkout']) for side in ('old', 'new')}
-    identities = {side: cutover._build_state(path, manifest, side) for side, path in checkouts.items()}
-    trial_source = cutover._trial_source(manifest['trial'])
+    identities = {side: _window_support._build_state(path, manifest, side) for side, path in checkouts.items()}
+    trial_source = _window_support._trial_source(manifest['trial'])
     output = _index_inputs.output_path(output, manifest['storage_root'],
         [live_state, manifest_path, *checkouts.values(), Path(manifest['trial']['checkout'])])
     # The old build must be the code that maintains this index. A newer index can
@@ -212,10 +211,10 @@ def run(manifest_path, output, live_state, env, *, wait_minutes, null_only=False
                    'mode': 'cli', 'route': 'decoder', 'state': str(state),
                    **result['clock'], 'since': trial_source['since'], 'until': trial_source['until'],
                    'receipt': str(output / (label + '-cli.receipt.json'))}
-            census = cutover._blind([sys.executable, '-B', '-S',
+            census = _window_support._blind([sys.executable, '-B', '-S',
                 str(Path(manifest['trial']['checkout']) / 'bin/trial-arm'), 'census', 'flow-trial-1'],
                 env=command_env, cwd=output)
-            outcomes = cutover._job(job, output / (label + '-cli.job.json'), blind=True)
+            outcomes = _window_support._job(job, output / (label + '-cli.job.json'), blind=True)
             return {'census': census, 'outcomes': outcomes}
         baseline = commands('old', states['baseline'], 'baseline')
         result['baseline'] = baseline; save()
@@ -224,10 +223,10 @@ def run(manifest_path, output, live_state, env, *, wait_minutes, null_only=False
             job = {'checkout': str(checkouts[build_side]), 'env': command_env, 'mode': 'live-index',
                    'route': 'decoder', 'state': str(state), **result['clock'],
                    'receipt': str(output / (label + '-update.receipt.json'))}
-            return cutover._job(job, output / (label + '-update.job.json'))
+            return _window_support._job(job, output / (label + '-update.job.json'))
         result['null_update'] = update('old', states['null'], 'null')
         null = commands('old', states['null'], 'null')
-        null_verdict = cutover._trial_verdict({key: {'old': baseline[key], 'new': null[key]} for key in baseline})
+        null_verdict = _window_support._trial_verdict({key: {'old': baseline[key], 'new': null[key]} for key in baseline})
         result['null'] = {'outputs': null, **null_verdict}; save()
         if null_verdict['status'] != 'equal':
             result['status'] = 'null_' + null_verdict['status']
@@ -236,7 +235,7 @@ def run(manifest_path, output, live_state, env, *, wait_minutes, null_only=False
         else:
             result['new_update'] = update('new', states['new'], 'new')
             candidate = commands('new', states['new'], 'new')
-            verdict = cutover._trial_verdict({key: {'old': baseline[key], 'new': candidate[key]} for key in baseline})
+            verdict = _window_support._trial_verdict({key: {'old': baseline[key], 'new': candidate[key]} for key in baseline})
             result['candidate'] = {'outputs': candidate, **verdict}
             result['status'] = verdict['status']
         if _index_inputs.digest(states['baseline'] / 'index.sqlite') != baseline_hash:
@@ -252,9 +251,9 @@ def run(manifest_path, output, live_state, env, *, wait_minutes, null_only=False
         if _index_inputs.digest(manifest_path) != binding:
             raise ValueError('window manifest changed')
         for side, path in checkouts.items():
-            if cutover._build_state(path, manifest, side) != identities[side]:
+            if _window_support._build_state(path, manifest, side) != identities[side]:
                 raise ValueError('selected source changed during window')
-        if cutover._trial_source(manifest['trial']) != trial_source:
+        if _window_support._trial_source(manifest['trial']) != trial_source:
             raise ValueError('trial source changed during window')
         if not keep_copies and result['status'] in ('equal', 'null_equal', 'void_inputs_changed'):
             for directory in (*states.values(), output / 'xdg', output / 'scratch-xdg-state'):

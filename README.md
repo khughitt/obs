@@ -45,12 +45,10 @@ Expect `files.codex.indexed` to be 3 and all three entries in `index-state` to
 have `ready: true`. The context report returns an empty list for this fixture.
 An `environment not_configured` diagnostic is expected with the temporary home.
 
-`just setup` extracts the runtime decoder from `harness-evidence.toml` and the
-historical decoder named in the setup recipe into `.cache/harness-evidence/`.
-The full hq clone supplies both commits.
-You can point `OBS_HQ_GIT` at an existing full hq clone or use a registered hq
-checkout. Setup reads local Git objects, and a runtime pin change changes the
-measurement.
+`just setup` extracts the runtime decoder named in `harness-evidence.toml` into
+`.cache/harness-evidence/`. You can point `OBS_HQ_GIT` at an existing hq clone
+holding that commit or use a registered hq checkout. Setup reads local Git
+objects, and a runtime pin change changes the measurement.
 
 ### Index local evidence
 
