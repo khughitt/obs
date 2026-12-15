@@ -43,8 +43,6 @@ _setup:
     python3 -c 'import sys; assert sys.version_info >= (3, 11), "Python 3.11+ required"'
     git config core.hooksPath .githooks
     PYTHONPATH=src python3 -c 'import os; from pathlib import Path; from obs.decoder import resolve; print(resolve(os.environ, Path.cwd()))'
-    # Frozen historical build in pilots.test_index_cutover.PipelineTests.
-    PYTHONPATH=src python3 -c 'import os; from pathlib import Path; from obs.decoder import resolve_revision; print(resolve_revision(os.environ, Path.cwd(), "076ac73376d33e7b7e34f60d9363068ba4b4ca17"))'
 
 # Link bin/obs to ~/.local/bin/obs so `obs ...` runs from any directory, as eval case files
 # write it. Idempotent. Main checkout only: a link into a worktree breaks when the worktree

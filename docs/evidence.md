@@ -547,189 +547,7 @@ For other components, an unknown value on either side is also `not_comparable`.
   caches; other hosts' sessions and replayed archives, which get unknown with a
   reason; Pi and Antigravity harness versions; a typed tools field in tasks or flows.
 
-## Frozen index verification
-
-`scripts/index_cutover_check.py` runs the complete historical and default pipelines,
-including task indexing and postprocessing, against an explicit dependency freeze:
-
-```sh
-python3 scripts/index_cutover_check.py --inputs cutover-inputs.json --output SCRATCH \
-  --old-checkout OLD_EXPORT --new-checkout NEW_EXPORT --decoder-revision SHA \
-  --now-ms MILLISECONDS --hostname NAME
-```
-
-The `obs-index-cutover/1` input manifest declares `storage_root`, `fixed`
-(`now_ms`, `hostname`, original `source_home`), `builds.old/new` (original Git
-`repository` and full `revision`), `decoder` (repository/revision), immutable
-`captures` (path/sha256), `changed_harness`, and the complete configured `roots` population.
-Both builds declare `route: "decoder"` and may name their own `decoder` pin; the
-verifier refuses any other route, because its old-side presence trace observes a
-decoder build.
-`populations` declares `claude-code`, `codex` and `agy`, each with
-`provenance: "real-capture"` and the sorted unique `paths` from the immutable captures.
-Each must contain nonempty captured input; synthetic controls cannot qualify any
-population. The `agy` population also lists `side_inputs`, the captured side-input
-paths, which must be nonempty and match the captures. These declarations record capture provenance, not an inference from bytes. Each root
-names its harness, original path and `population`: `capture`, `control` or `absent`.
-Optional `controls` contain unchanged fixture bytes with their original Git
-source (`repository`, `revision`, `path`), hash and `synthetic-control` provenance;
-they are never represented as a fresh native census. Capture files retain the
-pilot descriptor schema. Controls also declare harness/provenance/source and may
-set `archive_control`; `archive_roots` names the original roots replayed from copies.
-Schedules have unique names, including a single-step `full`, and ordered `steps`
-with a capture index and optional path-to-byte-count `cuts`. Every schedule ends
-at the complete final capture. All routes share scratch physical identities.
-
-Use repeatable `--job old/full`, `--job old/SCHEDULE`, `--job new/full`, or
-`--job new/SCHEDULE` to run one declared build/replay job per tracked call.
-Continue the same output with `--resume`. All old jobs must finish before any new
-job, so the old Claude flush explanation is frozen first. `--worker-timeout`
-defaults to 18000 seconds and accepts 1–18000; it bounds the entire selected
-schedule job, including its steps. Each successful job publishes one immutable
-receipt before the next job starts. Receipts bind exact source trees, decoder pin,
-input/dependency hashes, fixed clock/host, schedule and worker declarations,
-the declared worker timeout, successful exits, trace hashes and the opaque checkpointed output database hash.
-Resume checks all of these again; it never trusts a partial or failed worker.
-Saved worker declarations include the exact job ID, step number, capture and cuts.
-Their materialized descriptors are checked against frozen input bytes and logical
-mapping, and every output must belong to that schedule's numbered attempt.
-Numbered attempt directories preserve those incomplete outputs for a fresh rerun.
-The output lock refuses concurrent writers; shared source inode slots must survive.
-Catchable TERM/INT stops unwind owned pipeline and blind producer/hasher groups
-before releasing that lock; repeated stops and stops during timeout cleanup wait
-for reaping. Stops during process creation are delivered after cleanup owns the
-child; child TERM/INT signals remain unblocked. Interrupted jobs publish no successful receipt. SIGKILL and host
-failure cannot run this cleanup and are not covered by that guarantee.
-
-An explicit partial selection of successfully completed jobs exits 0 with
-`status: "incomplete"` and `ok: false`; it cannot qualify the cutover. A failed
-selected worker, source/hash check, timeout or missing/invalid receipt exits nonzero.
-Default full runs and `--job verify` exit 0 only when fully qualified.
-After all declared receipts exist, `--resume --job verify` runs the comparisons
-and blind pairs. Missing or changed receipts refuse. Without `--job`, all jobs
-and verification run sequentially. Verification is terminal once the blind pair
-starts: subsequent invocations refuse before opening comparison databases,
-including after a failed or interrupted pair; retain the recorded verdict and
-follow the readout gate. No resume option weakens a comparison or source check.
-
-`dependencies` is a path/sha256 descriptor for a JSON object containing the frozen
-registry, task API answers, raw records, config bytes, link observations, judgment
-log and timing log. File descriptors use `path`/`sha256`; `records` and `configs`
-map original logical paths to a descriptor or explicit absence (`null`).
-`registry_roots`, `resolved_paths`, `links` and `removed` preserve the original
-read observations. Obtain task data with the documented `tasks list`, `show`,
-`projects` and `resolve` read APIs, and Git worktree-list/rev-parse reads. Preserve
-each exact program, argv, stdin, stdout, stderr and status in `answers.answers`.
-Record the source repository/revision and equal `before`/`after` revisions in
-`source_receipts`; capture from a consistent immutable source, not a mixture of
-changing working records. Optional file `source` identities are checked against
-Git blobs. Unknown requests and writes fail; there is no live fallback. Preparation
-derives a compact, hash-bound request lookup and response byte file once from the
-unchanged canonical answer bundle. Every provider call verifies the lookup's
-source binding and membership, then reads and hashes only its selected response.
-Canonical bundle bytes are checked during preparation and again before the trial
-commands; unrelated response payloads are not reparsed on every request.
-
-The census runs in the declared non-project scratch context. Its exact captured
-`git rev-parse --show-toplevel` answer must have status 128 and empty stdout.
-A successful local-project answer is refused during preparation: the unchanged
-census must never enter its direct local-config read branch. Project-scoped task
-answers still determine the same frozen global population.
-
-The starting index is a checkpointed immutable `starting_index` copy with its
-hash and the matching `dependencies_sha256`. List/show/raw-record correspondence
-and complete warm task records, events and mentions are checked before writable
-scratch databases are created. Validation reuses actual task normalization,
-copy choice/digests/divergence and mention extraction, preserving saved
-`indexed_at_ms`. Capture the full exact show envelope: `children` and `periodic`
-also affect normalization. A warm state that cannot be proven from the captured
-evidence (including missing or obsolete evidence) is refused, never cleared.
-Expected task evidence also receives the actual completed pipeline's namespace
-canonicalization in memory. Its namespace facts come from checked, exact captured
-`tasks resolve --stdin` and `tasks resolve --json` responses, not from the starting
-index's names cache. Overlapping replies must agree on input, kind, status, prefix
-and root across both request forms; physical records/config locations may reflect
-the declared private read mapping.
-Missing or conflicting facts fail; the existing policy still selects only stale
-prefixes and preserves its mention deduplication and concern-detail rewriting.
-The finite dependency-read boundary maps logical reads to checked physical
-copies. Captured payloads, checkout strings and resolver answers are not rewritten.
-Actual selection, task choice, digests, name resolution, derivation and report
-algorithms run in fresh processes selected from the declared source exports.
-
-When a pipeline report fails postprocessing, its step receipt includes
-`completion_failures`. The keys are `initial_pipeline` and `archive_replay`,
-with only the failing phases present. Each lists the applicable codes
-`task_refresh_failed`, `name_resolution_failed`, `outcomes_skipped` and
-`archive_replay_refused`. The worker records the codes as each report completes
-and the verifier includes them in its worker failure message.
-
-For nonblind pipeline steps, the provider keeps the first undeclared read in
-the job's private `*.provider-refusal.json` file (mode `0600`). It records
-`reason: undeclared_frozen_request` and `request_sha256`, the provider's exact
-request key. It also records `program`, `argv` and `stdin` for the recognized
-namespace reads `tasks resolve --stdin`, `tasks resolve --json`,
-`git worktree list --porcelain` and `git rev-parse --show-toplevel` (with
-optional Git `-C`), when the inputs fit the namespace grammar and bounds.
-Exact inputs are limited to project prefixes matching `[a-z][a-z0-9]{1,7}`,
-task IDs with that prefix and a six-digit lowercase hexadecimal suffix, and
-absolute paths of at most 1,024 characters using ASCII letters, digits,
-spaces, `_`, `.`, `/` and `-`. The request may have at most 256 arguments and
-8,192 combined argument and stdin characters. Other undeclared reads record
-only the reason and fingerprint. Status 64 still refuses the undeclared read.
-
-`trial` requires the real immutable flows `checkout`, source repository/revision,
-the exact `config` path/hash and its `since`, `until`, `read_on` dates. Missing
-trial source is an error. Both actual OBS CLI entries receive the same process-local
-clock/hostname as their pipelines. Every census/report stdout stream goes directly
-to `sha256sum`; only its digest and producer/hash/provider statuses are retained.
-The trial leaves request diagnostics disabled.
-No record writes occur between paired commands, and no database inspection follows
-the trial commands. A failed or unequal pair cannot certify equivalence and sets
-`wait_for_readout`; it must not be diagnosed by reading trial outputs or databases.
-
-Results contain table counts/hashes, source identities and run/verdict scalars.
-They include all nonoperational tables, including outcomes. Actual full/replay
-equality stays separate from an exact historical Claude usage-flush explanation
-derived before candidate runs from successful flushes of the old normalized Claude
-consumer. Each build is exported at its own decoder pin. Jobs carry their `side`
-apart from the build `route`. The presence trace runs on the old side. Both builds
-use their own discovery, declarations and default collector,
-including labelled copies in the discovery population and skipping them when indexing. Each imported OBS
-module must belong to the selected source export.
-
-The trace binds the five normalized usage components to the old build's declared
-coverage keys and requires complete, unique coverage of its applied usage inputs.
-Presence comes from the old producer's public applied-usage counting calls, observed
-in the same command process through a private channel per client. Its public file
-framing and an opaque request digest bind those facts to the exact source, request,
-package and revision. The stock command entry point, client ownership, streams,
-environment and process-group cleanup remain in use. Returned consumer turns supply
-response identity; their order, session and UTC day must match the observed calls.
-Normalized nulls cannot supply presence: the old producer accepts some nonnumeric
-input operands while emitting null normalized values for them.
-
-A flush contributes only after its parse attempt succeeds; missing or mismatched
-observations fail closed, and discarded/restarted attempts contribute nothing.
-Accumulated trace totals must exactly match that old
-file's stored applied usage counts before any replay explanation is admitted.
-Decoder checkpoints and native payloads are not parsed to construct the trace,
-and comparison differences never supply its expected vector. The trace observes only
-Claude files; Antigravity files decoded by the same old client pass through it
-untouched. Codex and Antigravity full/replay equality is checked independently on
-both sides with no historical exception, and `files.side_inputs` must be NULL on
-Claude and Codex rows. Certification needs whole-index equality, the Claude
-explanation, both exact replays and equal trial digests; there is no whole-index
-`preserved` fallback. Only the existing operational
-exclusions apply. At the fixed scratch clock, a repeated `index_runs` key is saved
-in the phase receipt before deleting that one operational row; other rows and
-nonoperational tables remain untouched. Small fixture checks establish the verifier
-mechanics, not completeness of a native cohort or trial efficacy.
-
-The retired Stage 2 capture/performance entry points are no longer part of the current
-checkout. Their frozen source, worktrees and evidence remain historical records. The
-complete verifier retains generic held-source materialization and exact table comparison;
-it invokes the new pipeline without supplying an index client or discovery results.
+## Normalized index decoding
 
 The normalized index stream uses `defaults/1`: each file declares checked proof
 attributes once, and each event carries only checked replacements. `IndexClient`
@@ -755,15 +573,6 @@ historical early CWD stop within 50 lines. `obs.decoder.header` checks the compl
 source status, error and original file position. Decoder failures stop the command;
 there is no native Claude fallback.
 
-Passing frozen semantic comparisons does not transfer historical timing claims to a
-changed execution path. Performance qualification and trial efficacy require their own
-revision-bound evidence.
-
-The verifier's end-to-end tests (`tests/pilots/test_index_cutover.py`, `PipelineTests`)
-export two obs builds from before the public repository's first commit. A checkout
-without those commits reports the class as skipped and names them; the verifier
-itself, its comparison rules and the other cutover tests still run there.
-
 The stateful execution profile declares `index.execution_origin_tools`, the native
 call identities that originate execution envelopes. OBS validates that required
 list and uses it for its existing Codex command-envelope timing population;
@@ -771,25 +580,21 @@ list and uses it for its existing Codex command-envelope timing population;
 continues to use the declared shell kind. Prompt provenance likewise remains a
 producer fact: OBS still does not measure Codex dispatch-prompt rows.
 
+## Real-index trial window
 
-## Additional decoded-harness preservation checks
-
-Frozen index comparisons declare each build's `route` (`old` adapter or `decoder`)
-and decoder revision in the input manifest; the cutover verifier accepts only
-decoder routes, while the trial window keeps both. Decoder builds use their own hydrated
-pin and declarations. Captures can include hashed side-input snapshots beside the
-transcript roots; SQLite snapshots use the backup API so committed WAL facts are
-included. `scripts/index_capture.py` freezes a declared discovery selection without
-parsing native records. The verifier binds runtime source, scripts, provider and
-executed support helpers. Failed producers or hashers are execution failures, even
-when both happen to hash empty stdout.
-
-The real-index trial check uses `scripts/index_trial_window.py`. Its S guard binds
-all store-file stats and producer-resolved side fingerprints. Its R guard hashes
-record/config/registry/tt/judgment bytes and link/removed observations, including
-absent paths. It waits for the existing main index timer; it never starts that
-service. A read-only SQLite backup supplies one common baseline, and the worker
-binds updates and reports to its last derivation clock. An old-code null update
-must first preserve the blind census and outcomes digests. Any S/R change voids
-the window; valid unequal candidate digests prevent integration until readout.
-The live index and harness stores remain untouched by these scratch checks.
+The real-index trial check uses `scripts/index_trial_window.py`. Each build
+declares its `route` (`old` adapter or `decoder`) and decoder revision in the
+window manifest, and decoder builds use their own hydrated pin and declarations.
+The window binds runtime source, scripts and test helpers to exact Git blobs.
+Its S guard binds all store-file stats and producer-resolved side fingerprints.
+Its R guard hashes record/config/registry/tt/judgment bytes and link/removed
+observations, including absent paths. It waits for the existing main index timer;
+it never starts that service. A read-only SQLite backup supplies one common
+baseline (including committed WAL facts), and the worker binds updates and
+reports to its last derivation clock, resetting only that fixed clock's
+`index_runs` row. Every blind census and report stdout stream goes directly to
+`sha256sum`; failed producers or hashers are execution failures even when both
+hash empty stdout. An old-code null update must first preserve the blind census
+and outcomes digests. Any S/R change voids the window; valid unequal candidate
+digests prevent integration until readout. The live index and harness stores
+remain untouched by these scratch checks.
