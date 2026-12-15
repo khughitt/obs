@@ -39,6 +39,12 @@ DOC_CONFIRMS_RE = re.compile(rf"curate-docs: ({TASK}) at ([0-9a-f]{{7,40}}) conf
 TREE_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9])tree:([0-9A-Za-z]*)")
 VERDICT_FIELDS = ("checks", "review", "reviewer")
 DEFERRAL_RE = re.compile(r"deferred to ([a-z][a-z0-9]*-[0-9a-f]{6})")
+# A consumer's verified gate relying on its primary task's combined review (flows
+# flow/gate-notes.md, "A covered review"): no review of its own, so no dispositions. The same
+# field rules as a deferral, and the tree token leads the detail, so that one inside
+# `checks:` is never read as the covered tree.
+LEADING_TREE_RE = re.compile(r"tree:[0-9a-f]{40}")
+COVERAGE_RE = re.compile(r"covered by ([a-z][a-z0-9]{1,7}-[0-9a-f]{6}) impl ([1-9][0-9]*) sha256:([0-9a-f]{64})")
 TOOL_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
 
 
@@ -117,13 +123,9 @@ def review_field(detail: str | None) -> str | None:
     return values[0] if values else None
 
 
-def review_deferral(detail: str | None) -> str | None:
-    """The parent named by a valid deferral, or None for other verdicts."""
-    if not detail or "review:" not in detail:
-        return None
-    token = TREE_TOKEN_RE.search(detail)
-    if token and not re.fullmatch(r"[0-9a-f]{40}", token.group(1)):
-        return None
+def _unreviewed_field(detail: str) -> str | None:
+    """The review value of a gate that holds no review of its own: every verdict field exactly
+    once and `reviewer: none`. None for any other detail."""
     fields = {}
     for name, value in _verdict_items(detail):
         if name not in VERDICT_FIELDS or name in fields or not value:
@@ -131,8 +133,33 @@ def review_deferral(detail: str | None) -> str | None:
         fields[name] = value
     if len(fields) != len(VERDICT_FIELDS) or fields["reviewer"] != "none":
         return None
-    match = DEFERRAL_RE.fullmatch(fields["review"])
+    return fields["review"]
+
+
+def review_deferral(detail: str | None) -> str | None:
+    """The parent named by a valid deferral, or None for other verdicts."""
+    if not detail or "review:" not in detail:
+        return None
+    token = TREE_TOKEN_RE.search(detail)
+    if token and not re.fullmatch(r"[0-9a-f]{40}", token.group(1)):
+        return None
+    match = DEFERRAL_RE.fullmatch(_unreviewed_field(detail) or "")
     return match.group(1) if match else None
+
+
+def review_coverage(detail: str | None) -> dict | None:
+    """The primary `task`, `round` and review `sha256` a valid coverage reference names, or None
+    for other verdicts."""
+    words = (detail or "").split(None, 1)
+    if not words or not LEADING_TREE_RE.fullmatch(words[0]):
+        return None
+    match = COVERAGE_RE.fullmatch(_unreviewed_field(detail) or "")
+    if match is None:
+        return None
+    try:
+        return {"task": match[1], "round": int(match[2]), "sha256": match[3]}
+    except ValueError:   # more digits than int() reads
+        return None
 
 
 def parse_dispositions(detail: str | None) -> dict | None:
