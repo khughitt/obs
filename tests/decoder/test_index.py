@@ -139,7 +139,7 @@ REV=Path(__file__).with_name('REVISION').read_text().strip()
 MODE=MODE_VALUE
 PIDFILE=PIDFILE_VALUE
 DATA=DATA_VALUE
-Path(PIDFILE).write_text(json.dumps({'pid':os.getpid(),'pgid':os.getpgrp(),'locale':os.environ.get('LC_ALL')}))
+Path(PIDFILE).write_text(json.dumps({'pid':os.getpid(),'pgid':os.getpgrp()}))
 def revise(value):
     if isinstance(value,dict):
         return {k:REV if k=='revision' else revise(v) for k,v in value.items()}
@@ -167,14 +167,6 @@ for line in sys.stdin:
 '''
         code=code.replace('MODE_VALUE',repr(mode)).replace('PIDFILE_VALUE',repr(str(self.root/'pid.json'))).replace('DATA_VALUE',repr(json.dumps(frames() if values is None else values)))
         (package/'__main__.py').write_text(code)
-        (package/'index_stream.py').write_text('import json\nDATA='+repr(json.dumps(frames() if values is None else values))+'''\ndef objects(request,envelope):
-    values=json.loads(DATA)
-    for value in values:
-        value['decoder']=dict(envelope['decoder'])
-        value['request']=request['id']
-        if value.get('object')=='file_start':value['path']=request['files'][0]['path']
-        yield value
-''')
         self.git(repo,'add','.');self.git(repo,'commit','-qm','test: normalized producer')
         commit=self.git(repo,'rev-parse','HEAD')
         checkout=self.root/'checkout';checkout.mkdir()
@@ -318,23 +310,21 @@ for line in sys.stdin:
         (resolved/'harness_evidence/REVISION').write_text('bad')
         with self.assertRaises(DecoderError):decoder.resolve_revision(env,checkout,commit)
 
-    def test_decoder_rss_wrapper_status_locale_and_reaping(self):
+    def test_decoder_process_reuse_isolation_and_reaping(self):
         import json,os
         from obs.decoder.index import IndexClient
         repo,checkout,commit=self.producer()
-        rss=self.root/'rss.txt'
-        with IndexClient(self.env(OBS_HQ_GIT=str(repo)),checkout,commit,roots=[],child_rss_out=rss, harnesses=('claude-code', 'codex')) as client:
+        with IndexClient(self.env(OBS_HQ_GIT=str(repo)),checkout,commit,roots=[], harnesses=('claude-code', 'codex')) as client:
             self.assertTrue(list(client.events(source())))
             first_pid=client.process.pid
             self.assertTrue(list(client.events(source())))
             self.assertEqual(client.process.pid,first_pid)
             child=json.loads((self.root/'pid.json').read_text())
-            self.assertEqual(child['locale'],'C')
+            self.assertEqual(child['pid'],first_pid)
             self.assertEqual(child['pgid'],client.pgid)
             self.assertNotEqual(client.pgid,os.getpgrp())
             pid=client.process.pid
         self.assertEqual(client.process.returncode,0)
-        self.assertGreater(client.child_rss_kib,0)
         for ended in (pid,child['pid']):
             with self.assertRaises(ProcessLookupError):os.kill(ended,0)
         self.assertEqual(os.getpgrp(),os.getpgid(0))
@@ -352,7 +342,7 @@ for line in sys.stdin:
         from obs.decoder.index import IndexClient
         repo,checkout,commit=self.producer('timeout')
         caller=os.getpgrp()
-        with IndexClient(self.env(OBS_HQ_GIT=str(repo)),checkout,commit,roots=[],child_rss_out=self.root/'rss', harnesses=('claude-code', 'codex')) as client:
+        with IndexClient(self.env(OBS_HQ_GIT=str(repo)),checkout,commit,roots=[], harnesses=('claude-code', 'codex')) as client:
             client.timeout=SLOW_START_TIMEOUT
             with self.assertRaisesRegex(DecoderError,'timed out'):list(client.events(source()))
             child=json.loads((self.root/'pid.json').read_text())
@@ -398,15 +388,7 @@ for line in sys.stdin:
         self.assertEqual(strip(ahead),strip(plain))
         self.assertIsNotNone(plain_state[0])
 
-    def test_import_route_refuses_until(self):
-        import time
-        from obs.decoder.index import IndexClient
-        repo,checkout,commit=self.producer()
-        with IndexClient(self.env(OBS_HQ_GIT=str(repo)),checkout,commit,roots=[],route='import', harnesses=('claude-code', 'codex')) as client:
-            with self.assertRaisesRegex(DecoderError,'until'):
-                list(client.events(source(),until=time.monotonic()+60))
-
-    def _nonreading_request_timeout(self, wrapped):
+    def test_nonreading_child_large_checkpoint_has_bounded_stdin_and_rollback(self):
         import json,os,signal,subprocess,sys,time
         from pathlib import Path
         from support.index_facts import ROOT
@@ -420,7 +402,7 @@ from obs.decoder import DecoderError
 from obs.decoder.index import IndexClient
 from obs.index import db
 from obs.harness.index import IndexAdapter
-root=Path(sys.argv[2]);wrapped=sys.argv[5]=='yes'
+root=Path(sys.argv[2])
 first=root/'earlier';current=root/'current'
 first.write_text('a'*10000+'\\n');current.write_text('b'*10000+'\\n')
 conn=db.open_index(root/'state')
@@ -428,7 +410,7 @@ def adapter(client,path):
     info=path.stat()
     return IndexAdapter(client,{'path':str(path),'size':info.st_size,'identity':{'device':info.st_dev,'inode':info.st_ino}}, declaration=DECLARATIONS['claude-code'])
 try:
-    with IndexClient(os.environ,Path(sys.argv[3]),sys.argv[4],roots=[],harnesses=('claude-code',),child_rss_out=root/'rss' if wrapped else None) as client:
+    with IndexClient(os.environ,Path(sys.argv[3]),sys.argv[4],roots=[],harnesses=('claude-code',)) as client:
         db.index_file(conn,'claude-code',current,adapter(client,current),0)
         db.index_file(conn,'claude-code',first,adapter(client,first),0)
         before=conn.execute('select * from files order by path').fetchall()
@@ -452,18 +434,18 @@ try:
         assert conn.execute('select * from turns order by file_id').fetchall()==before_turns
         child=json.loads((root/'pid.json').read_text())
         assert child['pgid']==client.pgid and client.pgid!=os.getpgrp()
-        wrapper_pid=client.process.pid
+        decoder_pid=client.process.pid
     assert client.process.returncode is not None
-    for pid in (wrapper_pid,child['pid']):
+    for pid in (decoder_pid,child['pid']):
         try:os.kill(pid,0)
         except ProcessLookupError:pass
-        else:raise AssertionError('decoder/wrapper survivor '+str(pid))
+        else:raise AssertionError('decoder survivor '+str(pid))
     print(json.dumps({'elapsed':elapsed,'checkpoint_bytes':checkpoint_bytes,'pipe_capacity':capacity,'caller_pgid':os.getpgrp(),'decoder_pgid':child['pgid'],'rollback':True,'earlier_complete':True,'reaped':True}))
 finally:conn.close()
 ''')
         caller=os.getpgrp()
         try:
-            done=subprocess.run([sys.executable,'-I',str(driver),str(ROOT),str(self.root),str(checkout),commit,'yes' if wrapped else 'no'],
+            done=subprocess.run([sys.executable,'-I',str(driver),str(ROOT),str(self.root),str(checkout),commit],
                                 env=self.env(OBS_HQ_GIT=str(repo)),cwd=self.root,capture_output=True,text=True,
                                 timeout=5,start_new_session=True)
             self.assertEqual(done.returncode,0,done.stdout+done.stderr)
@@ -471,7 +453,7 @@ finally:conn.close()
             self.assertLess(result['elapsed'],2)
             self.assertTrue(result['rollback'] and result['earlier_complete'] and result['reaped'])
             self.assertNotEqual(result['caller_pgid'],result['decoder_pgid'])
-            print(json.dumps({'nonreading_request':{'wrapped':wrapped,**result}}))
+            print(json.dumps({'nonreading_request':result}))
         except subprocess.TimeoutExpired:
             self.fail('Outer5s guard expired: blocked stdin bypassed the0.2s decoder request deadline')
         finally:
@@ -499,12 +481,6 @@ finally:conn.close()
                 self.assertFalse(alive(child['pid']) or alive(pgid),'RED/timeout cleanup left a survivor')
             self.assertEqual(os.getpgrp(),caller)
 
-    def test_nonreading_child_large_checkpoint_has_bounded_stdin_and_rollback(self):
-        self._nonreading_request_timeout(False)
-
-    def test_nonreading_time_wrapper_large_checkpoint_has_bounded_stdin_and_rollback(self):
-        self._nonreading_request_timeout(True)
-
     def test_partial_frame_eof_and_timeout_fail_permanently_and_reap(self):
         import os
         from obs.decoder.index import IndexClient
@@ -526,22 +502,20 @@ finally:conn.close()
                 shutil.rmtree(checkout)
 
 
-    def test_codex_metadata_commits_after_both_terminals_on_both_routes(self):
+    def test_codex_metadata_commits_after_both_terminals(self):
         from obs.decoder.index import IndexClient
         from support.codex_index_facts import frames as codex_frames
         values = codex_frames()
         repo, checkout, commit = self.producer(values=values)
-        for route in ('command','import'):
-            with self.subTest(route=route), IndexClient(self.env(OBS_HQ_GIT=str(repo)), checkout,
-                                                       commit, roots=[], route=route,
-                                                       harnesses=('claude-code', 'codex')) as client:
-                events = client.events(source())
-                for _ in events:
-                    self.assertIsNone(client.metadata)
-                self.assertEqual(client.metadata, values[-2]['metadata'])
-                self.assertTrue(client.checkpoint)
+        with IndexClient(self.env(OBS_HQ_GIT=str(repo)), checkout, commit, roots=[],
+                         harnesses=('claude-code', 'codex')) as client:
+            events = client.events(source())
+            for _ in events:
+                self.assertIsNone(client.metadata)
+            self.assertEqual(client.metadata, values[-2]['metadata'])
+            self.assertTrue(client.checkpoint)
 
-    def test_pinned_codex_command_and_import_preserve_real_offsets_and_metadata(self):
+    def test_pinned_codex_command_preserves_real_offsets_and_metadata(self):
         import json
         from obs.decoder import pinned_revision
         from obs.decoder.index import IndexClient
@@ -561,17 +535,15 @@ finally:conn.close()
         info = path.stat()
         entry = {'path':str(path),'size':info.st_size,
                  'identity':{'device':info.st_dev,'inode':info.st_ino}}
-        for route in ('command','import'):
-            with self.subTest(route=route), IndexClient(self.env(), ROOT, pinned_revision(ROOT),
-                                                       roots=roots, route=route,
-                                                       harnesses=('claude-code', 'codex')) as client:
-                adapter = IndexAdapter(client, entry, declaration=DECLARATIONS['codex']); consumer = {}
-                actual = list(adapter.parse(lines, consumer))
-                self.assertEqual([unlabelled(row) for row in actual], expected['rows'])
-                self.assertEqual(adapter.session_rows(consumer), expected['sessions'])
-                self.assertEqual(list(coverage.rows(consumer)), expected['coverage'])
-                for key in ('identity','usage_source','run_diagnostics','command_diagnostics'):
-                    self.assertEqual(consumer.get(key), expected['state'][key])
+        with IndexClient(self.env(), ROOT, pinned_revision(ROOT), roots=roots,
+                         harnesses=('claude-code', 'codex')) as client:
+            adapter = IndexAdapter(client, entry, declaration=DECLARATIONS['codex']); consumer = {}
+            actual = list(adapter.parse(lines, consumer))
+            self.assertEqual([unlabelled(row) for row in actual], expected['rows'])
+            self.assertEqual(adapter.session_rows(consumer), expected['sessions'])
+            self.assertEqual(list(coverage.rows(consumer)), expected['coverage'])
+            for key in ('identity','usage_source','run_diagnostics','command_diagnostics'):
+                self.assertEqual(consumer.get(key), expected['state'][key])
 
 
 class PresenceTests(unittest.TestCase):
@@ -616,72 +588,52 @@ class ProofTests(unittest.TestCase):
         self.assertTrue(callable(getattr(index,'expand_provenance',None)), 'explicit expansion helper missing')
         values=frames();expected,field,notice=self.proof_changes(values)
         repo,checkout,commit=self.producer(values=values)
-        for route in ('command','import'):
-            with self.subTest(route=route),index.IndexClient(self.env(OBS_HQ_GIT=str(repo)),checkout,commit,roots=[],route=route, harnesses=('claude-code', 'codex')) as client:
-                yielded=list(client.events(source()))
-                defaults=yielded[0]['provenance_defaults']
-                for event in yielded:
-                    if event['object']!='index_event':continue
-                    want={k:{**v,'revision':commit} for k,v in expected[event['key']].items()}
-                    self.assertEqual(index.expand_provenance(event,defaults),want)
-                    if event['key']!=values[1]['key']:
-                        self.assertNotIn('source',index.expand_provenance(event,defaults)[field])
-                        self.assertIn('source',index.expand_provenance(event,defaults)[notice])
+        with index.IndexClient(self.env(OBS_HQ_GIT=str(repo)),checkout,commit,roots=[], harnesses=('claude-code', 'codex')) as client:
+            yielded=list(client.events(source()))
+            defaults=yielded[0]['provenance_defaults']
+            for event in yielded:
+                if event['object']!='index_event':continue
+                want={k:{**v,'revision':commit} for k,v in expected[event['key']].items()}
+                self.assertEqual(index.expand_provenance(event,defaults),want)
+                if event['key']!=values[1]['key']:
+                    self.assertNotIn('source',index.expand_provenance(event,defaults)[field])
+                    self.assertIn('source',index.expand_provenance(event,defaults)[notice])
 
     def test_returned_header_and_proof_mutations_cannot_change_later_events(self):
         from obs.decoder import index
         self.assertTrue(callable(getattr(index,'expand_provenance',None)), 'explicit expansion helper missing')
-        for route in ('command','import'):
-            values=frames();expected,field,notice=self.proof_changes(values)
-            # Command JSON and in-process producers use the same validation boundary.
-            second_values=frames()
-            for item in second_values:item['decoder']={'revision':'a'*40,'version':'other'}
-            second_values[0]['provenance_defaults'][field]['rule']='file-two'
-            second_values[0]['provenance_defaults'][notice].pop('source')
-            client=wire_client([values,second_values]);client.route=route
-            if route=='import':
-                responses=[values,second_values]
-                def objects(request):
-                    for value in responses.pop(0):
-                        value['request']=request['id']
-                        if value['object']=='file_start':value['path']=request['files'][0]['path']
-                        yield value
-                client._objects=objects
-            iterator=client.events(source());header=next(iterator);defaults=header['provenance_defaults']
-            with self.assertRaises(TypeError):defaults[field]['basis']='changed'
-            with self.assertRaises(TypeError):defaults[field]['native_paths'][0]='changed'
-            header['provenance_defaults']={};header['replaces']={'from_line':9999}
-            header['place']={}
-            with self.assertRaises(TypeError):header['decoder']['revision']='caller'
-            header['decoder']={}
-            if route=='import':
-                values[0]['provenance_defaults'][field]['native_paths'].append('producer')
-                values[0]['provenance_defaults'][notice]['source']='producer'
-            event=next(iterator)
-            with self.assertRaises(TypeError):event['provenance'][field]['source']='changed'
-            with self.assertRaises(TypeError):event['provenance'][field]['native_paths'][0]='changed'
-            expanded=index.expand_provenance(event,defaults)
-            expanded[field]['native_paths'].append('caller');expanded[notice]['source']='caller'
-            self.assertEqual(index.expand_provenance(event,defaults),expected[event['key']])
-            checked=event['provenance']
-            with self.assertRaises(TypeError):event['decoder']['revision']='caller'
-            event['provenance']={};event['decoder']={}
-            if route=='import':
-                values[1]['provenance'][field]['native_paths'].append('producer')
-                self.assertEqual(checked[field]['native_paths'],('new','whole'))
-                values[0]['provenance_defaults']={}
-                values[1]['provenance']={}
-            later=list(iterator)
-            self.assertIsNotNone(client.checkpoint)
-            for event in later:
-                if event['object']=='index_event':self.assertEqual(index.expand_provenance(event,defaults),expected[event['key']])
-            # New request declarations must not reuse the caller's changed header/defaults.
-            client.commit,client.version='a'*40,'other'
-            second=list(client.events({**source(),'path':'/synthetic/other-file'}))
-            want=self.expected()[second[1]['key']]
-            for proof in want.values():proof['revision']='a'*40
-            want[field]['rule']='file-two';want[notice].pop('source')
-            self.assertEqual(index.expand_provenance(second[1],second[0]['provenance_defaults']),want)
+        values=frames();expected,field,notice=self.proof_changes(values)
+        second_values=frames()
+        for item in second_values:item['decoder']={'revision':'a'*40,'version':'other'}
+        second_values[0]['provenance_defaults'][field]['rule']='file-two'
+        second_values[0]['provenance_defaults'][notice].pop('source')
+        client=wire_client([values,second_values])
+        iterator=client.events(source());header=next(iterator);defaults=header['provenance_defaults']
+        with self.assertRaises(TypeError):defaults[field]['basis']='changed'
+        with self.assertRaises(TypeError):defaults[field]['native_paths'][0]='changed'
+        header['provenance_defaults']={};header['replaces']={'from_line':9999}
+        header['place']={}
+        with self.assertRaises(TypeError):header['decoder']['revision']='caller'
+        header['decoder']={}
+        event=next(iterator)
+        with self.assertRaises(TypeError):event['provenance'][field]['source']='changed'
+        with self.assertRaises(TypeError):event['provenance'][field]['native_paths'][0]='changed'
+        expanded=index.expand_provenance(event,defaults)
+        expanded[field]['native_paths'].append('caller');expanded[notice]['source']='caller'
+        self.assertEqual(index.expand_provenance(event,defaults),expected[event['key']])
+        with self.assertRaises(TypeError):event['decoder']['revision']='caller'
+        event['provenance']={};event['decoder']={}
+        later=list(iterator)
+        self.assertIsNotNone(client.checkpoint)
+        for event in later:
+            if event['object']=='index_event':self.assertEqual(index.expand_provenance(event,defaults),expected[event['key']])
+        # New request declarations must not reuse the caller's changed header/defaults.
+        client.commit,client.version='a'*40,'other'
+        second=list(client.events({**source(),'path':'/synthetic/other-file'}))
+        want=self.expected()[second[1]['key']]
+        for proof in want.values():proof['revision']='a'*40
+        want[field]['rule']='file-two';want[notice].pop('source')
+        self.assertEqual(index.expand_provenance(second[1],second[0]['provenance_defaults']),want)
 
 
     def test_bad_late_provenance_override_preserves_completed_files(self):
@@ -817,101 +769,6 @@ class ReaderTests(unittest.TestCase):
                            (b'{"x":1,"x":2}\n',DecoderError),(b'{"x":NaN}\n',DecoderError)):
             with self.subTest(wire=wire),self.assertRaises(error):
                 self.reader([wire+b'{"later":true}\n'])._read()
-
-
-class ImportFiniteTests(unittest.TestCase):
-    setUp=ProcessTests.setUp
-    env=ProcessTests.env
-    git=ProcessTests.git
-    producer=ProcessTests.producer
-
-    def imported(self):
-        import importlib
-        from obs.decoder.index import IndexClient
-        repo,checkout,commit=self.producer()
-        def client():
-            return IndexClient(self.env(OBS_HQ_GIT=str(repo)),checkout,commit,roots=[],route='import', harnesses=('claude-code', 'codex'))
-        with client() as bootstrap:list(bootstrap.events(source()))
-        return client,importlib.import_module('_obs_index_decoder_'+commit+'.index_stream')
-
-    def test_import_nonfinite_components_roll_back_current_file_and_preserve_completed(self):
-        import json
-        from unittest.mock import patch
-        from obs.index import db
-        from obs.harness.index import IndexAdapter
-        client_factory,module=self.imported()
-        for field in ('input_uncached','cache_read','cache_write','context_total','uncached_total'):
-            for invalid in (float('inf'),float('-inf'),float('nan')):
-                with self.subTest(field=field,invalid=invalid):
-                    first=self.root/'earlier';current=self.root/'current'
-                    for path in (first,current):path.write_text('opaque span '*1000+'\n')
-                    case=field+str(invalid)
-                    conn=db.open_index(self.root/case)
-                    try:
-                        with client_factory() as client:
-                            def adapter(path):
-                                info=path.stat()
-                                return IndexAdapter(client,{'path':str(path),'size':info.st_size,
-                                    'identity':{'device':info.st_dev,'inode':info.st_ino}}, declaration=DECLARATIONS['claude-code'])
-                            for path in (first,current):db.index_file(conn,'claude-code',path,adapter(path),0)
-                            tables=[name for name, in conn.execute("select name from sqlite_master where type='table'")]
-                            def snapshot():
-                                return {name:conn.execute('select * from "'+name+'"').fetchall() for name in tables}
-                            before=snapshot()
-                            bad=frames()
-                            next(item['response']['usage'] for item in bad if item.get('response'))[field]=invalid
-                            # This normalized producer delivers a later invalid file through real importlib.
-                            bad[0]['replaces']={'from_line':1}
-                            with current.open('a') as output:output.write('append\n')
-                            with patch.object(module,'DATA',json.dumps(bad)),self.assertRaises(DecoderError):
-                                db.index_file(conn,'claude-code',current,adapter(current),1)
-                            self.assertEqual(snapshot(),before)
-                            self.assertIsNone(client.checkpoint)
-                            self.assertTrue(client._failed)
-                            self.assertIsNone(client.process)
-                            with self.assertRaisesRegex(DecoderError,'closed or failed'):list(client.events(source()))
-                    finally:conn.close()
-
-    def test_import_preserves_old_controls_including_computed_overflow_and_storage_errors(self):
-        import json,math
-        from unittest.mock import patch
-        from obs.harness.index import IndexAdapter
-        from support.index_facts import CORPUS,original_index_rows,restore
-        client_factory,module=self.imported()
-        for name,case in CORPUS['cases'].items():
-            with self.subTest(name=name),patch.object(module,'DATA',json.dumps(case['full'])),client_factory() as client:
-                state={};rows=[];adapter=IndexAdapter(client,source(), declaration=DECLARATIONS['claude-code']);control=restore(case['control'])
-                if control.get('error_category')=='consumer_policy':
-                    with self.assertRaisesRegex(AttributeError,'items'):
-                        for row in adapter.parse([],state):rows.append(row)
-                    self.assertNotIn('decoder',state)
-                else:
-                    rows=list(adapter.parse([],state))
-                    self.assertIsNotNone(client.checkpoint)
-                self.assertEqual(original_index_rows(rows),control['rows'])
-                self.assertEqual(adapter.session_rows(state),control['sessions'])
-                if name=='fix2-usage-surviving-finite-overflow.jsonl':
-                    self.assertTrue(any(math.isinf(row['context_tokens']) for row in rows if row['table']=='turns'))
-                if name=='fix2-usage-surviving-large-integer.jsonl':
-                    self.assertEqual(next(row['context_tokens'] for row in rows if row['table']=='turns'),10**400+1)
-
-    def test_import_preserves_finite_numeric_and_string_subclasses_and_booleans(self):
-        from unittest.mock import patch
-        class Number(float):pass
-        class Text(str):pass
-        client_factory,module=self.imported();real=module.objects
-        def objects(request,envelope):
-            for item in real(request,envelope):
-                if item.get('response'):
-                    item['response']['usage'].update(input_uncached=Number(1.5),cache_read=True,cache_write=10**400)
-                    item['native_kind']=Text(item['native_kind'])
-                yield item
-        with patch.object(module,'objects',side_effect=objects),client_factory() as client:
-            event=next(item for item in list(client.events(source())) if item.get('response'))
-            self.assertIsInstance(event['response']['usage']['input_uncached'],Number)
-            self.assertIs(event['response']['usage']['cache_read'],True)
-            self.assertEqual(event['response']['usage']['cache_write'],10**400)
-            self.assertIsInstance(event['native_kind'],Text)
 
 
 class CodexValidation(unittest.TestCase):
