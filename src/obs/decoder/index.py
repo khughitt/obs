@@ -1,8 +1,6 @@
 """Stream validated normalized index evidence from one pinned command process."""
 from collections.abc import Mapping
 import json
-import importlib
-import importlib.util
 import math
 import os
 from pathlib import Path
@@ -477,13 +475,7 @@ class IndexClient:
     """One lazily started process; events and terminals are validated without held files."""
     timeout = 60
 
-    def __init__(self, env: dict, checkout: Path, revision: str, *, roots: list[dict], harnesses,
-                 route: str = 'command', child_rss_out: Path | None = None):
-        if route not in ('command','import'):
-            raise DecoderError('Expected command or import route')
-        if route == 'import' and child_rss_out is not None:
-            raise DecoderError('Import route has no separate child RSS')
-        self.route = route
+    def __init__(self, env: dict, checkout: Path, revision: str, *, roots: list[dict], harnesses):
         self.root = resolve_revision(env, Path(checkout), revision)
         self.commit = revision
         try:
@@ -497,15 +489,10 @@ class IndexClient:
         self.roots = roots
         self.harnesses = harnesses
         self.env = _environment(env)
-        self.child_rss_out = Path(child_rss_out) if child_rss_out is not None else None
-        if self.child_rss_out is not None:
-            _require(not self.child_rss_out.exists(), 'RSS output already exists')
-            self.env['LC_ALL'] = 'C'
         self.process = self.pgid = self._stderr = None
         self.checkpoint = self.restart = self.metadata = None
         self._request, self._failed, self._closed = 0, False, False
         self._buffer = b''
-        self.child_rss_kib = None
 
     def __enter__(self):
         return self
@@ -513,8 +500,6 @@ class IndexClient:
     def _start(self):
         self._stderr = tempfile.TemporaryFile(mode='w+b')
         argv = [sys.executable,'-S','-m','harness_evidence','decode']
-        if self.child_rss_out is not None:
-            argv = ['/usr/bin/time','-f','%M','-o',str(self.child_rss_out),*argv]
         try:
             self.process = subprocess.Popen(argv,cwd=self.root,env=self.env,stdin=subprocess.PIPE,
                                             stdout=subprocess.PIPE,stderr=self._stderr,start_new_session=True)
@@ -524,24 +509,7 @@ class IndexClient:
             raise DecoderError(f'Cannot start index decoder: {error}') from error
 
     def _stop_group(self):
-        # Let GNU time reap its decoder before stopping any remaining group members.
         _require(self.pgid != os.getpgrp(), 'decoder group is caller group')
-        if self.child_rss_out is not None and self.process.poll() is None:
-            children = Path(f'/proc/{self.process.pid}/task/{self.process.pid}/children')
-            try:
-                child_pids = [int(value) for value in children.read_text().split()]
-            except FileNotFoundError:
-                child_pids = []
-            for pid in child_pids:
-                try:
-                    if os.getpgid(pid) == self.pgid:
-                        os.kill(pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-            try:
-                self.process.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                pass
         try:
             os.killpg(self.pgid, signal.SIGTERM)
         except ProcessLookupError:
@@ -574,13 +542,6 @@ class IndexClient:
                     raise DecoderError('Index decoder failed to exit after EOF') from None
                 if code:
                     failure = DecoderError(f'Index decoder exited {code}')
-            if self.child_rss_out is not None and exc_type is None and not self._failed and failure is None:
-                try:
-                    rss = self.child_rss_out.read_text().strip()
-                except OSError as error:
-                    raise DecoderError(f'Missing decoder RSS: {error}') from error
-                _require(re.fullmatch('[0-9]+',rss) is not None and int(rss)>0, 'invalid decoder RSS KiB')
-                self.child_rss_kib = int(rss)
         finally:
             for stream in (process.stdin,process.stdout,self._stderr):
                 try:
@@ -660,37 +621,6 @@ class IndexClient:
                 pending = pending[sent:]
 
     def _objects(self, request, until=None):
-        if getattr(self, 'route', 'command') == 'import':
-            # A unique package name prevents another pinned revision leaking into this run.
-            name = '_obs_index_decoder_' + self.commit
-            try:
-                if name not in sys.modules:
-                    spec = importlib.util.spec_from_file_location(name, self.root/'harness_evidence/__init__.py',
-                                submodule_search_locations=[str(self.root/'harness_evidence')])
-                    package = importlib.util.module_from_spec(spec)
-                    sys.modules[name] = package
-                    spec.loader.exec_module(package)
-                _require(Path(sys.modules[name].__file__).resolve() == (self.root/'harness_evidence/__init__.py').resolve(),
-                         'imported decoder is from a different resolved package')
-                objects = importlib.import_module(name + '.index_stream').objects
-                for value in objects(request, {'schema':'harness-evidence/1',
-                                     'decoder':{'revision':self.commit,'version':self.version}}):
-                    pending, checked = [value], set()
-                    while pending:
-                        item = pending.pop()
-                        if isinstance(item, float):
-                            _require(math.isfinite(item), 'non-finite imported number')
-                        elif isinstance(item, (dict, list, tuple)):
-                            if id(item) in checked:
-                                continue
-                            checked.add(id(item))
-                            pending.extend(item)
-                            if isinstance(item, dict):
-                                pending.extend(item.values())
-                    yield value
-            except Exception as error:
-                raise DecoderError(f'Imported decoder failed: {error}') from error
-            return
         if self.process is None:
             self._start()
         self._send((json.dumps(request,allow_nan=False)+'\n').encode('ascii'), until)
@@ -712,8 +642,6 @@ class IndexClient:
         resume from a bound checkpoint without reading the prefix again."""
         if self._closed or self._failed:
             raise DecoderError('Index decoder is closed or failed')
-        if until is not None and getattr(self, 'route', 'command') == 'import':
-            raise DecoderError('A whole-request until needs the command route')
         wire_source = dict(source)
         source_harness = wire_source.pop('harness', None)
         if harness is not None and source_harness is not None and harness != source_harness:
