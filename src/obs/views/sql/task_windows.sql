@@ -43,7 +43,7 @@ WITH transitions AS MATERIALIZED (
            PARTITION BY p.task_id, p.note_index ORDER BY e.at_ms DESC, e.note_index DESC
          ) AS rank
   FROM park_bounds p JOIN task_events e
-    ON e.task_id = p.task_id AND e.kind IN ('gate', 'note', 'run', 'occurrence')
+    ON e.task_id = p.task_id AND e.kind IN ('gate', 'note', 'run', 'occurrence', 'arm_override', 'closeout')
    -- Keep the time range usable by task_events_by_task_time, including at
    -- equal timestamps where the note indexes set the exact boundaries.
    AND e.at_ms BETWEEN p.at_ms AND COALESCE(p.bound_ms, 9223372036854775807)

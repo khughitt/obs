@@ -489,5 +489,64 @@ else:
         self.assertEqual(target.read_text(), "keep\n")
 
 
+class OverridesCli(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.state = self.dir / "obs"
+        self.home = self.dir / "home"
+        self.home.mkdir()
+
+    def run_obs(self, *args, extra_env=None):
+        env = {"PATH": os.environ["PATH"], "HOME": str(self.home), "USER": "fixture"}
+        if extra_env:
+            env.update(extra_env)
+        return subprocess.run(
+            [sys.executable, str(ROOT / "bin/obs"), "--state-dir", str(self.state), *args],
+            capture_output=True, text=True, env=env,
+        )
+
+    def test_overrides_json_pretty_filters_and_usage_errors(self):
+        conn = db.open_index(self.state)
+        try:
+            _insert(conn, "task_records", project="nexc", task_id="nexc-03c635", status="done",
+                    title="t", child_count=0, indexed_at_ms=0, evidence_version=12)
+            _insert(conn, "task_events", task_id="nexc-03c635", note_index=0,
+                    at_ms=1796810000000, kind="gate", state="implementing", detail=".worktrees/nexc-03c635",
+                    evidence_class="claimed")
+            _insert(conn, "task_events", task_id="nexc-03c635", note_index=1,
+                    at_ms=1796810100000, kind="arm_override", state="flow-default",
+                    detail=json.dumps({"trial": "flow-default", "reason": "note-only round"}),
+                    evidence_class="claimed")
+            _insert(conn, "task_events", task_id="nexc-03c635", note_index=2,
+                    at_ms=1796810200000, kind="close", state="done", detail=None,
+                    evidence_class="observed")
+            conn.commit()
+        finally:
+            conn.close()
+        out = self.run_obs("outcomes", "overrides", "--since", "2026-12-06", "--until", "2026-12-12")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        payload = json.loads(out.stdout)
+        self.assertEqual(payload["totals"]["blocked_overrides"], 1)
+        self.assertEqual(payload["weeks"][0]["projects"][0]["blocked_overrides"][0]["reason"], "note-only round")
+
+        pretty = self.run_obs("outcomes", "overrides", "--pretty", "--project", "nexc",
+                              "--since", "2026-12-06", "--until", "2026-12-12")
+        self.assertEqual(pretty.returncode, 0, pretty.stderr)
+        self.assertIn("nexc-03c635", pretty.stdout)
+        self.assertIn("note-only round", pretty.stdout)
+
+        bad = self.run_obs("outcomes", "overrides", "--since", "2026-12-12", "--until", "2026-12-06")
+        self.assertEqual((bad.returncode, bad.stdout), (2, ""))
+        self.assertIn("--until is before --since", bad.stderr)
+
+    def test_overrides_missing_index_fails_read_only(self):
+        out = self.run_obs("outcomes", "overrides")
+        self.assertEqual((out.returncode, out.stdout), (1, ""))
+        self.assertEqual(json.loads(out.stderr)["error"]["kind"], "outcomes_failed")
+        self.assertFalse(self.state.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

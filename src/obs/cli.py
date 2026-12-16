@@ -215,6 +215,14 @@ def build_parser() -> argparse.ArgumentParser:
         parents=[globals_parser], formatter_class=_WideFormatter)
     outcomes_judge.add_argument("--input", type=Path, required=True, metavar="PATH",
                                 help="one judgment per line: followup, concerned, kind, rubric, judge")
+    outcomes_overrides = outcomes_actions.add_parser(
+        "overrides", help="count flow-run closes by arm override or non-verified last gate per UTC week and project",
+        parents=[globals_parser], formatter_class=_WideFormatter)
+    outcomes_overrides.add_argument("--project")
+    outcomes_overrides.add_argument("--since", type=dates.when, metavar="WHEN",
+                                    help="a calendar date, or a count of days or weeks back from today")
+    outcomes_overrides.add_argument("--until", type=dates.when, metavar="WHEN",
+                                    help="as --since; inclusive through the end of that UTC day")
 
     eval_command = commands.add_parser("eval", help="check eval cases, record verdicts and list them",
                                        parents=[globals_parser], formatter_class=_WideFormatter)
@@ -300,10 +308,10 @@ def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
     json_flag, pretty_flag = getattr(args, "json", False), getattr(args, "pretty", False)
-    if args.command == "outcomes" and args.outcomes_command == "report":
+    if args.command == "outcomes" and args.outcomes_command in ("report", "overrides"):
         if args.since and args.until and args.until < args.since:
             parser.error("--until is before --since")
-        if args.cohort and not (args.since and args.until):
+        if args.outcomes_command == "report" and args.cohort and not (args.since and args.until):
             parser.error("--cohort needs both --since and --until")
     if json_flag and pretty_flag:
         parser.error("--json and --pretty are mutually exclusive")
