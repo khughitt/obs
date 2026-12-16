@@ -458,7 +458,7 @@ class OutcomeNotes(unittest.TestCase):
         self.assertEqual(events[0]["session_key"], "codex:t1")
         # The malformed note is its own event and diagnostic; the declaration before it is unchanged.
         self.assertEqual(diagnostics, [{"kind": "tools_malformed", "source": "task:demo-000001:note:1"}])
-        self.assertEqual(join.EVIDENCE_VERSION, 11)
+        self.assertEqual(join.EVIDENCE_VERSION, 12)
 
     def test_spec_plan_links_and_evidence_version_are_recorded(self):
         data = show()
@@ -1059,6 +1059,33 @@ class QuietEvidenceTests(unittest.TestCase):
         self.assertEqual((events[2]["kind"], events[2]["state"]), ("note", None))
         self.assertEqual(diagnostics, [{"kind": "unrecognized_run",
                                         "source": "task:demo-000001:note:1"}])
+
+    def test_arm_override_and_document_closeout_notes_become_claimed_events(self):
+        rev = "a" * 40
+        events, diagnostics = self.events(
+            "arm: flow-default — override: user approved closing outside flow",
+            "arm: flow-default — override:   ",
+            "arm: flow-trial-1 — unit demo-000001 — flow on",
+            f"closeout: document docs/specs/demo.md — revision: {rev}",
+            "closeout: document docs/specs/demo.md — revision: deadbeef",
+            "closeout: summary of work")
+        self.assertEqual((events[0]["kind"], events[0]["state"], events[0]["evidence_class"]),
+                         ("arm_override", "flow-default", "claimed"))
+        self.assertEqual(json.loads(events[0]["detail"]),
+                         {"reason": "user approved closing outside flow", "trial": "flow-default"})
+        self.assertEqual((events[1]["kind"], events[1]["state"]), ("note", "unrecognized_arm_override"))
+        self.assertEqual((events[2]["kind"], events[2]["state"]), ("note", None))
+        self.assertEqual((events[3]["kind"], events[3]["state"], events[3]["evidence_class"]),
+                         ("closeout", "document", "claimed"))
+        self.assertEqual(json.loads(events[3]["detail"]),
+                         {"reference": "docs/specs/demo.md", "revision": rev})
+        self.assertEqual((events[4]["kind"], events[4]["state"]), ("note", "unrecognized_closeout"))
+        self.assertEqual((events[5]["kind"], events[5]["state"]), ("note", None))
+        self.assertEqual(diagnostics, [
+            {"kind": "unrecognized_arm_override", "source": "task:demo-000001:note:1"},
+            {"kind": "unrecognized_closeout", "source": "task:demo-000001:note:4"},
+        ])
+        self.assertGreaterEqual(join.EVIDENCE_VERSION, 12)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """The outcome note grammars, the flow verified gate's review
-dispositions, the documentation-review notes of lore's curate-docs skill and the
-`tools:` notes that declare a task's external tools.
-Pure: note text in, typed dicts out; None when a note does not parse."""
+dispositions, arm override and document closeout notes, the documentation-review
+notes of lore's curate-docs skill and the `tools:` notes that declare a task's
+external tools. Pure: note text in, typed dicts out; None when a note does not parse."""
 
 import re
 
@@ -40,6 +40,11 @@ TREE_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9])tree:([0-9A-Za-z]*)")
 VERDICT_FIELDS = ("checks", "review", "reviewer")
 DEFERRAL_RE = re.compile(r"deferred to ([a-z][a-z0-9]*-[0-9a-f]{6})")
 TOOL_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
+# User arm override (flows bin/trial-arm OVERRIDE_RE): `arm: <trial> <dash> override: <why>`.
+ARM_OVERRIDE_RE = re.compile(r"arm:\s*(\S+)\s+(?:—|–|--|-)\s+override:\s*(\S.*)", re.S)
+ARM_OVERRIDE_ATTEMPT_RE = re.compile(r"arm:\s*\S+.*override\b.*", re.S)
+# Document-path closeout (flows src/flows/gate_state.py CLOSEOUT_RE).
+CLOSEOUT_DOCUMENT_RE = re.compile(r"closeout: document (\S+) — revision: ([0-9a-f]{40})")
 
 
 def parse_review(text: str) -> dict | None:
@@ -85,6 +90,27 @@ def parse_concerns(text: str) -> dict | None:
     if match is None:
         return None
     return {"concerns": match.group(1), "kind": match.group(2)}
+
+
+def parse_arm_override(text: str) -> dict | None:
+    """An `arm: <trial> — override: <why>` note, matching flows `trial-arm` separators."""
+    match = ARM_OVERRIDE_RE.fullmatch(text.strip())
+    if match is None:
+        return None
+    return {"trial": match.group(1), "reason": match.group(2)}
+
+
+def is_arm_override_attempt(text: str) -> bool:
+    """Whether a note begins like an `arm:` override attempt (even if malformed)."""
+    return ARM_OVERRIDE_ATTEMPT_RE.fullmatch(text.strip()) is not None
+
+
+def parse_document_closeout(text: str) -> dict | None:
+    """A `closeout: document <ref> — revision: <40 hex>` note from `flow-gate close`."""
+    match = CLOSEOUT_DOCUMENT_RE.fullmatch(text.strip())
+    if match is None:
+        return None
+    return {"reference": match.group(1), "revision": match.group(2)}
 
 
 def parse_tools(text: str) -> dict | None:

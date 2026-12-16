@@ -9,6 +9,7 @@ import subprocess
 from obs.evidence import followups
 from obs.index import db
 from obs.work import names
+from obs.outcomes import overrides
 from obs.outcomes import report
 from obs.work import task_records
 from obs.commands import dates
@@ -68,6 +69,12 @@ def _outcomes(args, mode: str) -> int:
                                               until_ms=dates.until_ms(args.until) if args.until else None,
                                               cohort=args.cohort, unit_rows=args.units, declarations=declarations)
                 print(json.dumps(found, sort_keys=True) if mode == "json" else report.render(found))
+                return 0
+            if args.outcomes_command == "overrides":
+                found = overrides.report(conn, dates.since_ms(args.since) if args.since else None,
+                                         args.project,
+                                         until_ms=dates.until_ms(args.until) if args.until else None)
+                print(json.dumps(found, sort_keys=True) if mode == "json" else overrides.render(found))
                 return 0
             pairs = followups.candidates(conn, judgments)
             raw_ids = {task_id for pair in pairs for task_id in (pair["followup"], pair["concerned"])}

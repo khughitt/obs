@@ -67,12 +67,13 @@ TREE_RE = re.compile(r"tree:([0-9a-f]{40})")
 
 # The version of the task evidence task_index_rows derives; bump it whenever that
 # derivation changes, so `obs index` re-reads records it would otherwise skip.
-EVIDENCE_VERSION = 11  # 2: close events carry their kind in `state`; 3: task mentions;
+EVIDENCE_VERSION = 12  # 2: close events carry their kind in `state`; 3: task mentions;
                        # 4: a recurrence's cadence, last completion and due time;
                        # 5: curate-docs review, resolution and confirmation notes;
                        # 6: task source and lane eligibility; 7: note sessions and occurrences;
                        # 8: main status, dependencies and park dates; 9: `tools:` declarations;
-                       # 10: one-time deferral dates; 11: decayed drops and decay confirmations
+                       # 10: one-time deferral dates; 11: decayed drops and decay confirmations;
+                       # 12: arm override and document closeout notes
 
 
 def normalize_session(value: str, harness: str | None) -> str | None:
@@ -371,6 +372,8 @@ def task_index_rows(show: dict, indexed_at_ms: int, checkout) -> tuple[dict, lis
             concerns = outcome_notes.parse_concerns(text)
             doc = outcome_notes.parse_doc_review(text) if text.startswith("curate-docs:") else None
             tools = outcome_notes.parse_tools(text)
+            arm_override = outcome_notes.parse_arm_override(text) if text.startswith("arm:") else None
+            closeout = outcome_notes.parse_document_closeout(text) if text.startswith("closeout: document ") else None
             created = note_index == 0 and note["text"] == "created" and note["at"] == task.get("created")
             if created or note["text"].startswith("feedback from "):
                 kind, state = "occurrence", "created" if created else "recurrence"
@@ -416,6 +419,18 @@ def task_index_rows(show: dict, indexed_at_ms: int, checkout) -> tuple[dict, lis
                     diagnostics.append({"kind": "tools_malformed", "source": source})
                 else:
                     state, detail = "declared", json.dumps(tools["names"])
+            elif arm_override is not None:
+                kind, state = "arm_override", arm_override["trial"]
+                detail = json.dumps(arm_override, sort_keys=True)
+            elif outcome_notes.is_arm_override_attempt(text):
+                state = "unrecognized_arm_override"
+                diagnostics.append({"kind": "unrecognized_arm_override", "source": source})
+            elif closeout is not None:
+                kind, state = "closeout", "document"
+                detail = json.dumps(closeout, sort_keys=True)
+            elif text.startswith("closeout: document "):
+                state = "unrecognized_closeout"
+                diagnostics.append({"kind": "unrecognized_closeout", "source": source})
         events.append({
             "task_id": task_id, "note_index": note_index,
             "at_ms": epoch_ms(note.get("at")), "kind": kind,
