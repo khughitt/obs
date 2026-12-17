@@ -17,6 +17,7 @@ obs report usage-trend --days 14 --project demo --json
 obs report usage-trend --days 14 --compact
 obs report trace --task demo-000001 --json
 obs outcomes report --since 30d --json
+obs outcomes overrides --since 2026-12-06 --until 2026-12-12 --json
 ```
 
 Run `obs index` to refresh evidence first. Most report commands open the local
@@ -427,6 +428,32 @@ nor suppression map. These observational comparisons establish no causal effect.
 cohort when both bounds are supplied; until includes the entire UTC day. It reports
 per-unit evidence and incomplete observation windows rather than treating them as
 finished. A stale derivation fails and requests `obs index`.
+
+`outcomes overrides [--project PREFIX] [--since WHEN] [--until WHEN]` counts
+eligible `done` closes per UTC Monday week and project (linked projects included),
+reading the index read-only:
+
+- `blocked_overrides`: tasks with an `arm: flow-default <dash> override: <reason>`
+  note (matching flows' `trial-arm` separators `—`, `–`, `--` or `-`) after at least
+  one `gate:` note, with task ids, last gate and full override reason text.
+- `start_overrides`: tasks with a `flow-default` override note and no prior `gate:`
+  note (kept out of flow from the start), counted apart from blocked overrides.
+- `ungated`: flow-run closes (having at least one gate past `scoped`) without a
+  `flow-default` override covering the last gate whose last gate before close is
+  not `verified`, excluding valid document closes (`closeout: document <ref> —
+  revision: <40 hex>` after `designed`) and closes covered by a non-lane parent's
+  combined review (`gate: verified` or accepted `review: impl` at or after the
+  child's last gate). Unverified closes carrying only a non-`flow-default` override
+  increment `coverage.other_trial_overrides` and remain visible by task id under
+  `ungated`.
+
+Multiple eligible `done` closes of one task in the same UTC week collapse to its
+latest in-window close in that week, preserving all override reasons in order.
+Open, dropped, recurring and ambiguous closes are excluded. Coverage reports
+`closed_tasks`, `flow_run_closes`, `covered_by_parent`, `document_closes`,
+`other_trial_overrides`, `missing_records` and `stale_records` (present in-scope
+closed records indexed before `evidence_version` 12, which lack indexed override
+and document-closeout events until `obs index` refreshes them).
 
 ## Review and concern note records
 

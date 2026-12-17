@@ -1,7 +1,8 @@
 import unittest
 
-from obs.evidence.outcome_notes import (parse_concerns, parse_dispositions, parse_doc_review, parse_review,
-                                        parse_tools, review_coverage, review_deferral)
+from obs.evidence.outcome_notes import (is_arm_override_attempt, parse_arm_override, parse_concerns,
+                                        parse_dispositions, parse_doc_review, parse_document_closeout,
+                                        parse_review, parse_tools, review_coverage, review_deferral)
 
 
 class Review(unittest.TestCase):
@@ -225,3 +226,46 @@ class DocReview(unittest.TestCase):
             "review: impl round 1 — verdict: accept; findings: none; reviewer: human",
         ):
             self.assertIsNone(parse_doc_review(text), text)
+
+
+class ArmOverride(unittest.TestCase):
+    def test_valid_separators_trials_and_multiline_reason(self):
+        for sep in ("—", "–", "--", "-"):
+            with self.subTest(sep=sep):
+                self.assertEqual(
+                    parse_arm_override(f"arm: flow-default {sep} override: note-only impl round 1"),
+                    {"trial": "flow-default", "reason": "note-only impl round 1"})
+        self.assertEqual(
+            parse_arm_override("  arm: flow-trial-1 — override: line 1\nline 2  "),
+            {"trial": "flow-trial-1", "reason": "line 1\nline 2"})
+
+    def test_non_overrides_and_malformed_attempts(self):
+        for text in ("arm: flow-trial-1 — unit obs-123456 — flow on",
+                     "arm: flow-trial-1 — moved to unit obs-123456 — flow off",
+                     "parked (waiting on user): record arm: flow-default — override: x",
+                     "review: impl round 1 — verdict: accept; findings: none; reviewer: human"):
+            self.assertIsNone(parse_arm_override(text), text)
+            self.assertFalse(is_arm_override_attempt(text), text)
+        for bad in ("arm: flow-default — override:", "arm: flow-default — override:   ",
+                    "arm: flow-default override: missing dash"):
+            self.assertIsNone(parse_arm_override(bad), bad)
+            self.assertTrue(is_arm_override_attempt(bad), bad)
+
+
+class DocumentCloseout(unittest.TestCase):
+    REV = "a" * 40
+
+    def test_valid_document_closeout(self):
+        text = f"closeout: document docs/specs/2026-12-14-design.md — revision: {self.REV}"
+        self.assertEqual(parse_document_closeout(text),
+                         {"reference": "docs/specs/2026-12-14-design.md", "revision": self.REV})
+
+    def test_malformed_and_unrelated_notes(self):
+        for text in (
+            f"closeout: document docs/specs/design.md — revision: {'a' * 39}",
+            f"closeout: document docs/specs/design.md — revision: {'A' * 40}",
+            f"closeout: document docs/specs/design.md - revision: {self.REV}",
+            "closeout: document",
+            "closeout: unrelated prose about closing",
+        ):
+            self.assertIsNone(parse_document_closeout(text), text)
