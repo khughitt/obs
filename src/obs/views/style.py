@@ -48,7 +48,7 @@ def _model_identity(raw):
     return "", "none"
 
 
-def resolve_color(choice: str | None, env: dict, *, default: str = "never") -> str:
+def resolve_color(choice: str | None, env: dict) -> str:
     """Explicit always or never wins. Nonempty NO_COLOR suppresses auto and OBS_COLOR.
     A supplied OBS_COLOR is validated even when something outranks it."""
     configured = env.get('OBS_COLOR')
@@ -58,7 +58,7 @@ def resolve_color(choice: str | None, env: dict, *, default: str = "never") -> s
         return choice
     if env.get('NO_COLOR'):
         return 'never'
-    return choice or configured or default
+    return choice or configured or 'never'
 
 
 def color_enabled(stream, mode: str) -> bool:

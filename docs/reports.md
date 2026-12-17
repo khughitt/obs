@@ -73,23 +73,6 @@ Internal `outputs`, `sessions_summary` and `interruptions` views are Python read
 interfaces, not additional `obs report` choices. Output truncation keeps dropped,
 persisted and unknown readings distinct; it is not a complete failure taxonomy.
 
-## Curation activity
-
-`obs report curation --pretty` groups modes by project and aligns counts
-across projects. Narrow terminals put the readings below each mode.
-Count shows activity, including measured zero. New and Changed show only
-nonzero task counts. Judged shows judged/eligible coverage for the last
-completed pass. A question mark means unknown. Follow the numbered notes
-for coverage units, scope, filters, limits, snapshot estimates and missing
-baselines. The two activity windows at the end explain how to read rows
-with and without a pass. See [curation runs](evidence.md#curation-runs)
-for the measurement rules.
-
-Project names use Guild colors from `tasks projects --json` when available.
-Curation defaults to `--color auto`, so a terminal gets color and a pipe
-gets plain text. It uses the same [color controls](dashboard.md) as summary.
-JSON keeps the original counts, windows and evidence.
-
 ## Task-session usage trends
 
 `usage-trend` requires exactly one of `--days N` or `--since WHEN`.
@@ -174,10 +157,10 @@ heaviest positive comparison tree (`top_session`, `top_tasks`, `top_half`, `top_
 `mean_change_ex_top_pct`, `top_change_share`). Diagnostics lead with harness, reason
 and session, with other fields as sparse columns (`-` when a row lacks one).
 
-`--color auto|always|never` styles both usage-trend layouts and curation.
-Other report views reject it before the index opens. Precedence follows dashboard summary and
+`--color auto|always|never` styles both usage-trend layouts and is rejected by
+other views before the index opens. Precedence follows dashboard summary and
 tasks: explicit `always` or `never` wins. With no flag, nonempty `NO_COLOR`
-suppresses `OBS_COLOR`. Usage-trend defaults to `never`. Explicit or configured
+suppresses `OBS_COLOR`, whose default is `never`. Explicit or configured
 `auto` requires terminal stdout and unset or empty `NO_COLOR`. JSON output
 and errors carry no ANSI decoration.
 Styles reuse tasks' roles: bold titles and harness headings, dim column headers,

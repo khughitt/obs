@@ -103,8 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
     report_command.add_argument("--compact",action="store_true",default=None,
                                 help="show a concise usage-trend overview (pretty output only)")
     report_command.add_argument("--color",choices=("auto","always","never"),
-                                help="color for usage-trend (default never) and curation (default auto). "
-                                     "OBS_COLOR sets the default. Explicit always or never overrides NO_COLOR")
+                                help="usage-trend color (effective default: never; OBS_COLOR); explicit flag overrides NO_COLOR")
     lore = report_command.add_argument_group(
         "lore-context", "capture a closed UTC window (--since, --until inclusive) into a receipt, replay a receipt "
         "without the index, or seal a before receipt's threshold")
@@ -329,8 +328,8 @@ def main() -> int:
                 parser.error("--days must be a positive whole number")
         elif args.days is not None or args.bucket is not None:
             parser.error("--days and --bucket are only valid for report usage-trend")
-        elif args.color is not None and args.view != "curation":
-            parser.error("--color is only valid for report usage-trend and curation")
+        elif args.color is not None:
+            parser.error("--color is only valid for report usage-trend")
     if args.command == "report" and args.view == "curation" and args.project == "":
         parser.error("report curation requires a nonempty --project when supplied")
     if args.command == "report" and args.view in runner.PROJECT_ONLY_VIEWS and any(
@@ -413,10 +412,9 @@ def main() -> int:
     if args.command == "outcomes" and args.outcomes_command == "report" and args.units and mode != "json":
         parser.error("--units is JSON only")
 
-    if args.command == "report" and args.view in ("usage-trend", "curation"):
+    if args.command == "report" and args.view == "usage-trend":
         try:
-            default = "auto" if args.view == "curation" else "never"
-            args.report_color = style.resolve_color(args.color, os.environ, default=default)
+            args.report_color = style.resolve_color(args.color,os.environ)
         except ValueError as error:
             parser.error(str(error))
     if args.command == "dashboard" and args.dashboard_command == "summary":

@@ -5,10 +5,8 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 
-from obs.views import style, table
 from obs.work import task_records
 
 __all__ = ["collect", "render"]
@@ -205,112 +203,28 @@ def collect(project, env):
     return dict(report, view="curation", as_of=as_of.isoformat(), evidence_class="claimed", activity_class="inferred")
 
 
-def _activity_row(name, item, change, notes):
-    """Keep the measures in the row and key repeated qualifications once."""
-    details = []
-    if change["count"] is None:
-        details.append("Activity unknown — " + change["reason"])
-    elif change["window"] == "estimated from snapshot":
-        details.append(change["window"])
-    judged = ""
-    if item:
-        coverage = item["coverage"]
-        counts = [coverage[k] if coverage[k] is not None else "?" for k in ("judged", "eligible")]
-        judged = f"{counts[0]}/{counts[1]}"
-        details.extend([f'Judged/eligible ({coverage["unit"]})', item["scope"],
-                        *item["filters"], *coverage["limits"]])
-    note = ""
-    if details:
-        text = " · ".join(details)
-        note = notes.setdefault(text, f"[{len(notes) + 1}]")
-    return (name, item["completed_at"] if item else "no pass",
-            str(change["count"]) if change["count"] is not None else "?",
-            change["unit"], str(change.get("new") or ""), str(change.get("changed") or ""),
-            judged, note)
-
-
-def _narrow(row, width, mode_width):
-    mode, when, count, unit, new, changed, judged, note = row
-    if mode_width + len(when) + 2 <= width:
-        yield f"{mode:<{mode_width}}  {when}"
-    else:
-        yield mode
-        yield "  " + when
-    line = ""
-    for reading in (f"{count} {unit}", new and f"{new} new", changed and f"{changed} changed",
-                    judged and f"{judged} judged", note):
-        if not reading:
+def render(report):
+    lines = [f"Warning  {w}" for w in report["warnings"]]
+    for row in report["projects"]:
+        lines.append("  ".join([row["project"], *row["exclusions"]]))
+        if row["history"] == "unavailable":
+            lines.append("  History unavailable  " + row["detail"])
             continue
-        if line and len(line) + 2 + len(reading) > width:
-            yield line
-            line = ""
-        line += "  " + reading
-    yield line
-
-
-def render(report, *, width=None, painter=style.PLAIN):
-    """Size all project sections together, before painting project names."""
-    if width is None:
-        width = shutil.get_terminal_size((100, 0)).columns
-    notes = {}
-    sections = []
-    header = ("Mode", "Last pass", "Count", "Unit", "New", "Changed", "Judged", "Note")
-    sizes = list(map(len, header))
-    for project in report["projects"]:
-        rows = []
-        if project["history"] != "unavailable":
-            for name, item in project["latest"].items():
-                row = _activity_row(name, item, project["activity"][name], notes)
-                sizes = [max(size, len(value)) for size, value in zip(sizes, row)]
-                rows.append(row)
-        sections.append((project, rows))
-
-    # Mode names, ISO timestamps, counts, units and note keys are ASCII.
-    def aligned(row, *, heading=False):
-        cells = [value.rjust(size) if not heading and i in (2, 4, 5, 6) else value.ljust(size)
-                 for i, (value, size) in enumerate(zip(row, sizes))]
-        return ("  ".join(cells[:3]) + " " + "  ".join(cells[3:])).rstrip()
-
-    lines = []
-
-    def wrap(text, indent=""):
-        text = " ".join(text.splitlines()).replace("\t", " ")
-        lines.extend(indent + part for part in table.wrap_display(text, max(1, width - len(indent))))
-
-    for warning in report["warnings"]:
-        wrap(f"Warning  {warning}")
-    columns = aligned(header, heading=True)
-    wide = len(columns) <= width
-    has_activity = any(rows for _, rows in sections)
-    if wide and has_activity:
-        lines.append(painter.paint(columns, style.CHROME))
-    for project, rows in sections:
-        prefix = project["project"]
-        for part in table.wrap_display(prefix, width):
-            rule = "─" * max(0, min(width, len(columns)) - table.display_width(part) - 1)
-            heading = painter.paint(part, painter.project(prefix))
-            lines.append(heading + (" " + painter.paint(rule, style.CHROME) if rule else ""))
-        for reason in project["exclusions"]:
-            wrap(reason, "  ")
-        if project["history"] == "unavailable":
-            wrap("History unavailable  " + project["detail"], "  ")
-            continue
-        for row in rows:
-            if wide:
-                lines.append(aligned(row))
-            else:
-                lines.extend(_narrow(row, width, sizes[0]))
-        for run in project.get("partial", []):
-            wrap(f'Partial  {run["target"]}.{run["mode"]}  {run["run_id"]}', "  ")
-
-    if notes:
-        lines.extend(["", "Notes"])
-        for text, key in notes.items():
-            parts = table.wrap_display(" ".join(text.split()), max(1, width - len(key) - 1))
-            lines.append(f"{key} {next(parts)}")
-            lines.extend(" " * (len(key) + 1) + part for part in parts)
-    if has_activity:
-        lines.extend(["", "Activity windows"])
-        wrap("Tasks — Since the records revision, or the last 30 days of available history if no pass.")
-        wrap("Docs and code — Commits to maintained project content since review, or all available history if no pass.")
+        for name, item in row["latest"].items():
+            change = row["activity"][name]
+            activity = ("unknown  " + change["reason"] if change["count"] is None
+                        else f'{change["count"]} {change["unit"]} ({change["window"]})')
+            if change.get("new") is not None:
+                activity += f'  {change["new"]} new, {change["changed"]} changed'
+            if change.get("scope"):
+                activity += "  " + change["scope"]
+            when = item["completed_at"] if item else "no pass"
+            lines.append(f"  {name:<15} {when:<20}  {activity}")
+            if item:
+                c = item["coverage"]
+                judged, eligible = (c[k] if c[k] is not None else "?" for k in ("judged", "eligible"))
+                lines.append(f'    {judged}/{eligible} {c["unit"]} judged  '
+                             + "  ".join([item["scope"], *item["filters"], *c["limits"]]))
+        for run in row.get("partial", []):
+            lines.append(f'  Partial  {run["target"]}.{run["mode"]}  {run["run_id"]}')
     return "\n".join(lines)
