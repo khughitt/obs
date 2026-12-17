@@ -1,5 +1,6 @@
 """Curation comparisons use distinct projects, modes, clocks and records history."""
 import json
+import re
 import os
 from pathlib import Path
 import subprocess
@@ -7,6 +8,7 @@ import tempfile
 import unittest
 
 from obs.reports import curation
+from obs.views import style, table
 
 
 def run(project, key, mode, **extra):
@@ -47,6 +49,56 @@ class History(unittest.TestCase):
         for token in ("configured skip", "tasks.whole", "2026-02-01", "1/4", "1 skipped",
                       "2 tasks", "no pass", "checkout unavailable"):
             self.assertIn(token, text)
+
+    def test_aligned_activity_and_shared_notes(self):
+        projects = []
+        for prefix, count in (("short", 4), ("longer", 1234)):
+            item = run(prefix, "pass", "sample")
+            projects.append(dict(project=prefix, history="available", exclusions=[],
+                latest={"tasks.whole": None, "tasks.sample": item, "docs.review": None},
+                activity={
+                    "tasks.whole": dict(count=0, unit="tasks", new=0, changed=0,
+                                        window="last 30 days or available history"),
+                    "tasks.sample": dict(count=count, unit="tasks", new=0, changed=count, window="revision"),
+                    "docs.review": dict(count=count, unit="commits", window="available history"),
+                }))
+        text = curation.render(dict(projects=projects, warnings=[]), width=80)
+        lines = text.splitlines()
+        rows = [line for line in lines if line.lstrip().startswith(("tasks.", "docs."))]
+        self.assertEqual(len(rows), 6)
+        for line in rows:
+            self.assertEqual(line.index("no pass" if "sample" not in line else "2026"), rows[0].index("no pass"))
+            self.assertEqual(re.search(r" (tasks|commits)\b", line).start(), rows[0].index(" tasks"))
+        self.assertIn("0 tasks", rows[0])
+        self.assertRegex(rows[1], r"4 tasks +4 +1/4 +\[1\]$")
+        self.assertRegex(rows[4], r"1234 tasks +1234 +1/4 +\[1\]$")
+        self.assertEqual(text.count("1 skipped"), 1)
+        self.assertEqual(" ".join(text.split()).count("last 30 days"), 1)
+        self.assertEqual(" ".join(text.split()).count("available history"), 2)
+        self.assertEqual(text.count("maintained project content"), 1)
+        self.assertGreater(text.index("Activity windows"), text.rindex("docs.review"))
+        self.assertTrue(all(table.display_width(line) <= 80 and line == line.rstrip() for line in lines))
+
+    def test_narrow_rows_keep_qualifications(self):
+        item = dict(run("a", "pass", "organize"), filters=["tag:docs"], scope="資料 é " * 12)
+        item["coverage"].update(eligible=None)
+        row = dict(project="a", history="available", exclusions=["configured skip"],
+                   partial=[dict(target="code", mode="review", run_id="partial-id")],
+                   latest={"tasks.organize": item, "code.review": None},
+                   activity={"tasks.organize": dict(count=1, new=1, changed=0, unit="tasks",
+                                                      window="estimated from snapshot"),
+                             "code.review": dict(count=None, reason="missing baseline", unit="commits")})
+        report = dict(projects=[row], warnings=["registry warning " * 4])
+        painter = style.Painter(True, projects={"a": ("#112233", 23)})
+        for width in (32, 55, 100):
+            plain = curation.render(report, width=width)
+            color = curation.render(report, width=width, painter=painter)
+            self.assertEqual(re.sub(r"\x1b\[[0-9;]*m", "", color), plain)
+            self.assertTrue(all(table.display_width(line) <= width for line in plain.splitlines()), plain)
+            for token in ("2026-02-01T00:00:00Z", "1/?", "tag:docs", "estimated from snapshot",
+                          "configured skip", "Partial", "partial-id", "unknown", "missing baseline"):
+                self.assertIn(token, " ".join(plain.split()))
+            self.assertEqual(" ".join(plain.split()).count("資料 é"), 12)
 
 
 class Records(unittest.TestCase):
@@ -245,8 +297,10 @@ print(json.dumps(dict(projects=dict(a=[dict(base="abc1234", commits=2),
         self.assertEqual(pretty.returncode, 0, pretty.stderr)
         for token in ("tasks.whole", "tasks.sample", "missing records baseline",
                       "2 commits", "40 commits", "available history",
-                      "maintained project content", "1 new, 0 changed"):
-            self.assertIn(token, pretty.stdout)
+                      "maintained project content", "New", "Changed"):
+            self.assertIn(token, " ".join(pretty.stdout.split()))
+        self.assertNotIn("0 new", pretty.stdout)
+        self.assertNotIn("0 changed", pretty.stdout)
         self.assertEqual(invoke("--since", "7d").returncode, 2)
         tool("curation", (binaries / "curation").read_text().replace(', "--project", "a"', ''))
         unfiltered = subprocess.run([cli, "report", "curation", "--json"], env=self.env,
