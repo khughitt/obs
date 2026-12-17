@@ -109,9 +109,22 @@ and incremental publication derive the same episodes for the same indexed eviden
 Value changes are observed movement unless coincident input loss qualifies the
 input_lost annotation. Coverage changes distinguish kind loss/gain, source-field
 loss/gain and input loss/gain; related input-held evidence qualifies a source-field
-change. Context commits and harness changes are co-occurring evidence, not causal
-proof. Lost coverage can explain why a number changed; it cannot establish that
-agent behavior improved or worsened.
+change.
+
+A record kind's cell is its share of all the harness's records that day, so it falls
+when other kinds grow or the kind's own event becomes rarer, not only when its records
+go missing. Only a zero-collapse, a day with no record of the kind after a window that
+always had some, is a kind_loss and marks the values read from that kind input_lost. Any
+other fall is kind_share_fall: movement, direction down, which marks no input lost. If
+only some sessions stop writing a kind, it is therefore a kind_share_fall until the last
+of them stops. The values it carried can then move as observed, while a nullable column's
+NULL share reports input_loss; compare the kind's records per session to tell the cases
+apart. A kind written only on an event of its own (compaction, for one) can also collapse
+on a quiet day, and recovers when the event returns.
+
+Context commits and harness changes are co-occurring evidence, not causal proof. Lost
+coverage can explain why a number changed; it cannot establish that agent behavior
+improved or worsened.
 
 The findings model defines each published series/detector/baseline/observed/cause
 field. Derived IDs depend on series identity, detector and first day. Publication

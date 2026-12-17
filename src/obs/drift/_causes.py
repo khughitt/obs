@@ -44,17 +44,25 @@ def _absent(by_day, day):
     return bool(evaluable) and all(w.numerator > 0 for w in evaluable)
 
 
+def _kind_stopped(episode):
+    """Whether a record-kind episode says that no record of the kind was written. A kind's
+    cell is its share of all the harness's records, which also falls when other kinds grow
+    or the kind's event becomes rarer, so only a collapse to zero shows a loss."""
+    return episode.movement == "down" and episode.detector == "zero-collapse"
+
+
 def _lost(name, harness, day, episodes, cells):
     """An input is lost on `day` when a presence loss, a record-kind loss, or a pooled
     "(other)" kind loss whose members include the input's kind spans it, or when no
-    record carried it that day while some did in its window."""
+    record carried it that day while some did in its window. A kind whose share only fell
+    is still recorded, and marks nothing lost."""
     kind = name.split("/", 1)[0]
     for other in episodes:
         other_family, other_harness, _, other_category = other.key
         if other_harness != harness or other.movement != "down" or not _spans(other, day):
             continue
         if (other_family == "field_presence" and other_category == name) or \
-                (other_family == "record_counts.record_kind"
+                (other_family == "record_counts.record_kind" and _kind_stopped(other)
                  and (other_category == kind or kind in (other.members or ()))):
             return True
     return _absent(cells.get(("field_presence", harness, None, name), {}), day)
@@ -122,7 +130,12 @@ def _finding(episode, family, episodes, cells, declarations):
     else:
         direction = "loss" if episode.movement == loss else "gain"
         if family.rule == "kind_share":
-            cause = "kind_loss" if episode.movement == "down" else "kind_gain"
+            if episode.movement == "up":
+                cause = "kind_gain"
+            elif _kind_stopped(episode):
+                cause = "kind_loss"
+            else:
+                direction, cause = "down", "kind_share_fall"
             extra["unrecognized"] = category == UNRECOGNIZED
         elif family.rule == "presence" and not category.split("/", 1)[1].startswith("input:"):
             cause = f"source_field_{direction}"

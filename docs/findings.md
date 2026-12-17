@@ -136,8 +136,10 @@ only while that cell is a pool, absent otherwise.
 `series` names the family, optional category, harness and nullable model. `detector`
 is baseline, zero-collapse or expectation; direction is up/down for value movement
 or loss/gain for coverage. `cause` classifies observed movement or its input/kind/
-source-field context. `first_day` is the triggering UTC day; `detected_day` is when
-the detector confirmed it. `observed` holds that trigger value and counts, with
+source-field context; a record kind whose share fell while it is still written is
+`kind_share_fall` with direction down, and `kind_loss` means that none were written
+([causes](drift.md#causes-and-publication)). `first_day` is the triggering UTC day;
+`detected_day` is when the detector confirmed it. `observed` holds that trigger value and counts, with
 optional watched-input coverage; `baseline` carries the range and optional window
 and sample count. Coverage findings can add `unrecognized` or `input_held`; context
 explanations are descriptive records, not causal proof.

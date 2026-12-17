@@ -102,6 +102,31 @@ class CauseTests(unittest.TestCase):
         self.assertEqual((lost["direction"], lost["cause"], lost["unrecognized"]), ("loss", "kind_loss", False))
         self.assertEqual((gained["direction"], gained["cause"], gained["unrecognized"]), ("loss", "kind_gain", True))
 
+    def test_a_falling_kind_share_is_movement_not_loss(self):
+        """Only zero-collapse says records of a kind stopped: a baseline fall is a smaller
+        share of the records, whether others grew or this kind became rarer."""
+        for category, unrecognized in (("turn_context", False), ("(unrecognized)", True), ("(other)", False)):
+            with self.subTest(category=category):
+                key = ("record_counts.record_kind", "codex", None, category)
+                [found] = _causes.annotate([episode(key, "down", detected=32, detector="baseline")], {},
+                                           LOADED, declarations=DECLARATIONS)
+                self.assertEqual((found["direction"], found["cause"], found["unrecognized"]),
+                                 ("down", "kind_share_fall", unrecognized))
+
+    def test_a_falling_kind_share_does_not_lose_the_input_it_carries(self):
+        value = ("turns.effort", "codex", None, "high")
+        cells = {("field_presence", "codex", None, "turn_context/input:effort"): flat(1.0)}
+        own = episode(("record_counts.record_kind", "codex", None, "turn_context"), "down",
+                      first=5, detected=7, detector="baseline")
+        pooled = episode(("record_counts.record_kind", "codex", None, "(other)"), "down",
+                         first=5, detected=7, detector="baseline")
+        pooled.members = frozenset({"turn_context", "compacted"})
+        for fall in (own, pooled):
+            with self.subTest(category=fall.key[3]):
+                [found, _] = _causes.annotate([episode(value, "down"), fall], cells, LOADED,
+                                              declarations=DECLARATIONS)
+                self.assertEqual(found["cause"], "observed")
+
     def test_value_series_input_lost_or_observed(self):
         value = ("turns.effort", "codex", None, "high")
         kind_gone = episode(("record_counts.record_kind", "codex", None, "turn_context"), "down", first=29)
