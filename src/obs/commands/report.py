@@ -58,12 +58,13 @@ def project_colors(env):
         raise ValueError(f'tasks projects returned an unexpected document: {error!r}') from error
 
 
-def usage_painter(args, env, stream):
-    """Pretty usage-trend styling under the resolved color mode; JSON never reaches here."""
+def report_painter(args, env, stream):
+    """Pretty report styling under the resolved color mode; JSON never reaches here."""
     if not style.color_enabled(stream,args.report_color):
         return style.PLAIN
-    return style.Painter(enabled=True,truecolor=style.truecolor(env),
-                         projects=project_colors(env) if args.project is not None else {})
+    projects = args.view == "curation" or args.project is not None
+    return style.Painter(enabled=True, truecolor=style.truecolor(env),
+                         projects=project_colors(env) if projects else {})
 
 
 def lore_roots(env):
@@ -138,16 +139,16 @@ def run(args, mode: str) -> int:
         declarations = (metadata.declarations(os.environ, CHECKOUT)
                         if args.view in (*runner.DECLARED_VIEWS, 'profile', 'usage-trend', 'trace') else None)
         state_dir = state.state_dir(args)
+        painter = (report_painter(args, os.environ, sys.stdout)
+                   if mode == "pretty" and args.view in ("usage-trend", "curation") else style.PLAIN)
         if args.view == "curation":
             rows = curation.collect(args.project, os.environ)
-            print(json.dumps(rows) if mode == "json" else curation.render(rows))
+            print(json.dumps(rows) if mode == "json" else curation.render(rows, painter=painter))
             return 0
         if args.view == "lore-context":
             rows = lore_context_view(args, state_dir, os.environ, now_ms=time.time_ns() // 1_000_000)
             print(json.dumps(rows) if mode == "json" else render(rows))
             return 0
-        painter = (usage_painter(args,os.environ,sys.stdout)
-                   if args.view == "usage-trend" and mode == "pretty" else style.PLAIN)
         pause_view = args.view in ('hooks', 'interruptions')
         index_unavailable = False
         if pause_view:

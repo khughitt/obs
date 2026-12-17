@@ -280,9 +280,40 @@ class UsageColor(unittest.TestCase):
         self.assertNotIn('\x1b',out)
         json.loads(out)
 
+    def test_curation_color_policy(self):
+        report = dict(warnings=[], projects=[
+            dict(project=p, history="unavailable", exclusions=[], detail="offline") for p in ("a", "b")])
+        palette = {"a": ("#112233", 23)}
+        with patch("obs.commands.report.curation.collect", return_value=report), \
+             patch("obs.commands.report.project_colors", return_value=palette) as colors:
+            for flags, env, expected in [
+                ([], {}, (False, True)),
+                ([], {"OBS_COLOR": "never"}, (False, False)),
+                ([], {"OBS_COLOR": "always", "NO_COLOR": ""}, (True, True)),
+                ([], {"OBS_COLOR": "always", "NO_COLOR": "0"}, (False, False)),
+                (["--color", "auto"], {"OBS_COLOR": "always"}, (False, True)),
+                (["--color", "auto"], {"NO_COLOR": "1"}, (False, False)),
+                (["--color", "always"], {"NO_COLOR": "1", "COLORTERM": "truecolor"}, (True, True)),
+                (["--color", "never"], {"OBS_COLOR": "always"}, (False, False)),
+            ]:
+                for tty, enabled in zip((False, True), expected):
+                    with self.subTest(flags=flags, env=env, tty=tty), patch.dict(self.env, env):
+                        colors.reset_mock()
+                        rc, out, err = self.invoke("report", "curation", "--pretty", *flags, tty=tty)
+                        self.assertEqual((rc, err), (0, ""))
+                        self.assertEqual(colors.call_count, int(enabled))
+                        sgr = "38;2;17;34;51" if "COLORTERM" in env else "38;5;23"
+                        self.assertEqual(f"\x1b[{sgr}ma\x1b[0m" in out, enabled)
+                        self.assertNotIn("mb\x1b", out)
+            colors.reset_mock()
+            rc, out, err = self.invoke("report", "curation", "--color", "always", "--json", tty=True)
+            self.assertEqual((rc, err), (0, ""))
+            self.assertEqual(json.loads(out), report)
+            colors.assert_not_called()
+
     def test_color_other_views_fail_before_dispatch(self):
         for view in runner.PUBLIC_VIEWS:
-            if view=='usage-trend':continue
+            if view in ('usage-trend', 'curation'): continue
             def unexpected_dispatch(*args):self.fail('dispatched')
             options=(['--task','demo-000001'] if view in ('profile','trace')
                      else ['--receipt','receipt.json'] if view=='lore-context' else [])
