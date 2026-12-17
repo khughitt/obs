@@ -301,6 +301,58 @@ Some harness calls do not record a truncation reading; a missing reading is not 
 uncut output. Unsupported recommendation labels, failure classifications and other
 pending measures remain unavailable where the producer does not record them.
 
+## Curation runs
+
+`obs report curation [--project PREFIX] --json` builds a read-only index at
+query time. It needs Tasks and the registered Ops checkout with
+`bin/curation last --include-runs` and `bin/doc-review --activity --json`.
+The local session index need not exist. Pretty output compares the same
+measurements. `as_of` is the UTC observation time. Live reads across
+repositories can span commits.
+
+**Claimed evidence.** Each row of `projects` preserves the Ops result.
+`runs` contains one verified claim per project and run ID, including
+superseded results and imports. A grouped invocation can have several rows.
+Use `latest` for completion times and read each result’s scope, filters,
+coverage and limits. A selection, partial pass or later recording date
+cannot advance completion. The five keys are `tasks.whole`, `tasks.sample`,
+`tasks.organize`, `docs.review` and `code.review`. A sample gives no whole
+sweep credit. A filtered pass speaks only for its filter. The linked final
+documentation note still supplies finding and resolution evidence to
+`doc_findings`. Adding it to these runs would double count a review.
+
+**Inferred activity.** For a readable history, each matching key in
+`activity` gives a count, unit and observation window or a null count and
+reason. Check `history` first. Missing records or failed verification leave
+activity empty. `none` means no log. Inspect warnings, retirement, checkout
+availability and automatic selection exclusions separately.
+
+- For docs and code, count first-parent commits affecting maintained
+  project content from the reviewed revision (exclusive) to the observed
+  head. The Ops reader applies global and project path exclusions. This
+  project-wide measure can include changes outside a review’s scope. With
+  no completed pass the window spans available history. A missing,
+  ambiguous or divergent reviewed revision or an unavailable checkout
+  leaves the count unknown.
+- For tasks, count currently eligible IDs that are new or materially
+  different in committed records. Use the recorded revision or estimate
+  it from the last first-parent commit at the snapshot time. With neither
+  baseline a completed pass has unknown activity. With no pass, compare
+  the previous 30 days or available history if shorter. Exclude arrivals
+  created before the window, including imported old records.
+- Start with open ideas, todo and blocked tasks. Exclude live or unknown
+  claims, the curation log and documentation review bookkeeping. Samples
+  use the current `curate` action. Organization counts unparented leaves
+  outside parks and human waits, respecting a recorded tag. Unsupported
+  filters return unknown. Changes to title, summary, body, status, priority,
+  size, complexity, process, parent, dependencies, pieces or tags count
+  once per task. Mass edits to these fields can dominate the count. Notes,
+  receipts, stamps and review dates alone do not count. Closed tasks and
+  reverted changes are absent from this net measure.
+
+Counts overlap across modes. Compare like windows and units separately.
+This report sets no activity threshold and schedules no work.
+
 ## Collection and validation limits
 
 The index schema describes storage, while readiness describes whether a recorded

@@ -10,6 +10,8 @@ and judgments use followup-rubric-v4. Related: [evidence](evidence.md),
 
 ```sh
 obs report context --json
+obs report curation --project demo --pretty
+obs report curation --json
 obs report cost --task demo-000001 --json
 obs report tests --project demo --since 7d --json
 obs report failures --since 7d
@@ -20,7 +22,8 @@ obs outcomes report --since 30d --json
 obs outcomes overrides --since 2026-12-06 --until 2026-12-12 --json
 ```
 
-Run `obs index` to refresh evidence first. Most report commands open the local
+For curation, read the [live records and Git history](evidence.md#curation-runs)
+directly. Run `obs index` to refresh indexed evidence for other views. Most report commands open the local
 index with its normal create/upgrade behavior; `profile`, `usage-trend`, `failures` and `hooks` require a
 current read-only index for indexed evidence; so does `trace`. Hooks can still show available hq
 history when that index is unavailable. Outcomes reports read an existing index
@@ -41,6 +44,7 @@ second editable data store. No report silently opens missing source transcripts.
 | recurrences | Claimed recurring tasks at least one day overdue, plus done tasks given recurrence after completion without a due timestamp. |
 | revisits | Elapsed deferrals on indexed todo and blocked tasks, ranked by open dependents and then by days since the defer date. |
 | doc_findings | Claimed documentation findings and unfiled counts aging beyond the configured local threshold, with absent owners still visible. |
+| curation | Last completed pass, coverage and activity for each task, documentation and code review mode. JSON includes all verified run claims, partial work and automatic selection exclusions. |
 | long_doing | Indexed age/recency and claimed park/wake evidence; no-start and done-on-branch are anomalies, not diagnoses of intent. |
 | usage-trend | Task-associated session cohorts, raw mean/median, half-window median and top-tree concentration alongside mean changes, size/complexity-adjusted usage and metric-specific coverage; usage growth alone is not a quality regression. |
 | profile | One canonical task subtree's activity and audit gaps; see the profile guide. |
@@ -54,7 +58,7 @@ tests selects logged run start/project/harness before exact inferred `--task`.
 Failures selects the call's time and harness, and the owning task's project (else the
 session's).
 Quiet selects the park time and the resumed window's harness. `--until` belongs
-to hooks and lore-context. Recurrences, revisits, doc_findings and long_doing accept project only. Profile
+to hooks and lore-context. Recurrences, revisits, doc_findings, curation and long_doing accept project only. Profile
 and trace require task and reject other scope filters. `--help` and usage errors keep
 unsupported combinations explicit. Dates or `Nd`/`Nw` are accepted where offered.
 

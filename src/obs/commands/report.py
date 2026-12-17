@@ -10,7 +10,7 @@ import sys
 import time
 
 from obs.index import db
-from obs.reports import interruptions
+from obs.reports import curation, interruptions
 from obs.reports import lore_context, runner, trace, usage_trend
 from obs.views import apply, calendar, style
 from obs.commands import dates
@@ -138,6 +138,10 @@ def run(args, mode: str) -> int:
         declarations = (metadata.declarations(os.environ, CHECKOUT)
                         if args.view in (*runner.DECLARED_VIEWS, 'profile', 'usage-trend', 'trace') else None)
         state_dir = state.state_dir(args)
+        if args.view == "curation":
+            rows = curation.collect(args.project, os.environ)
+            print(json.dumps(rows) if mode == "json" else curation.render(rows))
+            return 0
         if args.view == "lore-context":
             rows = lore_context_view(args, state_dir, os.environ, now_ms=time.time_ns() // 1_000_000)
             print(json.dumps(rows) if mode == "json" else render(rows))

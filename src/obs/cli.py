@@ -85,10 +85,10 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("sweep", help="snapshot static harness context",
                         parents=[globals_parser], formatter_class=_WideFormatter)
 
-    report_command = commands.add_parser("report", help="query context, growth, cache, calibration, skills, cost, quiet, hooks, tests, failures, recurrences, revisits, doc_findings, long_doing, profile, usage-trend, trace or lore-context",
+    report_command = commands.add_parser("report", help="query context, growth, cache, calibration, skills, cost, quiet, hooks, tests, failures, recurrences, revisits, doc_findings, curation, long_doing, profile, usage-trend, trace or lore-context",
                                          parents=[globals_parser], formatter_class=_WideFormatter)
     report_command.add_argument("view", choices=runner.PUBLIC_VIEWS,
-                                help="context, growth, cache, calibration, skills, cost, quiet, hooks, tests, failures, recurrences, revisits, doc_findings, long_doing, profile, usage-trend, trace, or lore-context")
+                                help="context, growth, cache, calibration, skills, cost, quiet, hooks, tests, failures, recurrences, revisits, doc_findings, curation, long_doing, profile, usage-trend, trace, or lore-context")
     report_command.add_argument("--project")
     report_command.add_argument("--harness", choices=stores.HARNESSES)
     report_command.add_argument("--since", type=dates.when, metavar="WHEN",

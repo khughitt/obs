@@ -22,8 +22,8 @@ INTERNAL_VIEWS = ('sessions_summary', 'outputs', 'interruptions')
 # Reports whose views read which token counters a harness records, or its turn owners.
 DECLARED_VIEWS = ('context', 'growth', 'cache', 'calibration', 'cost', 'tests', 'failures')
 PUBLIC_VIEWS = ('context', 'growth', 'cache', 'calibration', 'skills', 'cost', 'quiet', 'hooks', 'tests', 'failures',
-                'recurrences', 'revisits', 'doc_findings', 'long_doing', 'profile', 'usage-trend', 'trace', 'lore-context')
-PROJECT_ONLY_VIEWS = ('recurrences', 'revisits', 'doc_findings', 'long_doing')
+                'recurrences', 'revisits', 'doc_findings', 'curation', 'long_doing', 'profile', 'usage-trend', 'trace', 'lore-context')
+PROJECT_ONLY_VIEWS = ('recurrences', 'revisits', 'doc_findings', 'curation', 'long_doing')
 
 COST_DIAGNOSTICS = {
     'unstamped_transitions': """
@@ -163,6 +163,8 @@ def run_view(conn, name, project=None, harness=None, since_ms=None, now_ms=None,
     """Specialized report assembly is handled above this layer in commands.report."""
     if name not in (*PUBLIC_VIEWS, *INTERNAL_VIEWS):
         raise ValueError(f'unknown report {name!r}')
+    if name == 'curation':
+        raise ValueError('curation is assembled by commands.report')
     if name == 'profile':
         raise ValueError('profile is assembled by commands.report.profile')
     if name == 'usage-trend':
