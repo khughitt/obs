@@ -166,8 +166,9 @@ class E2E(unittest.TestCase):
                           and item["series"]["category"].startswith("applied:usage/")], [])
         self.assertEqual(pick(items, "null_share(turns.context_window)"), [])
         # A new record kind (token_usage_record) dilutes every other known kind's share
-        # of the day's records: each one legitimately crosses the baseline threshold, and
-        # the new kind itself pools into "(other)" because nothing in the catalog names
+        # of the day's records: each one legitimately crosses the baseline threshold as a
+        # falling share, not a loss, since as many are written as before, and the new
+        # kind itself pools into "(other)" because nothing in the catalog names
         # it. Pin the full finding set so any other finding — in particular a spurious
         # one from a fixture timing artifact — fails this test.
         actual = {(item["series"]["name"], item["series"]["category"], item["series"]["model"],
@@ -175,14 +176,18 @@ class E2E(unittest.TestCase):
                   for item in items}
         expected = {
             ("record_counts.record_kind", "(other)", None, "codex", "kind_gain", "gain"),
-            ("record_counts.record_kind", "event_msg:token_count", None, "codex", "kind_loss", "loss"),
+            ("record_counts.record_kind", "event_msg:token_count", None, "codex",
+             "kind_share_fall", "down"),
             ("record_counts.record_kind", "response_item:custom_tool_call", None, "codex",
-             "kind_loss", "loss"),
+             "kind_share_fall", "down"),
             ("record_counts.record_kind", "response_item:custom_tool_call_output", None, "codex",
-             "kind_loss", "loss"),
-            ("record_counts.record_kind", "response_item:message", None, "codex", "kind_loss", "loss"),
-            ("record_counts.record_kind", "session_meta", None, "codex", "kind_loss", "loss"),
-            ("record_counts.record_kind", "turn_context", None, "codex", "kind_loss", "loss"),
+             "kind_share_fall", "down"),
+            ("record_counts.record_kind", "response_item:message", None, "codex",
+             "kind_share_fall", "down"),
+            ("record_counts.record_kind", "session_meta", None, "codex",
+             "kind_share_fall", "down"),
+            ("record_counts.record_kind", "turn_context", None, "codex",
+             "kind_share_fall", "down"),
         }
         self.assertEqual(actual, expected)
         self.assert_replay_agrees(fixture, 46)
@@ -230,6 +235,46 @@ class E2E(unittest.TestCase):
         kind_cell = cells[("record_counts.record_kind", "codex", None, "turn_context")][probe_day]
         self.assertTrue(kind_cell.evaluable)
         self.assertEqual(kind_cell.value, 0.0)
+        self.assert_replay_agrees(fixture, 46)
+
+    def test_a_kind_is_lost_only_once_none_are_written(self):
+        """Half the sessions stop writing turn_context, then all of them do: the first is a
+        falling share, and the values it carried report their own absence as a NULL share;
+        the second is a loss, and turns the open fall into one."""
+        def mutate(harness, offset, record):
+            if harness != "codex" or offset < STEP or record["type"] != "turn_context":
+                return record
+            odd = int(record["timestamp"][11:13]) % 2
+            return record if odd and offset < STEP + 5 else None
+        fixture = self.fixture(mutate)
+        rarer = drift_items(self.run_through(fixture, last_day=STEP + 4))
+        [fall] = pick(rarer, "record_counts.record_kind", "turn_context")
+        self.assertEqual((fall["cause"], fall["direction"], fall["detector"], fall["first_day"]),
+                         ("kind_share_fall", "down", "baseline", day(STEP).isoformat()))
+        [high] = pick(rarer, "turns.effort", "high")
+        [null] = pick(rarer, "turns.effort", "NULL")
+        self.assertEqual((high["cause"], null["cause"]), ("observed", "input_loss"))
+        fixture.write(STEP + 5, STEP + 9)
+        fixture.index(STEP + 11)
+        fixture.drift(STEP + 11)
+        gone = {item["detector"]: (item["cause"], item["first_day"])
+                for item in pick(drift_items(fixture.findings(STEP + 11)),
+                                 "record_counts.record_kind", "turn_context")}
+        self.assertEqual(gone, {"baseline": ("kind_loss", day(STEP).isoformat()),
+                                "zero-collapse": ("kind_loss", day(STEP + 5).isoformat())})
+        self.assert_replay_agrees(fixture, STEP + 11)
+
+    def test_a_kind_that_stops_after_an_earlier_empty_day_is_lost(self):
+        def mutate(harness, offset, record):
+            gone = harness == "codex" and (offset == STEP - 10 or offset >= STEP)
+            return None if gone and record["type"] == "turn_context" else record
+        fixture = self.fixture(mutate)
+        items = drift_items(self.run_through(fixture))
+        [gone] = pick(items, "record_counts.record_kind", "turn_context")
+        self.assertEqual((gone["cause"], gone["direction"], gone["detector"], gone["first_day"]),
+                         ("kind_loss", "loss", "baseline", day(STEP).isoformat()))
+        [high] = pick(items, "turns.effort", "high")
+        self.assertEqual(high["cause"], "input_lost")
         self.assert_replay_agrees(fixture, 46)
 
     def test_effort_fallback_keeps_the_input(self):

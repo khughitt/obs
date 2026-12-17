@@ -109,9 +109,35 @@ and incremental publication derive the same episodes for the same indexed eviden
 Value changes are observed movement unless coincident input loss qualifies the
 input_lost annotation. Coverage changes distinguish kind loss/gain, source-field
 loss/gain and input loss/gain; related input-held evidence qualifies a source-field
-change. Context commits and harness changes are co-occurring evidence, not causal
-proof. Lost coverage can explain why a number changed; it cannot establish that
-agent behavior improved or worsened.
+change.
+
+A record kind's cell is its share of all the harness's records that day, so it falls
+when other kinds grow or the kind's own event becomes rarer, not only when its records
+go missing. Such a fall is a kind_loss only when no records of the kind are written:
+
+- a zero-collapse, the first day without one after a window that always had some; or
+- a stop: at least three evaluable days in a row without one, longer than any such run in
+  the 28 days before it. This covers a kind that already had an empty day, which keeps
+  zero-collapse silent. It must hold on the episode's last day outside its range, so an
+  open fall turns into a kind_loss when its kind stops.
+
+Both mark the values read from that kind input_lost on the days they cover. Any other
+fall is kind_share_fall: movement, direction down, which marks no input lost. The limits:
+
+- If only some sessions stop writing a kind, it is a kind_share_fall until the last of
+  them stops. The values it carried can then move as observed, while a nullable column's
+  NULL share reports input_loss; compare the kind's records per session to tell the cases
+  apart.
+- The pooled `(other)` kind is a kind_loss only when every member stops. One member that
+  stops still marks its own inputs lost, but its pool reads as a kind_share_fall.
+- A stop names only episodes a detector opened. A kind whose window holds an empty day,
+  with no episode open, can stop without an episode of its own.
+- A kind written only on an event of its own (compaction, for one) can collapse to zero
+  on a quiet day, and recovers when the event returns.
+
+Context commits and harness changes are co-occurring evidence, not causal proof. Lost
+coverage can explain why a number changed; it cannot establish that agent behavior
+improved or worsened.
 
 The findings model defines each published series/detector/baseline/observed/cause
 field. Derived IDs depend on series identity, detector and first day. Publication
