@@ -133,16 +133,16 @@ finding on a pooled `"(other)"` cell also carries `members`, the frozen list of
 categories currently folded into it, e.g. `"members": ["low", "medium-low"]` — present
 only while that cell is a pool, absent otherwise.
 
-`series` names the family, optional category, harness and nullable model. `detector`
-is baseline, zero-collapse or expectation; direction is up/down for value movement
-or loss/gain for coverage. `cause` classifies observed movement or its input/kind/
-source-field context; a record kind whose share fell while it is still written is
-`kind_share_fall` with direction down, and `kind_loss` means that none were written
-([causes](drift.md#causes-and-publication)). `first_day` is the triggering UTC day;
-`detected_day` is when the detector confirmed it. `observed` holds that trigger value and counts, with
-optional watched-input coverage; `baseline` carries the range and optional window
-and sample count. Coverage findings can add `unrecognized` or `input_held`; context
-explanations are descriptive records, not causal proof.
+`series` names the family, optional category, harness and nullable model. `detector` is
+baseline, zero-collapse or expectation; direction is up/down for value movement or
+loss/gain for coverage. `cause` classifies observed movement or its input/kind/
+source-field context; `kind_loss` means that no records of the kind are written, and
+`kind_share_fall`, with direction down, that its share fell without that ([causes and
+limits](drift.md#causes-and-publication)). `first_day` is the triggering UTC day;
+`detected_day` is when the detector confirmed it. `observed` holds that trigger value
+and counts, with optional watched-input coverage; `baseline` carries the range and
+optional window and sample count. Coverage findings can add `unrecognized` or
+`input_held`; context explanations are descriptive records, not causal proof.
 
 `first_seen` is the start of `first_day`; `evidence_class` is `inferred` (the values are
 observed, that they form a shift is the detector's inference); `owner` and `next_action`

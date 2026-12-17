@@ -240,7 +240,7 @@ class E2E(unittest.TestCase):
     def test_a_kind_is_lost_only_once_none_are_written(self):
         """Half the sessions stop writing turn_context, then all of them do: the first is a
         falling share, and the values it carried report their own absence as a NULL share;
-        the second is a loss beside it."""
+        the second is a loss, and turns the open fall into one."""
         def mutate(harness, offset, record):
             if harness != "codex" or offset < STEP or record["type"] != "turn_context":
                 return record
@@ -260,9 +260,22 @@ class E2E(unittest.TestCase):
         gone = {item["detector"]: (item["cause"], item["first_day"])
                 for item in pick(drift_items(fixture.findings(STEP + 11)),
                                  "record_counts.record_kind", "turn_context")}
-        self.assertEqual(gone, {"baseline": ("kind_share_fall", day(STEP).isoformat()),
+        self.assertEqual(gone, {"baseline": ("kind_loss", day(STEP).isoformat()),
                                 "zero-collapse": ("kind_loss", day(STEP + 5).isoformat())})
         self.assert_replay_agrees(fixture, STEP + 11)
+
+    def test_a_kind_that_stops_after_an_earlier_empty_day_is_lost(self):
+        def mutate(harness, offset, record):
+            gone = harness == "codex" and (offset == STEP - 10 or offset >= STEP)
+            return None if gone and record["type"] == "turn_context" else record
+        fixture = self.fixture(mutate)
+        items = drift_items(self.run_through(fixture))
+        [gone] = pick(items, "record_counts.record_kind", "turn_context")
+        self.assertEqual((gone["cause"], gone["direction"], gone["detector"], gone["first_day"]),
+                         ("kind_loss", "loss", "baseline", day(STEP).isoformat()))
+        [high] = pick(items, "turns.effort", "high")
+        self.assertEqual(high["cause"], "input_lost")
+        self.assert_replay_agrees(fixture, 46)
 
     def test_effort_fallback_keeps_the_input(self):
         def change(record):
