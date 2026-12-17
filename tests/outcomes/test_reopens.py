@@ -20,6 +20,10 @@ RECOVERIES = (
 )
 
 
+COVERED = ("tree:" + "a" * 40 + " — checks: just test-one x 3 passed; review: covered by flows-0a0b0c impl 2 "
+           "sha256:" + "b" * 64 + "; reviewer: none")
+
+
 class Reopens(unittest.TestCase):
     def test_reopen_after_done_and_commit_recovery_exclusion(self):
         for detail in RECOVERIES:
@@ -115,6 +119,32 @@ class Reopens(unittest.TestCase):
             with self.subTest(detail=detail):
                 found = task_outcome([e(1, "start"), e(2, "gate", "verified", detail), e(3, "close", "done")])
                 self.assertEqual(found["dispositions"], state)
+
+    def test_coverage_is_its_own_state_and_a_malformed_one_is_unparsed(self):
+        tree = "tree:" + "a" * 40
+        for detail, state in (
+                (COVERED, "review_covered"),
+                (COVERED.removeprefix(tree + " "), "unparsed"),
+                (f"checks: ran {tree}; " + COVERED.split("; ", 1)[1], "unparsed"),
+                (COVERED.replace("reviewer: none", "reviewer: codex/x"), "unparsed")):
+            with self.subTest(detail=detail):
+                found = task_outcome([e(1, "start"), e(2, "gate", "verified", detail), e(3, "close", "done")])
+                self.assertEqual(found["dispositions"], state)
+
+    def test_replacing_a_covered_gate_after_close_is_a_reopen_and_keeps_the_first_close(self):
+        """A superseded primary review makes the consumer verify again: rework for M6, inside the
+        window to its last millisecond, unless flow's own commit recovery says otherwise."""
+        window = 30 * 86_400_000
+        for detail, at, expected in (
+                ("— reopened: primary review superseded by round 2", window, {"reopened": True, "excluded": 0}),
+                ("— reopened: primary review superseded by round 2", window + 1, {"reopened": False, "excluded": 0}),
+                (RECOVERIES[0], window, {"reopened": False, "excluded": 1})):
+            with self.subTest(detail=detail, at=at):
+                found = task_outcome([e(-2, "start"), e(-1, "gate", "verified", COVERED), e(0, "close", "done"),
+                                      e(at, "start"), e(at, "gate", "implementing", detail),
+                                      e(at + 1, "gate", "verified", GATE), e(at + 2, "close", "done")])
+                self.assertEqual(in_window(found, window), expected)
+                self.assertEqual((found["first_close_ms"], found["dispositions"]), (0, "review_covered"))
 
     def test_a_verified_gate_without_a_review_field_has_no_verdict(self):
         for detail in (None, "— checks: preview: ok", "tree:" + "a" * 40, "tree:" + "a" * 40 + " — checks: ok; reviewer: codex/x"):

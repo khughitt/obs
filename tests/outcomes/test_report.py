@@ -662,7 +662,7 @@ class TaskMeasures(unittest.TestCase):
         self.add_task("demo-000011")
         self.assertEqual(report.report(self.conn, declarations=DECLARATIONS)["measures"]["m7"],
                          {"tasks": 3, "flow_tasks": 2, "with_dispositions": 2, "no_verdict": 0, "unparsed": 0,
-                          "review_deferred": 0, "important_addressed": 4,
+                          "review_deferred": 0, "review_covered": 0, "important_addressed": 4,
                           "important_deferred": 0, "minor_addressed": 2, "minor_deferred": 6})
 
     def test_m7_counts_a_verified_gate_whose_review_does_not_parse(self):
@@ -670,7 +670,7 @@ class TaskMeasures(unittest.TestCase):
         self.add_task("demo-000013")
         self.assertEqual(report.report(self.conn, declarations=DECLARATIONS)["measures"]["m7"],
                          {"tasks": 2, "flow_tasks": 1, "with_dispositions": 0, "no_verdict": 0, "unparsed": 1,
-                          "review_deferred": 0})
+                          "review_deferred": 0, "review_covered": 0})
 
     def test_m7_counts_a_verified_gate_without_a_review_field_as_no_verdict(self):
         counts = {"important_addressed": 1, "important_deferred": 0, "minor_addressed": 0, "minor_deferred": 0}
@@ -680,10 +680,10 @@ class TaskMeasures(unittest.TestCase):
         self.add_task("demo-000017", dispositions=counts)
         out = report.report(self.conn, declarations=DECLARATIONS)
         self.assertEqual(out["measures"]["m7"], {"tasks": 4, "flow_tasks": 4, "with_dispositions": 1,
-                                                 "no_verdict": 2, "unparsed": 1, "review_deferred": 0, **counts})
+                                                 "no_verdict": 2, "unparsed": 1, "review_deferred": 0, "review_covered": 0, **counts})
         [line] = [line for line in report.render(out).splitlines() if line.startswith("m7 ")]
         self.assertTrue(line.startswith("m7 dispositions at close: dispositions for 1 of 4 flow tasks "
-                                        "(no_verdict=2 unparsed=1 review_deferred=0)"), line)
+                                        "(no_verdict=2 unparsed=1 review_deferred=0 review_covered=0)"), line)
 
     def test_m7_counts_a_deferred_child_review_in_its_own_state(self):
         # A planned step child closed on its checks: its parent's whole-branch review covers it,
@@ -693,10 +693,25 @@ class TaskMeasures(unittest.TestCase):
         self.add_task("demo-000019", dispositions=counts)
         out = report.report(self.conn, declarations=DECLARATIONS)
         self.assertEqual(out["measures"]["m7"], {"tasks": 2, "flow_tasks": 2, "with_dispositions": 1,
-                                                 "no_verdict": 0, "unparsed": 0, "review_deferred": 1, **counts})
+                                                 "no_verdict": 0, "unparsed": 0, "review_deferred": 1, "review_covered": 0, **counts})
         [line] = [line for line in report.render(out).splitlines() if line.startswith("m7 ")]
-        self.assertIn("(no_verdict=0 unparsed=0 review_deferred=1)", line)
+        self.assertIn("(no_verdict=0 unparsed=0 review_deferred=1 review_covered=0)", line)
         self.assertNotIn("review_deferred=1 ", line.split(")", 1)[1])
+
+    def test_m7_counts_a_combined_review_once_across_its_tasks(self):
+        # One combined review: the primary holds its dispositions; the consumer is a flow task
+        # whose gate only points to them.
+        counts = {"important_addressed": 1, "important_deferred": 0, "minor_addressed": 0, "minor_deferred": 0}
+        self.add_task("demo-00001a", dispositions=counts)
+        self.add_task("demo-00001b", dispositions="review_covered")
+        out = report.report(self.conn, declarations=DECLARATIONS)
+        self.assertEqual(out["measures"]["m7"], {"tasks": 2, "flow_tasks": 2, "with_dispositions": 1,
+                                                 "no_verdict": 0, "unparsed": 0, "review_deferred": 0,
+                                                 "review_covered": 1, **counts})
+        [line] = [line for line in report.render(out).splitlines() if line.startswith("m7 ")]
+        self.assertIn("dispositions for 1 of 2 flow tasks "
+                      "(no_verdict=0 unparsed=0 review_deferred=0 review_covered=1)", line)
+        self.assertNotIn("review_covered", line.split(")", 1)[1])
 
     def test_task_tables_beside_m6_describe_the_windowed_units(self):
         for i in range(5):

@@ -2,7 +2,7 @@ import unittest
 
 from obs.evidence.outcome_notes import (is_arm_override_attempt, parse_arm_override, parse_concerns,
                                         parse_dispositions, parse_doc_review, parse_document_closeout,
-                                        parse_review, parse_tools, review_deferral)
+                                        parse_review, parse_tools, review_coverage, review_deferral)
 
 
 class Review(unittest.TestCase):
@@ -91,6 +91,69 @@ class Deferral(unittest.TestCase):
                        "tree:" + "a" * 40 + " — checks: ok; review: deferred to the parent; reviewer: none",
                        "tree:" + "a" * 40, None):
             self.assertIsNone(review_deferral(detail), detail)
+
+
+# Every "covered review" line of flows flow/gate-notes.jsonl at
+# e4cc07aa4e454471fd5e88b9ba1a4bf5e808d8eb, in order, without its `gate: verified ` head, and
+# whether flows reads it as coverage. The rest are malformed there.
+COVERAGE_CORPUS = [
+    (f"tree:{'a' * 40} — checks: just test-one bin 12 passed; review: covered by fl-0a0b0c impl 2 sha256:{'b' * 64}; reviewer: none", True),
+    (f"tree:{'a' * 40} - checks: x; review: covered by fl-0a0b0c impl 2 sha256:{'b' * 64}; reviewer: none", True),
+    (f"tree:{'a' * 40} checks: x; review: covered by fl-0a0b0c impl 2 sha256:{'b' * 64}; reviewer: none", True),
+    (f"tree:{'a' * 40} — reviewer: none; review: covered by fl-0a0b0c impl 2 sha256:{'b' * 64}; checks: x", True),
+    (f"— checks: x; review: covered by fl-0a0b0c impl 2 sha256:{'b' * 64}; reviewer: none", False),
+    (f"checks: ran tree:{'a' * 40}; review: covered by fl-0a0b0c impl 2 sha256:{'b' * 64}; reviewer: none", False),
+    (f"— tree:{'a' * 40} checks: x; review: covered by fl-0a0b0c impl 2 sha256:{'b' * 64}; reviewer: none", False),
+    (f"landed tree:{'a' * 40} — checks: x; review: covered by fl-0a0b0c impl 2 sha256:{'b' * 64}; reviewer: none", False),
+    (f"tree:{'a' * 40} — checks: x; review: covered by  fl-0a0b0c impl 2 sha256:{'b' * 64}; reviewer: none", False),
+    (f"tree:{'a' * 40} — checks: x; review: covered by fl-0a0b0c impl  2 sha256:{'b' * 64}; reviewer: none", False),
+    (f"tree:{'a' * 40} — checks: x; review: covered by fl-0a0b0c impl 2 sha256:{'B' * 64}; reviewer: none", False),
+    (f"tree:{'a' * 40} — checks: x; review: covered by fl-0a0b0c impl 2 sha256:{'b' * 63}; reviewer: none", False),
+    (f"tree:{'a' * 40} — checks: x; review: covered by fl-0a0b0c impl 0 sha256:{'b' * 64}; reviewer: none", False),
+    (f"tree:{'a' * 40} — checks: x; review: covered by fl-0a0b0c impl 01 sha256:{'b' * 64}; reviewer: none", False),
+    (f"tree:{'a' * 40} — checks: x; review: covered by fl-0a0b0c plan 2 sha256:{'b' * 64}; reviewer: none", False),
+    (f"tree:{'a' * 40} — checks: x; review: covered by f-0a0b0c impl 2 sha256:{'b' * 64}; reviewer: none", False),
+    (f"tree:{'a' * 40} — checks: x; review: covered by abcdefghi-0a0b0c impl 2 sha256:{'b' * 64}; reviewer: none", False),
+    (f"tree:{'a' * 40} — checks: x; review: covered by fl-0a0b0c impl 2 sha256:{'b' * 64}, minor addressed typo; reviewer: none", False),
+    (f"tree:{'a' * 40} — checks: x; review: covered by; reviewer: none", False),
+    (f"tree:{'a' * 40} — checks: x; review: covered by fl-0a0b0c impl 2 sha256:{'b' * 64}; reviewer: none; review: none", False),
+    (f"tree:{'a' * 40} — checks: x; review: covered by fl-0a0b0c impl 2 sha256:{'b' * 64}", False),
+    (f"tree:{'a' * 40} — checks: x; review: covered by fl-0a0b0c impl 2 sha256:{'b' * 64}; reviewer: codex/gpt-6.1-sol", False),
+    (f"tree:{'a' * 40} — checks: x; review: covered by fl-0a0b0c impl 2 sha256:{'b' * 64}; reviewer: none session:codex:abc", False),
+]
+
+
+class Coverage(unittest.TestCase):
+    # flows flow/gate-notes.md, "A covered review": a consumer project's verified gate relying
+    # on the combined review its primary task holds.
+    COVERED = COVERAGE_CORPUS[0][0]
+
+    def test_names_the_review_the_gate_relies_on(self):
+        self.assertEqual(review_coverage(self.COVERED), {"task": "fl-0a0b0c", "round": 2, "sha256": "b" * 64})
+
+    def test_reads_exactly_what_flows_reads(self):
+        for detail, covered in COVERAGE_CORPUS:
+            with self.subTest(detail=detail):
+                self.assertEqual(review_coverage(detail) is not None, covered)
+                self.assertIsNone(parse_dispositions(detail))
+                self.assertIsNone(review_deferral(detail))
+
+    def test_no_other_verdict_is_coverage(self):
+        tree = "tree:" + "a" * 40
+        for detail in (tree + " — checks: ok; review: none; reviewer: none",
+                       tree + " — checks: ok; review: minor addressed covered by x; reviewer: codex",
+                       Deferral.DEFERRED, tree, "", "  ", None):
+            with self.subTest(detail=detail):
+                self.assertIsNone(review_coverage(detail))
+
+    def test_a_detail_flows_reads_as_free_text_is_not_coverage(self):
+        # flows parses a verdict only from a detail holding `review:` itself.
+        detail = self.COVERED.replace("review:", "review :")
+        self.assertIsNone(review_coverage(detail))
+        self.assertIsNone(review_deferral(Deferral.DEFERRED.replace("review:", "review :")))
+
+    def test_a_round_too_long_to_read_is_not_coverage(self):
+        self.assertIsNone(review_coverage(self.COVERED.replace("impl 2", "impl " + "9" * 5000)))
 
 
 class DocReview(unittest.TestCase):

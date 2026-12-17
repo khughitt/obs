@@ -463,7 +463,8 @@ def report(conn, since_ms=None, project=None, factors=None, *, task_since_ms=Non
     measures["m6"] = {"tasks": len(windowed), "reopened": sum(unit["reopens"] > 0 for unit in windowed),
                       "excluded": sum(unit["excluded"] for unit in windowed)}
     m7 = collections.Counter()
-    unmeasured = dict.fromkeys((_reopens.NO_VERDICT, _reopens.UNPARSED, _reopens.REVIEW_DEFERRED), 0)
+    unmeasured = dict.fromkeys((_reopens.NO_VERDICT, _reopens.UNPARSED, _reopens.REVIEW_DEFERRED,
+                                _reopens.REVIEW_COVERED), 0)
     for unit in task_units:
         if isinstance(unit["dispositions"], str):   # one of `unmeasured`; another string is a KeyError
             unmeasured[unit["dispositions"]] += 1
@@ -552,9 +553,10 @@ def render(found):
              f"m6 reopens: {_kv(measures['m6'])}",
              f"m7 dispositions at close: dispositions for {m7['with_dispositions']} of {m7['flow_tasks']} "
              f"flow tasks (no_verdict={m7['no_verdict']} unparsed={m7['unparsed']} "
-             f"review_deferred={m7['review_deferred']}) "
+             f"review_deferred={m7['review_deferred']} review_covered={m7['review_covered']}) "
              + _kv({k: v for k, v in m7.items()
-                    if k not in ("with_dispositions", "flow_tasks", "no_verdict", "unparsed", "review_deferred")}),
+                    if k not in ("with_dispositions", "flow_tasks", "no_verdict", "unparsed", "review_deferred",
+                                 "review_covered")}),
              f"coverage series: {series or '-'}",
              f"coverage rounds: {_kv(coverage['rounds'])} verdict_unknown={coverage['verdict_unknown']}",
              "coverage links: " + _kv({kind: sum(mix.values()) for kind, mix in sorted(coverage["links"].items())}),
