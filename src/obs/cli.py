@@ -330,6 +330,8 @@ def main() -> int:
             parser.error("--days and --bucket are only valid for report usage-trend")
         elif args.color is not None:
             parser.error("--color is only valid for report usage-trend")
+    if args.command == "report" and args.view == "curation" and args.project == "":
+        parser.error("report curation requires a nonempty --project when supplied")
     if args.command == "report" and args.view in runner.PROJECT_ONLY_VIEWS and any(
             value is not None for value in (args.harness, args.since)):
         parser.error(f"report {args.view} takes --project only")

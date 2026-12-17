@@ -53,11 +53,20 @@ def _eligible(task, mode, tags):
 
 def _material(blob):
     """Compare the task brief, ignoring evidence, lifecycle stamps and note storage."""
-    header, body = blob.split(b"\n---\n", 1)
+    header, body = blob.replace(b"\r\n", b"\n").split(b"\n---\n", 1)
     fields = (b"title:", b"long_title:", b"tldr:", b"status:", b"priority:", b"size:",
               b"complexity:", b"process:", b"parent:", b"depends:", b"pieces:", b"tags:")
-    brief = re.split(rb"^## (?:Notes|Entries|References)$", body, maxsplit=1, flags=re.M)[0]
-    return sorted(line for line in header.splitlines() if line.startswith(fields)), brief.strip()
+    version = re.search(rb"^format: (\d+)$", header, re.M)
+    headings = {b"## Notes", b"## References"}
+    if version and int(version[1]) >= 2:
+        headings.add(b"## Entries")
+    lines = []
+    for line in body.split(b"\n"):
+        if line in headings:
+            break
+        lines.append(line)
+    brief = b"\n".join(lines).removeprefix(b"\n").rstrip()
+    return sorted(line for line in header.splitlines() if line.startswith(fields)), brief
 
 
 def task_activity(records, pool, item, mode, env, *, as_of=None):
@@ -149,13 +158,14 @@ def _task_counts(row, records, env, as_of):
 
 def collect(project, env):
     env = {k: v for k, v in env.items() if not k.startswith("GIT_")}
+    env["TASKS_FORMAT"] = "json"
     registry = json.loads(_read(["tasks", "resolve", "ops", "--json"], env))
     owner, = registry["results"]
     if owner["status"] != "resolved":
         raise ValueError("ops checkout unavailable")
     root = Path(owner["root"])
     command = [root / "bin/curation", "last", "--include-runs", "--json"]
-    if project:
+    if project is not None:
         command.extend(["--project", project])
     report = json.loads(_read(command, env))
     try:

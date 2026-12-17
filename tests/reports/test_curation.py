@@ -107,6 +107,29 @@ class Records(unittest.TestCase):
         self.task("b", "uncommitted")
         self.assertIn("uncommitted", self.measure(tip)["reason"])
 
+    def test_body_delimiters_depend_on_record_format(self):
+        for key in "abc":
+            self.task(key, "First\n## Entries\nBefore")
+        second = self.records / "tasks/a-bbbbbb.md"
+        second.write_text(second.read_text().replace("id:", "format: 2\nid:", 1))
+        base = self.commit()
+        self.task("a", "First\n## Entries\nAfter")
+        second.write_text(second.read_text().replace("Before", "After"))
+        self.task("c", "    First\n## Entries\nBefore")
+        self.commit()
+        self.assertEqual(self.measure(base)["changed"], 2)
+
+    def test_empty_project_is_not_all_projects(self):
+        cli = Path(__file__).resolve().parents[2] / "bin/obs"
+        stub = self.root / "tasks"
+        stub.write_text("#!/bin/sh\nexit 1\n")
+        stub.chmod(0o755)
+        self.env["PATH"] = str(self.root) + os.pathsep + self.env["PATH"]
+        result = subprocess.run([cli, "report", "curation", "--project", "", "--json"],
+                                env=self.env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("--project", result.stderr)
+
     def test_before_project_history_is_unknown(self):
         (self.records / "README.md").write_text("Empty registry")
         base = self.commit()
@@ -182,6 +205,9 @@ class Records(unittest.TestCase):
 if sys.argv[1] == "resolve":
     print(json.dumps(dict(results=[dict(status="resolved", root={str(self.root)!r})])))
 elif sys.argv[1] == "projects":
+    import os
+    if os.environ.get("TASKS_FORMAT") == "pretty" and "--json" not in sys.argv:
+        sys.exit("unexpected table")
     print(json.dumps(dict(projects=[dict(prefix="a", records={str(self.records)!r})])))
 else:
     assert sys.argv[1:] == ["-C", {str(self.records)!r}, "list", "--actions", "--json"]
@@ -197,6 +223,7 @@ assert json.load(sys.stdin) == {"a":["abc1234",None]}
 print(json.dumps(dict(projects=dict(a=[dict(base="abc1234", commits=2),
                                        dict(base=None, commits=40)]))))
 """)
+        self.env["TASKS_FORMAT"] = "pretty"
         self.env["PATH"] = str(binaries) + os.pathsep + self.env["PATH"]
         cli = Path(__file__).resolve().parents[2] / "bin/obs"
 
@@ -221,6 +248,10 @@ print(json.dumps(dict(projects=dict(a=[dict(base="abc1234", commits=2),
                       "maintained project content", "1 new, 0 changed"):
             self.assertIn(token, pretty.stdout)
         self.assertEqual(invoke("--since", "7d").returncode, 2)
+        tool("curation", (binaries / "curation").read_text().replace(', "--project", "a"', ''))
+        unfiltered = subprocess.run([cli, "report", "curation", "--json"], env=self.env,
+                                    text=True, capture_output=True)
+        self.assertEqual(unfiltered.returncode, 0, unfiltered.stderr)
 
         # A docs pass without its revision must not receive the all-history count.
         docs["code_revision"] = None
