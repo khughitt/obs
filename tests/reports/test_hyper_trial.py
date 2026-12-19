@@ -142,7 +142,7 @@ class HyperTrialReportTests(unittest.TestCase):
         report = self.report()
         self.assertEqual(report["rows"][0]["worker_route"]["status"], "drifted")
         self.assertEqual(report["rows"][0]["worker_route"]["observed"], [
-            {"model": "glm-5.3", "effort": "high"}])
+            {"model": "glm-5.3", "model_basis": "observed", "effort": "high"}])
         case = next(case for case in report["paired_cases"] if case["case_id"] == "i01")
         self.assertIsNone(case["configurations"]["hyper-kimi"]["first"])
 
@@ -589,3 +589,328 @@ class HyperTrialReportTests(unittest.TestCase):
         f.data["attempts"][0].update(ended_at=None, coverage={"ended_at": "scorer still open"})
         f.data["review_blocks"][0].update(isolation_ref=f.ref, coverage={})
         self.assertIsNone(self.report()["account_usage"][0]["roles"]["reviewer"])
+
+    def _real_pi_worker(self, ident, config="hyper-kimi", *, cohort="ordinary", case=None,
+                        requested="kimi-k3.1-pro", creator_basis="convention"):
+        f = self.fixture
+        worker = f.worker(ident, config, cohort=cohort, case=case)
+        worker["creator_models"] = [requested]
+        worker["creator_evidence_ref"] = f.artifact(f"creator-{ident}.json", {
+            "basis": creator_basis, "model_response_counts": {requested: 1}})
+        session = f.add_session(worker)
+        session.update(model_observed=None, effort_observed=None, coverage={
+            "model_observed": "pi_requested_model is convention-only",
+            "effort_observed": "providerThinkingLevel absent",
+        })
+        return worker, session
+
+    def test_pi_requested_model_is_convention_identity_and_never_relabelled_observed(self):
+        from obs.reports.hyper_trial import render
+        f = self.fixture
+        worker, _ = self._real_pi_worker("pi-ord")
+        f.check(worker)
+        f.ordinary_review(worker)
+        native = json.dumps({"requestedModel": "kimi-k3.1-pro", "requestedThinkingLevel": "high"})
+
+        def pi_convention_index(conn):
+            conn.execute("UPDATE turns SET model=NULL, effort=NULL, native=? WHERE session_id='pi-ord'", (native,))
+
+        report = self.report(calibration=False, edit_index=pi_convention_index)
+        self.assertEqual(report["ordinary_reviews"][0]["decision"], "accepted")
+        self.assertTrue(report["ordinary_reviews"][0]["review_eligible"])
+        self.assertEqual(report["worker_routes"]["pi-ord"]["status"], "unknown")
+        self.assertEqual(report["worker_routes"]["pi-ord"]["observed"], [
+            {"model": "kimi-k3.1-pro", "model_basis": "convention", "effort": None}])
+        self.assertIn("kimi-k3.1-pro [convention] at unknown", render(report))
+
+        # Even if Pi effort were observed, a convention-only model never becomes as_assigned.
+        def pi_convention_with_effort(conn):
+            conn.execute("UPDATE turns SET model=NULL, effort='high', native=? WHERE session_id='pi-ord'", (native,))
+
+        with_effort = self.report(calibration=False, edit_index=pi_convention_with_effort)
+        self.assertEqual(with_effort["worker_routes"]["pi-ord"]["status"], "unknown")
+        self.assertEqual(with_effort["worker_routes"]["pi-ord"]["observed"], [
+            {"model": "kimi-k3.1-pro", "model_basis": "convention", "effort": "high"}])
+
+        # Claiming basis=observed on convention-only Pi turns must fail verification.
+        worker["creator_evidence_ref"] = f.artifact("creator-obs.json", {
+            "basis": "observed", "model_response_counts": {"kimi-k3.1-pro": 1}})
+        relabelled = self.report(calibration=False, edit_index=pi_convention_index)
+        self.assertEqual(relabelled["ordinary_reviews"][0]["decision"], "unverified")
+        self.assertIn("unbound worker creator identity", relabelled["ordinary_reviews"][0]["coverage"])
+
+        # Observed responseModel (turns.model non-null) takes precedence over requestedModel.
+        def pi_observed_response_model(conn):
+            conn.execute("UPDATE turns SET model='kimi-k3.1-pro', effort=NULL, native=? WHERE session_id='pi-ord'",
+                         (native,))
+
+        observed_report = self.report(calibration=False, edit_index=pi_observed_response_model)
+        self.assertEqual(observed_report["ordinary_reviews"][0]["decision"], "accepted")
+        self.assertEqual(observed_report["worker_routes"]["pi-ord"]["observed"], [
+            {"model": "kimi-k3.1-pro", "model_basis": "observed", "effort": None}])
+
+    def test_pi_convention_drift_missing_conflicts_and_non_pi_unchanged(self):
+        f = self.fixture
+        drifted, _ = self._real_pi_worker("pi-drift", config="hyper-kimi", requested="glm-5.3")
+        f.check(drifted)
+        f.ordinary_review(drifted)
+        missing, _ = self._real_pi_worker("pi-missing", config="hyper-kimi", requested="kimi-k3.1-pro")
+        f.check(missing)
+        f.ordinary_review(missing)
+        codex = f.worker("codex-null", "codex", cohort="ordinary", case=None)
+        f.add_session(codex)
+        f.check(codex)
+        f.ordinary_review(codex, model="claude-opus-5-5")
+
+        def setup_rows(conn):
+            conn.execute("UPDATE turns SET model=NULL, effort=NULL, native=? WHERE session_id='pi-drift'",
+                         (json.dumps({"requestedModel": "glm-5.3"}),))
+            conn.execute("UPDATE turns SET model=NULL, effort=NULL, native='{}' WHERE session_id='pi-missing'",)
+            conn.execute("UPDATE turns SET model=NULL, native=? WHERE session_id='codex-null'",
+                         (json.dumps({"requestedModel": "gpt-6.2-sol"}),))
+
+        report = self.report(calibration=False, edit_index=setup_rows)
+        by_id = {row["attempt_id"]: row for row in report["ordinary_reviews"]}
+        self.assertEqual(report["worker_routes"]["pi-drift"]["status"], "drifted")
+        self.assertEqual(report["worker_routes"]["pi-drift"]["observed"], [
+            {"model": "glm-5.3", "model_basis": "convention", "effort": None}])
+        self.assertEqual(by_id["pi-drift"]["decision"], "accepted")
+        self.assertEqual(report["worker_routes"]["pi-missing"]["observed"], [
+            {"model": None, "model_basis": None, "effort": None}])
+        self.assertEqual(by_id["pi-missing"]["decision"], "unverified")
+        self.assertEqual(report["worker_routes"]["codex-null"]["observed"], [
+            {"model": None, "model_basis": None, "effort": "high"}])
+        self.assertEqual(by_id["codex-null"]["decision"], "unverified")
+
+        # Duplicate Pi response copies disagreeing on requestedModel must trigger response_conflicts.
+        child = f.add_session(drifted, identity="pi-drift-copy")
+        child.update(parent_session_id="pi-drift", model_observed=None, effort_observed=None, coverage={
+            "model_observed": "convention", "effort_observed": "absent"})
+
+        def conflict_requested(conn):
+            setup_rows(conn)
+            conn.execute("UPDATE turns SET response_id='pi-drift:response', model=NULL, effort=NULL, native=? "
+                         "WHERE session_id='pi-drift-copy'", (json.dumps({"requestedModel": "kimi-k3.1-pro"}),))
+
+        conflict_report = self.report(calibration=False, edit_index=conflict_requested)
+        self.assertEqual(conflict_report["attempt_usage"]["pi-drift"]["response_conflicts"], 1)
+
+        # Duplicate Pi copies where one is observed and the other is convention also conflict.
+        def conflict_basis(conn):
+            setup_rows(conn)
+            conn.execute("UPDATE turns SET response_id='pi-drift:response', model='glm-5.3', effort=NULL, native=? "
+                         "WHERE session_id='pi-drift-copy'", (json.dumps({"requestedModel": "glm-5.3"}),))
+
+        basis_conflict = self.report(calibration=False, edit_index=conflict_basis)
+        self.assertEqual(basis_conflict["attempt_usage"]["pi-drift"]["response_conflicts"], 1)
+
+        # Malformed native JSON or blank requestedModel on Pi stays unknown without raising.
+        for bad_native in ("not-json", json.dumps({"requestedModel": "  "})):
+            with self.subTest(native=bad_native):
+                def set_bad_native(conn, payload=bad_native):
+                    setup_rows(conn)
+                    conn.execute("UPDATE turns SET model=NULL, effort=NULL, native=? WHERE session_id='pi-missing'",
+                                 (payload,))
+
+                bad_report = self.report(calibration=False, edit_index=set_bad_native)
+                self.assertEqual(bad_report["worker_routes"]["pi-missing"]["observed"], [
+                    {"model": None, "model_basis": None, "effort": None}])
+
+    def test_pi_ordinary_review_chain_convention_creator_and_observed_reviewer(self):
+        f = self.fixture
+        worker, session = self._real_pi_worker("pi-chain")
+        f.check(worker)
+        review = f.ordinary_review(worker, chain=True)
+        full = review["members"][0]
+        receipt = json.loads((f.root / full["review_ref"]["path"]).read_text())
+        pi_creator = f.artifact("pi-earlier-creator.json", {
+            **session, "basis": "convention", "model_requested": "kimi-k3.1-pro", "model_observed": None})
+        full["review_ref"] = f.artifact("pi-full-receipt.json", {
+            **receipt, "creator_evidence_refs": [pi_creator]})
+
+        def pi_index(conn):
+            conn.execute("UPDATE turns SET model=NULL, effort=NULL, native=? WHERE session_id='pi-chain'",
+                         (json.dumps({"requestedModel": "kimi-k3.1-pro"}),))
+
+        self.assertEqual(self.report(calibration=False, edit_index=pi_index)["ordinary_reviews"][0]["decision"],
+                         "accepted")
+
+        # Earlier Pi creator cannot claim observed on convention-only turns.
+        obs_creator = f.artifact("pi-earlier-obs.json", {
+            **session, "basis": "observed", "model_observed": "kimi-k3.1-pro"})
+        full["review_ref"] = f.artifact("pi-full-receipt-obs.json", {
+            **receipt, "creator_evidence_refs": [obs_creator]})
+        self.assertEqual(self.report(calibration=False, edit_index=pi_index)["ordinary_reviews"][0]["decision"],
+                         "unverified")
+
+        # Earlier Pi creator cannot mix model_observed into basis=convention.
+        mixed_creator = f.artifact("pi-earlier-mixed.json", {
+            **session, "basis": "convention", "model_requested": "kimi-k3.1-pro", "model_observed": "kimi-k3.1-pro"})
+        full["review_ref"] = f.artifact("pi-full-receipt-mixed.json", {
+            **receipt, "creator_evidence_refs": [mixed_creator]})
+        self.assertEqual(self.report(calibration=False, edit_index=pi_index)["ordinary_reviews"][0]["decision"],
+                         "unverified")
+
+        # Reviewer identity still requires observed evidence; convention is rejected for both identity and usage.
+        full["review_ref"] = f.artifact("pi-full-receipt-ok.json", {
+            **receipt, "creator_evidence_refs": [pi_creator]})
+        rev_ev = json.loads((f.root / full["reviewer_evidence_ref"]["path"]).read_text())
+        full["reviewer_evidence_ref"] = f.artifact("rev-convention.json", {
+            **rev_ev, "basis": "convention", "model_requested": rev_ev["model_observed"], "model_observed": None})
+
+        def pi_index_with_reviewer_usage(conn):
+            pi_index(conn)
+            for file_id, session_id in conn.execute("SELECT file_id, session_id FROM sessions WHERE harness='codex'"):
+                conn.execute("INSERT INTO field_presence VALUES (?, 'codex', ?, '2026-11-20', "
+                             "'applied:usage', 'input:output_tokens', 1, 1)", (file_id, session_id))
+
+        rev_conv_report = self.report(calibration=False, edit_index=pi_index_with_reviewer_usage)
+        self.assertEqual(rev_conv_report["ordinary_reviews"][0]["decision"], "unverified")
+        # Member 0 (convention) must not contribute ordinary review usage; only member 1 (observed) contributes 10.
+        rev_components = [c for c in rev_conv_report["workflow_allowance"][0]["components"] if c["role"] == "reviewer"]
+        unattributed = next(c for c in rev_components if c["account_id"] is None)
+        self.assertEqual(unattributed["usage"]["output_tokens"], {"value": None, "coverage": "incomplete"})
+        attributed = next(c for c in rev_components if c["account_id"] == "codex-account")
+        self.assertEqual(attributed["usage"]["output_tokens"], {"value": 10, "coverage": "measured"})
+
+        # Non-JSON / non-dict evidence in creator_evidence_refs stays unverified instead of crashing.
+        full["reviewer_evidence_ref"] = f.artifact("rev-observed-restored.json", rev_ev)
+        full["review_ref"] = f.artifact("pi-full-receipt-nondict.json", {
+            **receipt, "creator_evidence_refs": [f.ref]})
+        self.assertEqual(self.report(calibration=False, edit_index=pi_index)["ordinary_reviews"][0]["decision"],
+                         "unverified")
+
+        # Mismatched model_requested on an earlier Pi convention creator stays unverified.
+        wrong_model_creator = f.artifact("pi-earlier-wrong-model.json", {
+            **session, "basis": "convention", "model_requested": "glm-5.3", "model_observed": None})
+        full["review_ref"] = f.artifact("pi-full-receipt-wrong-model.json", {
+            **receipt, "creator_evidence_refs": [wrong_model_creator]})
+        self.assertEqual(self.report(calibration=False, edit_index=pi_index)["ordinary_reviews"][0]["decision"],
+                         "unverified")
+
+        # Non-Pi earlier creator in a chain cannot use basis=convention either.
+        codex_conv = f.artifact("codex-earlier-conv.json", {
+            **rev_ev, "basis": "convention", "model_requested": rev_ev["model_observed"], "model_observed": None})
+        full["review_ref"] = f.artifact("pi-full-receipt-codex-conv.json", {
+            **receipt, "creator_evidence_refs": [codex_conv]})
+        self.assertEqual(self.report(calibration=False, edit_index=pi_index)["ordinary_reviews"][0]["decision"],
+                         "unverified")
+
+        # A non-Pi worker's chain cannot accept a convention-basis Pi earlier-revision creator entry.
+        codex_worker = f.worker("codex-chain", "codex", cohort="ordinary", case=None)
+        f.add_session(codex_worker)
+        f.check(codex_worker)
+        codex_review = f.ordinary_review(codex_worker, model="claude-opus-5-5", chain=True)
+        codex_full = codex_review["members"][0]
+        codex_receipt = json.loads((f.root / codex_full["review_ref"]["path"]).read_text())
+        codex_full["review_ref"] = f.artifact("codex-full-receipt-pi-conv.json", {
+            **codex_receipt, "creator_evidence_refs": [pi_creator]})
+        by_id = {row["attempt_id"]: row for row in self.report(calibration=False, edit_index=pi_index)["ordinary_reviews"]}
+        self.assertEqual(by_id["codex-chain"]["decision"], "unverified")
+
+    def test_pi_controlled_attempt_with_convention_creator_and_observed_judges(self):
+        f = self.fixture
+        worker, _ = self._real_pi_worker("pi-ctrl", config="hyper-kimi", cohort="primary", case="i01")
+        for seat in f.cases["review_pairs"]["i01"]["hyper-kimi"]:
+            f.judgment(worker, seat)
+        f.check(worker)
+
+        def pi_index(conn):
+            conn.execute("UPDATE turns SET model=NULL, effort=NULL, native=? WHERE session_id='pi-ctrl'",
+                         (json.dumps({"requestedModel": "kimi-k3.1-pro"}),))
+
+        report = self.report(edit_index=pi_index)
+        self.assertEqual(report["controlled_reviews"][0]["decision"], "accepted")
+        self.assertEqual(report["worker_routes"]["pi-ctrl"]["status"], "unknown")
+        self.assertEqual(report["worker_routes"]["pi-ctrl"]["observed"], [
+            {"model": "kimi-k3.1-pro", "model_basis": "convention", "effort": None}])
+        case = next(row for row in report["paired_cases"] if row["case_id"] == "i01")
+        self.assertIsNone(case["configurations"]["hyper-kimi"]["first"])
+
+        worker["creator_evidence_ref"] = f.artifact("ctrl-obs.json", {
+            "basis": "observed", "model_response_counts": {"kimi-k3.1-pro": 1}})
+        self.assertEqual(self.report(edit_index=pi_index)["controlled_reviews"][0]["decision"], "unverified")
+
+    def test_pi_per_turn_usage_and_other_harnesses_per_day_presence(self):
+        f = self.fixture
+        pi_worker, _ = self._real_pi_worker("pi-usage")
+        codex_worker = f.worker("codex-usage", "codex", cohort="ordinary", case=None)
+        f.add_session(codex_worker)
+        native = json.dumps({"requestedModel": "kimi-k3.1-pro"})
+
+        def seed_turns(conn):
+            fid, at_ms = conn.execute("SELECT file_id, at_ms FROM turns WHERE session_id='pi-usage'").fetchone()
+            conn.execute("DELETE FROM turns WHERE session_id='pi-usage'")
+            conn.executemany(
+                "INSERT INTO turns VALUES (?, 'pi', 'pi-usage', ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, NULL, 0, 10, 5, ?, NULL)",
+                [
+                    (fid, "pi-usage:t1", 1, at_ms, 1000, 400, 5, 600, 50, 2, native),
+                    (fid, "pi-usage:t2", 2, at_ms + 1000, 2000, 0, 5, 2000, 80, 2, native),
+                    (fid, "pi-usage:t3", 3, at_ms + 2000, 0, 0, 0, 0, 0, 0, native),
+                ],
+            )
+            cfid, cat_ms = conn.execute("SELECT file_id, at_ms FROM turns WHERE session_id='codex-usage'").fetchone()
+            conn.execute("DELETE FROM turns WHERE session_id='codex-usage'")
+            conn.executemany(
+                "INSERT INTO turns VALUES (?, 'codex', 'codex-usage', ?, ?, ?, 'gpt-6.2-sol', ?, ?, ?, ?, ?, ?, "
+                "NULL, 0, 10, 5, '{}', 'high')",
+                [
+                    (cfid, "codex-usage:t1", 1, cat_ms, 100, 0, 0, 100, 10, 0),
+                    (cfid, "codex-usage:t2", 2, cat_ms + 1000, 200, 0, 0, 200, 0, 0),
+                ],
+            )
+            conn.executemany(
+                "INSERT INTO field_presence VALUES (?, 'codex', 'codex-usage', '2026-11-20', 'applied:usage', ?, ?, ?)",
+                [
+                    (cfid, "input:cached_input_tokens", 2, 2),
+                    (cfid, "input:output_tokens", 2, 1),
+                ],
+            )
+
+        report = self.report(calibration=False, edit_index=seed_turns)
+        pi_u = report["attempt_usage"]["pi-usage"]
+        self.assertEqual(pi_u["context_tokens"], {"value": None, "coverage": "incomplete", "lower_bound": 3000})
+        self.assertEqual(pi_u["uncached_tokens"], {"value": None, "coverage": "incomplete", "lower_bound": 2600})
+        self.assertEqual(pi_u["output_tokens"], {"value": None, "coverage": "incomplete", "lower_bound": 130})
+        self.assertEqual(pi_u["cached_tokens"], {"value": None, "coverage": "incomplete", "lower_bound": 400})
+        self.assertEqual(pi_u["cache_write_tokens"], {"value": None, "coverage": "declared_absent"})
+        self.assertEqual(pi_u["thinking_tokens"], {"value": None, "coverage": "declared_absent"})
+
+        # Non-Pi harnesses keep the per-day field_presence rule (measured zero and no per-turn lower_bound).
+        codex_u = report["attempt_usage"]["codex-usage"]
+        self.assertEqual(codex_u["cached_tokens"], {"value": 0, "coverage": "measured"})
+        self.assertEqual(codex_u["output_tokens"], {"value": None, "coverage": "incomplete"})
+
+        # Without the zero-counter error turn, context/uncached/output are measured; cached keeps its lower_bound.
+        def without_error_turn(conn):
+            seed_turns(conn)
+            conn.execute("DELETE FROM turns WHERE response_id='pi-usage:t3'")
+
+        clean_u = self.report(calibration=False, edit_index=without_error_turn)["attempt_usage"]["pi-usage"]
+        self.assertEqual(clean_u["context_tokens"], {"value": 3000, "coverage": "measured"})
+        self.assertEqual(clean_u["uncached_tokens"], {"value": 2600, "coverage": "measured"})
+        self.assertEqual(clean_u["output_tokens"], {"value": 130, "coverage": "measured"})
+        self.assertEqual(clean_u["cached_tokens"], {"value": None, "coverage": "incomplete", "lower_bound": 400})
+
+        # All-zero cached_tokens leaves incomplete with no lower_bound.
+        def all_zero_cache(conn):
+            without_error_turn(conn)
+            conn.execute("UPDATE turns SET cached_tokens=0 WHERE session_id='pi-usage'")
+
+        zero_u = self.report(calibration=False, edit_index=all_zero_cache)["attempt_usage"]["pi-usage"]
+        self.assertEqual(zero_u["cached_tokens"], {"value": None, "coverage": "incomplete"})
+
+        # File-level guards still leave positive Pi counters unknown, while declared_absent remains declared_absent.
+        for label, sql in (
+            ("partial_tail", "UPDATE files SET partial_tail=1 WHERE harness='pi'"),
+            ("malformed_lines", "UPDATE files SET malformed_lines=1 WHERE harness='pi'"),
+            ("usage_source_none", "UPDATE files SET usage_source='none' WHERE harness='pi'"),
+        ):
+            with self.subTest(guard=label):
+                def apply_guard(conn, stmt=sql):
+                    without_error_turn(conn)
+                    conn.execute(stmt)
+
+                guarded = self.report(calibration=False, edit_index=apply_guard)["attempt_usage"]["pi-usage"]
+                self.assertEqual(guarded["context_tokens"], {"value": None, "coverage": "incomplete"})
+                self.assertEqual(guarded["thinking_tokens"], {"value": None, "coverage": "declared_absent"})

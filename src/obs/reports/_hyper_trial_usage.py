@@ -1,6 +1,7 @@
 """Bounded, read-only usage and allowance attribution for the Hyper/Pi report."""
 from collections import defaultdict
 from datetime import datetime, timezone
+import json
 from pathlib import Path
 from statistics import median
 
@@ -18,6 +19,21 @@ def _ms(value):
     return instant(value).timestamp() * 1000
 
 
+def _row_model(row):
+    model = row["model"]
+    if isinstance(model, str) and model:
+        return model, "observed"
+    if row["harness"] == "pi":
+        try:
+            native = json.loads(row["native"])
+        except (TypeError, ValueError):
+            return None, None
+        requested = native.get("requestedModel") if isinstance(native, dict) else None
+        if isinstance(requested, str) and requested.strip():
+            return requested, "convention"
+    return None, None
+
+
 class IndexedEvidence:
     def __init__(self, conn, decoder_commit):
         self.conn = conn
@@ -25,7 +41,20 @@ class IndexedEvidence:
         self.cached = {}
         self.presences = {}
         self.declarations = None
+        self.pi_absent = None
         self.charged_responses = set()
+
+    def _declarations(self):
+        if self.declarations is None:
+            checkout = Path(__file__).resolve().parents[3]
+            self.declarations = metadata.cached_declarations(checkout, self.pin)
+        return self.declarations
+
+    def _pi_absent(self):
+        if self.pi_absent is None:
+            self.pi_absent = frozenset(column for harness, column in usage.absent(self._declarations())
+                                       if harness == "pi")
+        return self.pi_absent
 
     def rows(self, binding):
         source = binding["source_ref"]
@@ -34,7 +63,7 @@ class IndexedEvidence:
         key = (binding["harness"], binding["session_id"], source["span_sha256"], start, end)
         if key not in self.cached:
             items = self.conn.execute(f"""
-                SELECT t.harness, t.session_id, t.response_id, t.at_ms, t.model, t.effort,
+                SELECT t.harness, t.session_id, t.response_id, t.at_ms, t.model, t.effort, t.native,
                        {_COLUMN_QUERY}, f.file_id, f.extractors, f.partial_tail,
                        f.malformed_lines, f.usage_source,
                        EXISTS(SELECT 1 FROM field_presence p
@@ -56,26 +85,33 @@ class IndexedEvidence:
             self.cached[key] = rows
         return self.cached[key]
 
-    def evidence_identity(self, evidence):
-        rows = self.ordinary_review_rows(evidence)
-        if not rows:
+    def evidence_identity(self, evidence, *, allow_pi_convention=False):
+        if not isinstance(evidence, dict):
             return None
-        known = {row["model"] for row in rows}
-        model = evidence.get("model_observed")
-        return model if model and known == {model} else None
+        basis = evidence.get("basis")
+        if basis == "observed":
+            known = {row["model"] for row in self._evidence_rows(evidence)}
+            model = evidence.get("model_observed")
+            return model if isinstance(model, str) and model and known == {model} else None
+        if allow_pi_convention and basis == "convention" and evidence.get("harness") == "pi":
+            model = evidence.get("model_requested")
+            if evidence.get("model_observed") is not None or not isinstance(model, str) or not model.strip():
+                return None
+            seen = {_row_model(row) for row in self._evidence_rows(evidence)}
+            if {item_model for item_model, _ in seen} != {model}:
+                return None
+            return model if {item_basis for _, item_basis in seen} <= {"observed", "convention"} else None
+        return None
 
     def _presence(self, row):
         day = datetime.fromtimestamp(row["at_ms"]/1000, tz=timezone.utc).date().isoformat()
         key = (row["file_id"], row["harness"], row["session_id"], day)
         if key not in self.presences:
-            if self.declarations is None:
-                checkout = Path(__file__).resolve().parents[3]
-                self.declarations = metadata.cached_declarations(checkout, self.pin)
             counts = {field: (seen, present) for field, seen, present in self.conn.execute("""
                 SELECT field, seen, present FROM field_presence
                 WHERE file_id=? AND harness=? AND session_id=? AND day=? AND record_kind='applied:usage'
             """, key)}
-            self.presences[key] = usage.presence(row["harness"], counts, declarations=self.declarations)
+            self.presences[key] = usage.presence(row["harness"], counts, declarations=self._declarations())
         return self.presences[key]
 
     def measure(self, attempts, bindings):
@@ -96,16 +132,17 @@ class IndexedEvidence:
                 complete &= bool(rows)
                 identity_complete &= bool(rows)
                 for row in rows:
-                    models.add(row["model"])
+                    model, basis = _row_model(row)
+                    models.add((model, basis))
                     if session["parent_session_id"] is None:
-                        observed.add((row["model"], row["effort"]))
+                        observed.add((model, row["effort"], basis))
                     key = (row["harness"], row["response_id"])
                     if owners.setdefault(key, ident) != ident:
                         raise ValueError("$.sessions: one response is bound to multiple attempts")
                     rows_by_id[key].append(row)
             identities[ident] = models if identity_complete else set()
             if not identity_complete:
-                observed.add((None, None))
+                observed.add((None, None, None))
             selections[ident] = tuple(sorted(observed, key=lambda value: tuple(v or "" for v in value)))
             results[ident] = self.summarize(rows_by_id, complete)
         self.charged_responses.update(owners)
@@ -115,18 +152,26 @@ class IndexedEvidence:
         measurements = {column: [] for column in COLUMNS}
         conflicts = 0
         for copies in rows_by_id.values():
-            fingerprints = {tuple(row[name] for name in ("at_ms", "model", "effort", *COLUMNS))
+            fingerprints = {(*_row_model(row), *(row[name] for name in ("at_ms", "effort", *COLUMNS)))
                             for row in copies}
             if len(fingerprints) != 1:
                 conflicts += 1
                 continue
             usable = all(not row["partial_tail"] and not row["malformed_lines"]
                          and not row["unresolved_origin"] and row["usage_source"] != "none" for row in copies)
+            pi = copies[0]["harness"] == "pi"
+            pi_absent = self._pi_absent() if pi else ()
             for name in COLUMNS:
-                states = [self._presence(row)[name] for row in copies]
-                state = ("declared_absent" if all(s == "absent" for s in states)
-                         else "measured" if usable and all(s is True for s in states)
-                         else "unknown")
+                if pi:
+                    value = copies[0][name]
+                    state = ("declared_absent" if name in pi_absent
+                             else "measured" if usable and type(value) is int and value > 0
+                             else "unknown")
+                else:
+                    states = [self._presence(row)[name] for row in copies]
+                    state = ("declared_absent" if all(s == "absent" for s in states)
+                             else "measured" if usable and all(s is True for s in states)
+                             else "unknown")
                 measurements[name].append((copies[0][name], state))
         result = {column: _summarize_usage(values, complete and conflicts == 0)
                   for column, values in measurements.items()}
@@ -134,9 +179,7 @@ class IndexedEvidence:
             result["response_conflicts"] = conflicts
         return result
 
-    def ordinary_review_rows(self, evidence):
-        if not isinstance(evidence, dict) or evidence.get("basis") != "observed":
-            return []
+    def _evidence_rows(self, evidence):
         source = evidence.get("source_ref")
         if not isinstance(source, dict) or source.get("decoder_commit") != self.pin:
             return []
@@ -151,6 +194,11 @@ class IndexedEvidence:
             if str(error).startswith("$.sessions."):
                 raise
             return []
+
+    def ordinary_review_rows(self, evidence):
+        if not isinstance(evidence, dict) or evidence.get("basis") != "observed":
+            return []
+        return self._evidence_rows(evidence)
 
 
 def _summarize_usage(rows, complete):

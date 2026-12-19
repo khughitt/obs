@@ -338,7 +338,7 @@ def _assignments(manifest, cases, loc):
                          "seat order or eligibility differs from frozen assignment")
 
 
-def _creators(row, artifacts, loc):
+def _creators(row, artifacts, loc, *, allow_convention=False):
     if row["creator_models"] is None:
         _require(row["creator_evidence_ref"] is None, loc, "creator evidence conflicts with unknown identity")
         return
@@ -346,12 +346,13 @@ def _creators(row, artifacts, loc):
     _require(row["creator_models"] and row["creator_evidence_ref"] is not None, loc, "creator evidence required")
     evidence = artifacts.read(row["creator_evidence_ref"], f"{loc}.creator_evidence_ref")
     counts = evidence.get("model_response_counts") if isinstance(evidence, dict) else None
-    _require(isinstance(counts, dict) and evidence.get("basis") == "observed" and
+    bases = ("observed", "convention") if allow_convention else ("observed",)
+    _require(isinstance(counts, dict) and evidence.get("basis") in bases and
              set(counts) == set(row["creator_models"]) and all(type(n) is int and n > 0 for n in counts.values()),
              loc, "creator identity conflicts with bound evidence")
 
 
-def _workers(attempts, cases, artifacts):
+def _workers(attempts, cases, configs, artifacts):
     primary = set()
     correction = set()
     repeats = set()
@@ -371,7 +372,8 @@ def _workers(attempts, cases, artifacts):
         _enum(row, "category", CATEGORIES, "$.attempts")
         _enum(row, "difficulty", ("small", "medium"), "$.attempts")
         _unknowns(row, "$.attempts", ["creator_models", "creator_evidence_ref"])
-        _creators(row, artifacts, "$.attempts")
+        _creators(row, artifacts, "$.attempts",
+                  allow_convention=configs[row["configuration_id"]]["harness"] == "pi")
         curation = row["category"] == "curation"
         if curation:
             _unknowns(row, "$.attempts", ["records_examined"])
@@ -630,7 +632,7 @@ def load_dataset(path: Path) -> dict:
     artifacts.walk(data, "$")
     manifest, cases, packets, configs, labels = _case_data(data, artifacts)
     attempts = _records(data["attempts"], "attempt", "attempt_id", "$.attempts")
-    _workers(attempts, cases, artifacts)
+    _workers(attempts, cases, configs, artifacts)
     outputs = _records(data["output_packets"], "output", "attempt_id", "$.output_packets")
     allowed = {ident for ident, row in attempts.items() if row["role"] == "worker" and
                row["cohort"] in CONTROLLED and row["output_ref"] is not None}
