@@ -513,6 +513,56 @@ task. Count only reviews classified as independent. Report unmatched activity,
 unclassified reviews and retained flow-trial units alongside each window. This
 is a diagnostic comparison, with no rollout admission threshold.
 
+### Which revision did a recorded review cover?
+
+After a successful `obs index`, read the optional `revision` object in the
+review event's `task_events.detail`. For reconciled outcomes, use
+`obs.outcomes.report.review_revisions(conn, task_id)` on the same index.
+It follows the claimed round's note locator, returns one reading per
+(task, artifact, round) in note order, and counts `bound`, `unknown` and
+`conflict` addresses. For example, with an open read-only connection,
+
+```python
+from obs.outcomes.report import review_revisions
+
+for row in review_revisions(conn, "demo-000001")["rounds"]:
+    print(row["artifact"], row["round"], row["revision"])
+```
+
+A `bound` reading carries the stored `ref`, the recording `mode` and UTC
+instant `at`, plus `source.name` and `source.sha256` identifying the task
+attachment and its exact observed bytes. These are claims about the review.
+
+| Artifact or mode | What the record supplies |
+| --- | --- |
+| spec or plan | A bound file with repository, path, blob and SHA-256, plus repo and commit when supplied. |
+| impl | A covered tree, including any secondary repository commits and trees and any attachment names and digests. The primary tree by itself gives no repository, coverage policy, commit or diff base. |
+| relayed impl | The covered tree and a separate `relay.source` and `relay.commit` explicitly recorded by the producer. |
+
+The selected task copy must list both `review-<kind>-<n>.json` and
+`round-<kind>-<n>.json`. The stored review must pass the vendored flows
+review-record v1 contract and match its address. The reservation must agree
+on the address, review input digest and reserved revision (repository,
+path and blob for files, the full reference for trees). The producer's
+rendered review note must match exactly once across the verified history
+returned by `tasks show`. Even a second round prefix with an unparseable
+verdict prevents binding. A reservation alone creates no event.
+
+Missing or unreadable evidence, an invalid review, or an absent revision
+field leaves the revision unknown. A conflict also gives no revision.
+A failed history read fails collection. Restore the declared segments and
+rerun the index before using it. Attachment and segment bytes participate
+in refresh even when the task timestamp is unchanged. Existing rounds,
+verdicts and aggregate measures retain their definitions. Inferred matches
+and historical reconstructions stay separate. A later verified gate cannot
+supply a missing revision. The reader does not check out the referenced
+objects or verify what the reviewer examined.
+
+To measure demand, record each distinct question once with its analysis or
+decision, consumer, revision used, extra inputs needed (such as a diff base)
+and whether the answer changed or remained unresolved. Repeated index builds
+and the number of stored rounds measure no such demand.
+
 ## Follow-up judgments and failures
 
 Export with `obs outcomes candidates --out candidates.jsonl`; apply the current

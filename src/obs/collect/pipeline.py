@@ -195,7 +195,8 @@ def _index_record(conn, env, now_ms, task_id, found, root, homes, failed_checkou
     copy's checkout to the directory its `tasks/` lives in."""
     checkout, updated_ms, summary = task_records.choose(found, root)
     chosen_summaries[task_id] = summary
-    copies_digest = task_records.copies_digest(task_id, found, homes)
+    inputs = task_records.review_inputs(homes[checkout], task_id)
+    copies_digest = task_records.copies_digest(task_id, found, homes, inputs)
     saved = conn.execute("SELECT updated_ms, checkout, copies, evidence_version "
                          "FROM task_records WHERE task_id = ?", (task_id,)).fetchone()
     if saved is not None and (saved[1] in failed_checkouts or prefix_failed):
@@ -208,9 +209,20 @@ def _index_record(conn, env, now_ms, task_id, found, root, homes, failed_checkou
                                        join.EVIDENCE_VERSION):
         counts["unchanged"] += 1
         return
-    show = task_records.show(env, checkout, task_id)
-    divergent = task_records.divergent(env, show, found, checkout, homes)
-    record, events, diagnostics = join.task_index_rows(show, now_ms, checkout)
+    try:
+        show = task_records.show(env, checkout, task_id)
+        divergent = task_records.divergent(env, show, found, checkout, homes)
+    except task_records.LISTING_ERRORS:
+        # A required note segment can have vanished. Retain the last verdicts,
+        # but lose their bindings until a complete reread, even on byte-identical repair.
+        if saved is not None:
+            with db.transaction(conn):
+                conn.execute("UPDATE task_events SET detail = json_remove(detail, '$.revision') "
+                             "WHERE task_id = ? AND kind = 'review' "
+                             "AND json_extract(detail, '$.revision.status') = 'bound'", (task_id,))
+                conn.execute("UPDATE task_records SET copies = NULL WHERE task_id = ?", (task_id,))
+        raise
+    record, events, diagnostics = join.task_index_rows(show, now_ms, checkout, review_inputs=inputs)
     record["root_status"] = (record["status"] if checkout == root else
                              next((summary["status"] for path, _, summary in found if path == root), None))
     record["copies"] = copies_digest

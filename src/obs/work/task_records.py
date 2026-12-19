@@ -4,6 +4,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
+import stat
 import subprocess
 
 
@@ -129,13 +131,40 @@ def record_bytes(records, task_id):
         return None
 
 
-def copies_digest(task_id, copies, homes):
-    """A digest of every copy's checkout, `updated` and record bytes: when it changes, the
-    divergence check reruns even if the winning copy did not change."""
+REVIEW_INPUT = re.compile(r"(?:(?:review|round)-(?:spec|plan|impl)-[1-9]\d*\.json|notes-[0-9a-f]{64}\.notes)")
+
+
+def review_inputs(records, task_id):
+    """Snapshot review files and note segments for the same copy we index."""
+    directory = Path(records) / "tasks" / "files" / task_id
+    inputs = {}
+    try:
+        if not directory.is_dir() or directory.parent.is_symlink() or directory.is_symlink():
+            return inputs
+        # tasks show canonicalizes the registered records root, including storage aliases.
+        paths = list(directory.resolve(strict=True).iterdir())
+    except (OSError, RuntimeError):
+        return inputs
+    for path in paths:
+        if REVIEW_INPUT.fullmatch(path.name):
+            try:
+                if stat.S_ISREG(path.lstat().st_mode):
+                    inputs[path] = path.read_bytes()
+            except OSError:
+                inputs[path] = None
+    return inputs
+
+
+def copies_digest(task_id, copies, homes, inputs):
+    """Hash all record copies for divergence and the selected copy's review inputs."""
     digest = hashlib.sha256()
     for checkout, updated_ms, _ in sorted(copies, key=lambda copy: str(copy[0])):
         data = record_bytes(homes[checkout], task_id)
         digest.update(f"{checkout}\0{updated_ms}\0".encode())
+        digest.update(hashlib.sha256(data).digest() if data is not None else b"-")
+    # Also invalidate pre-attachment indexes, without rereading unrelated tasks.
+    for path, data in sorted(inputs.items()):
+        digest.update(f"review-v1\0{path.name}\0".encode())
         digest.update(hashlib.sha256(data).digest() if data is not None else b"-")
     return digest.hexdigest()
 

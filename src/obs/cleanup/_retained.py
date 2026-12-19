@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 import re
 
+from obs.evidence import schemas
+
 ROOT = Path(__file__).resolve().parents[3]
 # Vendored copies, never edited here: the retained-item schemas from tasks, and the two
 # retention schemas from lore that they `$ref` by a path relative to tasks' own layout.
@@ -41,66 +43,12 @@ if _unloaded:
         f'{TASKS_SCHEMAS} lacks {ref}' for ref in _unloaded))
 
 
-def _matches(value, schema, document=DOCUMENT):
-    if '$ref' in schema:
-        file, _, pointer = schema['$ref'].partition('#')
-        document = file or document
-        target = SCHEMAS[document]
-        for key in pointer.lstrip('/').split('/') if pointer else []:
-            target = target[key.replace('~1', '/').replace('~0', '~')]
-        if not _matches(value, target, document):
-            return False
-    types = dict(object=dict, array=list, string=str, integer=int, boolean=bool, null=type(None))
-    if 'type' in schema and type(value) is not types[schema['type']]:
-        return False
-    if 'const' in schema and (type(value) is not type(schema['const']) or value != schema['const']):
-        return False
-    if 'enum' in schema and value not in schema['enum']:
-        return False
-    for key, want in [('allOf', lambda n, size: n == size),
-                      ('anyOf', lambda n, size: n > 0), ('oneOf', lambda n, size: n == 1)]:
-        if key in schema and not want(sum(_matches(value, s, document) for s in schema[key]), len(schema[key])):
-            return False
-    if 'if' in schema and _matches(value, schema['if'], document):
-        if not _matches(value, schema.get('then', {}), document):
-            return False
-    if isinstance(value, dict):
-        props = schema.get('properties', {})
-        if (not set(schema.get('required', ())) <= value.keys() or
-                (schema.get('additionalProperties') is False and value.keys() - props.keys())):
-            return False
-        if any(not _matches(v, props[k], document) for k, v in value.items() if k in props):
-            return False
-    if isinstance(value, list):
-        if not schema.get('minItems', 0) <= len(value) <= schema.get('maxItems', float('inf')):
-            return False
-        if schema.get('uniqueItems') and len({json.dumps(v, sort_keys=True) for v in value}) != len(value):
-            return False
-        if 'items' in schema and any(not _matches(v, schema['items'], document) for v in value):
-            return False
-    if isinstance(value, str):
-        if len(value) < schema.get('minLength', 0):
-            return False
-        if 'pattern' in schema and re.fullmatch(schema['pattern'], value) is None:
-            return False
-    if type(value) is int and value < schema.get('minimum', value):
-        return False
-    return True
-
-
-def _unique(pairs):
-    out = {}
-    for key, value in pairs:
-        if key in out:
-            raise ValueError('duplicate JSON key')
-        out[key] = value
-    return out
+def _matches(value, schema):
+    return schemas.matches(value, schema, SCHEMAS, DOCUMENT, pattern=re.fullmatch)
 
 
 def decode(raw, kind):
-    def constant(value):
-        raise ValueError('non-JSON constant')
-    value = json.loads(raw, object_pairs_hook=_unique, parse_constant=constant)
+    value = schemas.decode(raw)
     if not _matches(value, {'$ref': '#/$defs/' + kind}):
         raise ValueError('invalid lifecycle envelope')
     return value

@@ -57,7 +57,7 @@ directory (`tests/<subsystem>/test_<module or behaviour>.py`). Shared helpers li
 `tests/support/`, which imports no test module; a test module may take constants and
 helpers from another, never a TestCase. `scripts/` holds obs's own scripts;
 `skills/obs/` holds the `/obs` quick-review skill, a procedure over the published views;
-`vendor/tasks/` and `vendor/lore/` hold schemas copied from the tasks and lore
+`vendor/tasks/`, `vendor/lore/` and `vendor/flows/` hold schemas copied from the tasks, lore and flows
 repositories; `tools/` holds copies vendored from ops (`tools/README.md`); never edit a
 vendored copy. `docs/` holds current references; update the owning reference when
 its behavior changes. Put working designs, plans, briefs, handoffs and historical

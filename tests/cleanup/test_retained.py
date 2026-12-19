@@ -5,6 +5,7 @@ import unittest
 import tempfile
 import copy
 
+from obs.evidence import schemas
 from obs.cleanup import _assertions
 from obs.cleanup import _sources
 from obs.cleanup import inventory
@@ -20,7 +21,7 @@ class Envelopes(unittest.TestCase):
         for case in cases:
             with self.subTest(case=case['name']):
                 try:
-                    raw = json.loads(case['raw'], object_pairs_hook=_retained._unique)
+                    raw = schemas.decode(case['raw'])
                     ref = '../tests/fixtures/retention/' + case['kind'] + '.schema.json'
                     valid = _retained._matches(raw, {'$ref': ref})
                 except ValueError:
