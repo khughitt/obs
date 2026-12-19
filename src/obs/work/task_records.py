@@ -8,6 +8,8 @@ import re
 import stat
 import subprocess
 
+from obs.work import _review_records
+
 
 STATUSES = ("idea", "todo", "doing", "blocked", "shelved", "done", "dropped")
 # Kinds whose records live in one directory outside the code tree: their worktrees hold no
@@ -155,6 +157,37 @@ def review_inputs(records, task_id):
     return inputs
 
 
+def _visible_notes(data, files):
+    """Only for diagnosing a failed show. Never use this to create task events."""
+    parts = data.decode("utf-8", errors="replace").replace("\r\n", "\n").split("\n---\n", 1)
+    if len(parts) != 2 or not parts[0].startswith("---\n"):
+        return
+    header, body = parts
+    sections = [body]
+    for line in header.splitlines():
+        if not line.startswith("note_archives:"):
+            continue
+        for digest in re.findall(r"v1:([0-9a-f]{64}):[0-9]+", line):
+            segment = files.get(f"notes-{digest}.notes")
+            if segment and hashlib.sha256(segment).hexdigest() == digest:
+                sections.append(segment.decode("utf-8", errors="replace"))
+    for section in sections:
+        lines = section.splitlines()
+        if "## Notes" in lines:
+            for line in lines[lines.index("## Notes") + 1:]:
+                if match := re.fullmatch(r"- \S+ \([^)]+\): (.+)", line):
+                    yield match[1]
+
+
+def review_conflicts(records, task_id, inputs):
+    """A bad segment count or another missing segment cannot erase visible rivals."""
+    data = record_bytes(records, task_id)
+    if data is None:
+        return set()
+    files = {path.name: data for path, data in inputs.items()}
+    return _review_records.conflicts(task_id, _visible_notes(data, files), files)
+
+
 def copies_digest(task_id, copies, homes, inputs):
     """Hash all record copies for divergence and the selected copy's review inputs."""
     digest = hashlib.sha256()
@@ -162,9 +195,12 @@ def copies_digest(task_id, copies, homes, inputs):
         data = record_bytes(homes[checkout], task_id)
         digest.update(f"{checkout}\0{updated_ms}\0".encode())
         digest.update(hashlib.sha256(data).digest() if data is not None else b"-")
+        # A rival prefix matters even for a previously indexed note-only round.
+        if data and data.count(b"review:") > 1:
+            digest.update(b"review-rivals-v1\0")
     # Also invalidate pre-attachment indexes, without rereading unrelated tasks.
     for path, data in sorted(inputs.items()):
-        digest.update(f"review-v1\0{path.name}\0".encode())
+        digest.update(f"review-v2\0{path.name}\0".encode())
         digest.update(hashlib.sha256(data).digest() if data is not None else b"-")
     return digest.hexdigest()
 

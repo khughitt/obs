@@ -441,7 +441,7 @@ def task_index_rows(show: dict, indexed_at_ms: int, checkout, *, review_inputs=N
     if companions:
         _join_review_regimes(events, companions, diagnostics)
 
-    if review_inputs and any(event["kind"] == "review" for event in events):
+    if review_inputs is not None and any(event["kind"] == "review" for event in events):
         _review_records.bind(show, events, review_inputs)
 
     def timestamp(name):

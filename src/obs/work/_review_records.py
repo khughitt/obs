@@ -92,6 +92,31 @@ def _revision(task_id, key, note, files):
     return result
 
 
+def _by_round(texts):
+    groups = {}
+    for text in texts:
+        if match := PREFIX.match(text.strip()):
+            try:
+                number = int(match[2])
+            except ValueError:  # Beyond the interpreter's integer conversion limit.
+                continue
+            groups.setdefault((match[1], number), []).append(text.strip())
+    return groups
+
+
+def _read(task_id, key, text, files):
+    try:
+        return _revision(task_id, key, text, files)
+    except (ValueError, RecursionError, OverflowError):
+        return {"status": "unknown"}
+
+
+def conflicts(task_id, texts, files):
+    """Partial history can show disagreement but never prove a binding."""
+    return {key for key, notes in _by_round(texts).items()
+            if len(notes) > 1 or _read(task_id, key, notes[0], files)["status"] == "conflict"}
+
+
 def bind(show, events, inputs):
     """Use the selected copy's exact bytes, only for files listed by tasks show.
 
@@ -99,10 +124,7 @@ def bind(show, events, inputs):
     their notes before the inline suffix. Even a malformed verdict can be a rival.
     """
     notes = show["task"]["notes"]
-    addresses = Counter()
-    for note in notes:
-        if match := PREFIX.match(note["text"].strip()):
-            addresses[match.groups()] += 1
+    addresses = _by_round(note["text"] for note in notes)
     files = {}
     for item in show.get("files") or []:
         name = item["name"]
@@ -115,12 +137,9 @@ def bind(show, events, inputs):
     for event, detail in reviews:
         key = detail["artifact"], detail["round"]
         text = notes[event["note_index"]]["text"].strip()
-        if parsed[key] > 1 or addresses[key[0], str(key[1])] > 1:
+        if parsed[key] > 1 or len(addresses.get(key, ())) > 1:
             revision = {"status": "conflict"}
         else:
-            try:
-                revision = _revision(event["task_id"], key, text, files)
-            except (ValueError, RecursionError, OverflowError):
-                revision = {"status": "unknown"}
+            revision = _read(event["task_id"], key, text, files)
         detail["revision"] = revision
         event["detail"] = json.dumps(detail, sort_keys=True)

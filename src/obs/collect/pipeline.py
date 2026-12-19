@@ -216,10 +216,16 @@ def _index_record(conn, env, now_ms, task_id, found, root, homes, failed_checkou
         # A required note segment can have vanished. Retain the last verdicts,
         # but lose their bindings until a complete reread, even on byte-identical repair.
         if saved is not None:
+            conflicts = task_records.review_conflicts(homes[checkout], task_id, inputs)
             with db.transaction(conn):
-                conn.execute("UPDATE task_events SET detail = json_remove(detail, '$.revision') "
-                             "WHERE task_id = ? AND kind = 'review' "
-                             "AND json_extract(detail, '$.revision.status') = 'bound'", (task_id,))
+                reviews = conn.execute("SELECT note_index, detail FROM task_events "
+                                       "WHERE task_id = ? AND kind = 'review'", (task_id,)).fetchall()
+                for index, raw in reviews:
+                    detail = json.loads(raw)
+                    key = detail["artifact"], detail["round"]
+                    detail["revision"] = {"status": "conflict" if key in conflicts else "unknown"}
+                    conn.execute("UPDATE task_events SET detail = ? WHERE task_id = ? AND note_index = ?",
+                                 (json.dumps(detail, sort_keys=True), task_id, index))
                 conn.execute("UPDATE task_records SET copies = NULL WHERE task_id = ?", (task_id,))
         raise
     record, events, diagnostics = join.task_index_rows(show, now_ms, checkout, review_inputs=inputs)

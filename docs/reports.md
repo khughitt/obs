@@ -550,8 +550,13 @@ verdict prevents binding. A reservation alone creates no event.
 
 Missing or unreadable evidence, an invalid review, or an absent revision
 field leaves the revision unknown. A conflict also gives no revision.
-A failed history read fails collection. Restore the declared segments and
-rerun the index before using it. Attachment and segment bytes participate
+When a complete listing loses a task, its events remain historical and
+the outcome reader reports unknown until it returns. A failed history read
+fails collection and withholds previously bound revisions. Rival prefixes
+visible inline or in declared, hash-matching segments can still establish
+conflict even if a count is wrong or another segment is missing. Partial
+reads never add verdicts. Restore the declared segments and rerun the index
+before using it. Attachment and segment bytes participate
 in refresh even when the task timestamp is unchanged. Existing rounds,
 verdicts and aggregate measures retain their definitions. Inferred matches
 and historical reconstructions stay separate. A later verified gate cannot

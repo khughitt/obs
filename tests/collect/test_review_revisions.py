@@ -112,6 +112,55 @@ class Revisions(unittest.TestCase):
         self.assertEqual([r["revision"] for r in found["rounds"]], [tree, doc, old, relay])
         self.assertEqual(self.conn.execute("SELECT count(*) FROM outcome_rounds WHERE verdict='accept'").fetchone(), (4,))
 
+    def test_disappearance_and_return(self):
+        self.collect()
+        derive.derive(self.conn, fixed({"demo": str(self.root)}), 2)
+        self.assertEqual(db.mark_tasks_missing(self.conn, set(), 3), 1)
+        self.assertEqual(report.review_revisions(self.conn, TASK)["counts"]["unknown"], 1)
+        self.assertEqual(self.collect(), {"unchanged": 1})
+        self.assertEqual(db.mark_tasks_missing(self.conn, {TASK}, 4), 0)
+        self.assertEqual(report.review_revisions(self.conn, TASK)["counts"]["bound"], 1)
+
+    def test_cached_note_only_rivals(self):
+        self.record.unlink()
+        self.marker.unlink()
+        self.notes(NOTE, NOTE.replace("accept", "accept with fixes"))
+        self.collect()
+        updated = join.epoch_ms("2026-12-12T00:00:00Z")
+        old = hashlib.sha256(f"{self.root}\0{updated}\0".encode() + hashlib.sha256(self.md.read_bytes()).digest())
+        self.conn.execute("UPDATE task_records SET copies = ?", (old.hexdigest(),))
+        self.conn.execute("UPDATE task_events SET detail = json_remove(detail, '$.revision') WHERE kind = 'review'")
+        self.assertEqual(self.revisions(), [{"status": "conflict"}])
+        self.assertEqual(self.collect(), {"unchanged": 1})
+
+    def test_numeric_prefix(self):
+        self.write(*pair(n=12))
+        rival = NOTE.replace("accept", "accept with fixes")
+        self.notes(NOTE.replace("1", "12"), rival.replace("1", "1２"), rival.replace("1", "9" * 5000))
+        self.assertEqual(self.revisions(), [{"status": "conflict"}])
+
+    def test_partial_history_conflicts(self):
+        self.collect()
+        derive.derive(self.conn, fixed({"demo": str(self.root)}), 2)
+        rival = NOTE.replace("accept", "revise")
+        for inline, segment, damage, expected in [
+                ([NOTE], rival, "count", "conflict"),
+                ([NOTE], "unrelated", "count", "unknown"),
+                ([NOTE, rival], "unrelated", "missing", "conflict"),
+                ([NOTE], rival, "altered", "unknown")]:
+            with self.subTest(damage=damage, expected=expected):
+                self.notes(*inline, archive=segment, count=2 if damage == "count" else 1)
+                if damage == "missing":
+                    self.segment.unlink()
+                elif damage == "altered":
+                    self.segment.write_bytes(self.segment.read_bytes() + b"\n")
+                with self.assertRaises(subprocess.CalledProcessError):
+                    self.collect()
+                self.assertEqual(report.review_revisions(self.conn, TASK)["counts"][expected], 1)
+                self.assertEqual(self.conn.execute("SELECT verdict FROM outcome_rounds").fetchall(), [("accept",)])
+        self.notes(NOTE)
+        self.assertEqual(self.revisions()[0]["status"], "bound")
+
     def test_conflicting_address_in_alternate_spacing(self):
         self.notes(NOTE, NOTE.replace("round 1", "round  1"))
         self.assertEqual(self.revisions(), [{"status": "conflict"}] * 2)
