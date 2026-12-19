@@ -37,31 +37,51 @@ judgments, ordinary reviews, meter readings, windows, manual review blocks
 and invoices. An attempt records its role, configuration, cohort and exact
 target or correction/repeat relationship. A session binds
 `(harness, session_id)`, UTC times, observed identity and `source_ref` with
-a source pointer, decoder revision and indexed span digest. The report joins
-matching unsuperseded indexed file spans, including bound child sessions. It
-reports conflicting response copies and incomplete or declared-absent usage
-instead of treating stored zero as a measurement. Unresolved Pi fork origins
-leave the affected charge incomplete. Fresh controlled attempts and scorer slots
-use distinct sessions. Resume keeps the original slot. The report records the
-observed worker model and effort and keeps drift and unknown routes out of the
-matched comparison for the planned configuration. Gemini's frozen high model
-variant supplies the comparison identity when the served model matches and
-Antigravity has no separate effort observation.
+a source pointer, decoder revision and indexed span digest. The report joins matching unsuperseded indexed file spans, including bound child
+sessions. It reports conflicting response copies and incomplete or
+declared-absent usage instead of treating stored zero as a measurement.
+Non-Pi harnesses use per-day `field_presence` coverage (`applied:usage`). Pi
+uses a per-turn rule for non-absent counters: positive stored counters are
+measured when the indexed file passes the partial-tail, malformed-line,
+usage-source and fork-origin checks, and stored zeros are unknown. A Pi session
+with any unknown turn stays `incomplete` with a `lower_bound` summed over its
+measured turns; declared-absent counters (`cache_write_tokens`,
+`thinking_tokens`) remain `declared_absent`. Unresolved Pi fork origins leave
+the affected charge incomplete. Fresh controlled attempts and scorer slots use
+distinct sessions. Resume keeps the original slot.
 
-Creator artifacts claim their basis and name the observed model response
-counts. A saved ordinary reviewer identity artifact includes its observed
-basis, harness, session ID, times, model and normalized source pointer. Include
-the observed paying `account_id` when available. The report verifies the
-source against the index and preserves an unknown paying account when that
-attribution is missing. It counts captured ordinary review responses once,
-including records that cannot provide a quality verdict. Charge shared
+The report records each worker route's model, `model_basis` (`observed`,
+`convention` or `null`) and effort, keeping drift and unknown routes out of the
+matched comparison for the planned configuration. In the index `turns.model`
+stays null when Pi has no observed `responseModel`; in this report only, Pi
+turns without an observed `turns.model` take `turns.native.requestedModel` as
+model identity labelled `convention` (rendered with `[convention]`). Pi effort
+stays unobserved, so Pi worker routes still read `unknown` (or `drifted` when
+the model disagrees with the planned model). Gemini's frozen high model variant
+supplies the comparison identity when the served model matches and Antigravity
+has no separate effort observation.
+
+Creator artifacts claim their basis and name the model response counts.
+Calibration packets, non-Pi workers and all reviewer identities (controlled
+judges and ordinary reviewers) require `basis: "observed"` backed by observed
+indexed `turns.model`. For Pi workers only, `creator_evidence_ref` may carry
+`basis: "convention"` verified against indexed Pi turns without relabelling them
+`observed` (an `"observed"` creator claim does not verify against
+convention-only Pi turns). A saved ordinary reviewer identity artifact includes
+its observed basis, harness, session ID, times, model and normalized source
+pointer. Include the observed paying `account_id` when available. The report
+verifies the source against the index and preserves an unknown paying account
+when that attribution is missing. It counts captured ordinary review responses
+once, including records that cannot provide a quality verdict. Charge shared
 responses with no unique task attribution in the unallocated review total.
 
 A qualifying ordinary review needs complete criteria and required checks for
 the final artifact. In a review chain, each `review_ref` receipt binds its
 `output_ref`. For earlier artifacts include indexed `creator_evidence_refs`
-with the same identity shape as reviewer evidence. In the full receipt record
-`open_finding_ids`. Each scoped receipt binds `reviewed_delta_ref`, and its
+with the same identity shape as reviewer evidence; for Pi workers only, an
+earlier-revision creator entry may use `basis: "convention"` with
+`model_requested` (and `model_observed` null or omitted). In the full receipt
+record `open_finding_ids`. Each scoped receipt binds `reviewed_delta_ref`, and its
 closure accounts for the findings still open from the previous member. The
 delta is a unified diff of the saved base and output artifact bytes with headers
 `base` and `output`, three context lines and unchanged line endings in the

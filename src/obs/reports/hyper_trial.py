@@ -35,18 +35,21 @@ def _material_check(checks, expected=()):
 def _worker_route(config, observed):
     planned = (config["model_requested"], config["effort_requested"])
     if any(actual is not None and actual != expected
-           for pair in observed for actual, expected in zip(pair, planned)):
+           for model, effort, _ in observed for actual, expected in zip((model, effort), planned)):
         return "drifted", observed
     # The frozen Antigravity route encodes its effort in the served model variant.
     model_variant = config["harness"] == "agy" and planned == ("gemini-4-carbon-high", "high")
-    assigned = (observed == (planned,) or model_variant and bool(observed) and
-                all(model == planned[0] and effort in (None, planned[1]) for model, effort in observed))
+    assigned = (observed == ((*planned, "observed"),) or model_variant and bool(observed) and
+                all(model == planned[0] and effort in (None, planned[1]) and basis == "observed"
+                    for model, effort, basis in observed))
     return ("as_assigned" if assigned else "unknown"), observed
 
 
 def _route_view(route):
     status, observed = route
-    return dict(status=status, observed=[dict(model=model, effort=effort) for model, effort in observed])
+    return dict(status=status, observed=[
+        dict(model=model, model_basis=basis, effort=effort) for model, effort, basis in observed
+    ])
 
 
 def _consistent(review):
@@ -58,6 +61,23 @@ def _consistent(review):
     if review["decision"] == "rejected":
         return defect or (not perfect and not gap)
     return gap or not perfect
+
+
+def _worker_creator_verified(worker, dataset, identities, configs):
+    creator = worker["creator_models"]
+    if not creator:
+        return False
+    evidence = _artifact(dataset, worker["creator_evidence_ref"])
+    basis = evidence.get("basis") if isinstance(evidence, dict) else None
+    seen = identities.get(worker["attempt_id"], set())
+    if not seen or {model for model, _ in seen} != set(creator):
+        return False
+    bases = {item_basis for _, item_basis in seen}
+    if basis == "observed":
+        return bases == {"observed"}
+    if basis == "convention" and configs[worker["configuration_id"]]["harness"] == "pi":
+        return bases <= {"observed", "convention"}
+    return False
 
 
 def _context(dataset, identities):
@@ -75,10 +95,10 @@ def _context(dataset, identities):
         is_calibration = row["target_kind"] == "calibration"
         target = packets[row["target_id"]] if is_calibration else attempts[row["target_id"]]
         creator = target["creator_models"]
-        creator_verified = (bool(creator) if is_calibration else bool(creator) and
-                            identities.get(target["attempt_id"]) == set(creator))
+        creator_verified = (bool(creator) if is_calibration else
+                            _worker_creator_verified(target, dataset, identities, configurations))
         identity = (judge["status"] == "complete" and row["reviewer"] == model and
-                    identities[judge_id] == {model} and bool(bound[judge_id]) and
+                    identities[judge_id] == {(model, "observed")} and bool(bound[judge_id]) and
                     all(session["model_observed"] == model for session in bound[judge_id]))
         eligible = bool(identity and creator_verified and model not in creator)
         usable = (eligible and _all_scores(row, judge["category"]) and
@@ -257,7 +277,7 @@ def _correction_supported(row, primary, dataset, checks):
     return reported_findings <= shared
 
 
-def _chain(review, worker, dataset, source):
+def _chain(review, worker, dataset, source, *, allow_pi_convention=False):
     creators = worker["creator_models"]
     if not creators:
         return "unknown creator"
@@ -281,7 +301,8 @@ def _chain(review, worker, dataset, source):
                 refs = receipt.get("creator_evidence_refs")
                 if not isinstance(refs, list) or not refs:
                     return "unknown creator of earlier revision"
-                earlier = [source.evidence_identity(_artifact(dataset, ref)) for ref in refs]
+                earlier = [source.evidence_identity(_artifact(dataset, ref),
+                                                    allow_pi_convention=allow_pi_convention) for ref in refs]
                 if None in earlier or model in earlier:
                     return "ineligible or unverified reviewer for earlier revision"
         if previous:
@@ -379,7 +400,7 @@ def _ordinary_components(worker_ids, saved_usage):
     return components
 
 
-def _ordinary(workers, dataset, source, identities, checks):
+def _ordinary(workers, dataset, source, identities, configs, checks):
     grouped = _group(dataset["ordinary_reviews"], "attempt_id")
     output = []
     for worker in workers:
@@ -388,8 +409,9 @@ def _ordinary(workers, dataset, source, identities, checks):
         ident = worker["attempt_id"]
         candidates = []
         gaps = []
+        allow_pi_convention = configs[worker["configuration_id"]]["harness"] == "pi"
         for review in grouped[ident]:
-            reason = _chain(review, worker, dataset, source)
+            reason = _chain(review, worker, dataset, source, allow_pi_convention=allow_pi_convention)
             if reason:
                 gaps.append(reason)
             else:
@@ -399,7 +421,7 @@ def _ordinary(workers, dataset, source, identities, checks):
         ), default=None)
         decision = "unverified"
         check = _material_check(checks[ident])
-        creator_verified = bool(worker["creator_models"] and identities[ident] == set(worker["creator_models"]))
+        creator_verified = _worker_creator_verified(worker, dataset, identities, configs)
         review_eligible = bool(chosen and creator_verified)
         if check == "fail":
             decision = "rejected"
@@ -636,7 +658,7 @@ def build(conn, dataset: dict) -> dict:
                   for row in workers}
         calibration = _calibration(manifest, subjects, dataset["_author_labels"])
         controlled = _controlled(workers, dataset, subjects, checks, calibration["status"], routes)
-        ordinary = _ordinary(workers, dataset, read, identities, checks)
+        ordinary = _ordinary(workers, dataset, read, identities, configs, checks)
         ordinary_review_usage, ordinary_intervals = _ordinary_review_usage(dataset, read, configs)
     ordinary_coverage, invoice_yield = _ordinary_report(ordinary, attempts, configs, dataset["invoices"], routes)
     allowance = Allowance(dataset, attempts, configs, ordinary_intervals)
@@ -676,11 +698,16 @@ def _display(value):
     return "unknown" if value is None else str(value)
 
 
+def _display_model(pair):
+    model = _display(pair["model"])
+    return f"{model} [{pair['model_basis']}]" if pair["model_basis"] == "convention" else model
+
+
 def _display_route(row):
     route = row["worker_route"]
     if route["status"] == "as_assigned":
         return row["configuration_id"]
-    selections = ", ".join(f"{_display(pair['model'])} at {_display(pair['effort'])}"
+    selections = ", ".join(f"{_display_model(pair)} at {_display(pair['effort'])}"
                            for pair in route["observed"])
     return f"{row['configuration_id']} ({route['status']}, {selections or 'no observation'})"
 

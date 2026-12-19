@@ -112,3 +112,31 @@ class HyperTrialValidationTests(unittest.TestCase):
         block.update(start_reading_id="before", end_reading_id="after", account_id="google-account")
         with self.assertRaisesRegex(ValueError, r"review_blocks.*account"):
             self.load(f.write())
+
+    def test_convention_creator_basis_is_limited_to_pi_workers(self):
+        f = self.fixture
+        for config in ("hyper-kimi", "hyper-glm"):
+            worker = f.worker(f"pi-{config}", config, cohort="ordinary", case=None)
+            model = worker["creator_models"][0]
+            worker["creator_evidence_ref"] = f.artifact(f"creator-{config}.json", {
+                "basis": "convention", "model_response_counts": {model: 3}})
+        self.load(f.write())
+        bad_basis = f.data["attempts"][0]
+        bad_basis["creator_evidence_ref"] = f.artifact("creator-claimed.json", {
+            "basis": "claimed", "model_response_counts": {bad_basis["creator_models"][0]: 3}})
+        with self.assertRaisesRegex(ValueError, r"attempts.*creator"):
+            self.load(f.write())
+        bad_basis["creator_evidence_ref"] = f.artifact("creator-pi-ok.json", {
+            "basis": "convention", "model_response_counts": {bad_basis["creator_models"][0]: 3}})
+        for config in ("claude", "codex", "gemini"):
+            with self.subTest(config=config):
+                other = f.worker(f"non-pi-{config}", config, cohort="ordinary", case=None)
+                other["creator_evidence_ref"] = f.artifact(f"creator-{config}.json", {
+                    "basis": "convention", "model_response_counts": {other["creator_models"][0]: 1}})
+                with self.assertRaisesRegex(ValueError, r"attempts.*creator"):
+                    self.load(f.write())
+                f.data["attempts"].pop()
+        f.cases["calibration"][0]["creator_evidence_ref"] = f.artifact("cal-convention.json", {
+            "basis": "convention", "model_response_counts": {"gpt-6.2-sol": 22}})
+        with self.assertRaisesRegex(ValueError, r"calibration.*creator"):
+            self.load(f.write())
