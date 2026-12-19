@@ -567,3 +567,34 @@ def render(found):
              f"suppressed by reason: {_kv(dict(sorted(reasons.items())))}"]
     lines += [f"limitation {name}: {text}" for name, text in sorted(found["limitations"].items())]
     return "\n".join(lines)
+
+
+def review_revisions(conn, task_id):
+    """One reading per claimed round address. Inferred arrivals cannot supply a revision."""
+    rows = conn.execute("""
+        SELECT r.artifact, r.n, e.detail, t.missing_since_ms
+        FROM outcome_rounds r
+        JOIN task_records t ON t.task_id = r.task_id
+        LEFT JOIN task_events e ON e.task_id = r.task_id AND e.kind = 'review'
+            AND r.locator = 'tasks:note' || e.note_index
+        WHERE r.task_id = ? AND r.evidence = 'claimed'
+        ORDER BY e.note_index
+    """, (task_id,))
+    readings = {}
+    for artifact, n, raw, missing in rows:
+        detail = json.loads(raw) if raw else {}
+        key = artifact, n
+        if missing is not None:
+            readings[key] = {"status": "unknown"}
+        elif key in readings:
+            readings[key] = {"status": "conflict"}
+        elif (detail.get("artifact"), detail.get("round")) == key:
+            readings[key] = detail.get("revision", {"status": "unknown"})
+        else:
+            readings[key] = {"status": "unknown"}
+    counts = {"bound": 0, "unknown": 0, "conflict": 0}
+    rounds = []
+    for (artifact, n), revision in readings.items():
+        counts[revision["status"]] += 1
+        rounds.append({"artifact": artifact, "round": n, "revision": revision})
+    return {"task": task_id, "counts": counts, "rounds": rounds}

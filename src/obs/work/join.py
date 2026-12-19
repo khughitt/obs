@@ -16,7 +16,7 @@ import subprocess
 import tomllib
 
 from obs.evidence import outcome_notes
-from obs.work import names
+from obs.work import _review_records, names
 
 
 HARNESSES = {"claude-code", "codex", "opencode", "agy", "pi"}
@@ -307,7 +307,7 @@ def _join_review_regimes(events, companions, diagnostics):
         event["detail"] = json.dumps(review, sort_keys=True)
 
 
-def task_index_rows(show: dict, indexed_at_ms: int, checkout) -> tuple[dict, list[dict], list[dict]]:
+def task_index_rows(show: dict, indexed_at_ms: int, checkout, *, review_inputs=None) -> tuple[dict, list[dict], list[dict]]:
     """Normalize one tasks-show response into the transcript index schema."""
     task = show.get("task") if isinstance(show, dict) else None
     if not isinstance(task, dict) or not _text(task.get("id")):
@@ -440,6 +440,9 @@ def task_index_rows(show: dict, indexed_at_ms: int, checkout) -> tuple[dict, lis
 
     if companions:
         _join_review_regimes(events, companions, diagnostics)
+
+    if review_inputs is not None and any(event["kind"] == "review" for event in events):
+        _review_records.bind(show, events, review_inputs)
 
     def timestamp(name):
         return epoch_ms(task[name]) if task.get(name) else None

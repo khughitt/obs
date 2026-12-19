@@ -1,0 +1,354 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flows:review-record:1",
+  "title": "Review record 1",
+  "$ref": "#/$defs/submitted",
+  "$defs": {
+    "prose": {"type":"string", "pattern":"\\S"},
+    "line": {"type":"string", "pattern":"\\S", "not":{"pattern":"[\\r\\n]"}},
+    "task": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{1,7}-[0-9a-f]{6}$",
+      "not": {"pattern":"[\\r\\n]"}
+    },
+    "findingId": {"type":"string", "pattern":"^[A-Z][A-Z0-9]*$", "not":{"pattern":"[\\r\\n]"}},
+    "digest": {"type":"string", "pattern":"^[a-f0-9]{64}$", "minLength":64, "maxLength":64},
+    "gitObject": {"type":"string", "pattern":"^[a-f0-9]{40}$", "minLength":40, "maxLength":40},
+    "round": {"type":"integer", "minimum":1},
+    "artifactKind": {"enum":["spec", "plan", "impl"]},
+    "time": {"type":"string", "format":"date-time"},
+    "recorder": {
+      "type": "object",
+      "required": ["harness", "source", "binding"],
+      "additionalProperties": false,
+      "properties": {
+        "harness": {"$ref":"#/$defs/line"},
+        "session": {"$ref":"#/$defs/line"},
+        "stamp": {"$ref":"#/$defs/line"},
+        "model": {"$ref":"#/$defs/line"},
+        "effort": {"$ref":"#/$defs/line"},
+        "source": {"$ref":"#/$defs/line"},
+        "binding": {"enum":["call", "turn", "session", "none"]},
+        "reason": {"$ref":"#/$defs/prose"}
+      }
+    },
+    "file": {
+      "type": "object",
+      "required": ["path", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {"type":"string", "minLength":1, "not":{"pattern":"\\x00"}},
+        "sha256": {"$ref":"#/$defs/digest"},
+        "repo": {"$ref":"#/$defs/line"},
+        "commit": {"$ref":"#/$defs/gitObject"}
+      }
+    },
+    "boundFile": {
+      "type": "object",
+      "required": ["path", "sha256", "repository", "blob"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {"type":"string", "minLength":1, "not":{"pattern":"\\x00"}},
+        "sha256": {"$ref":"#/$defs/digest"},
+        "repo": {"$ref":"#/$defs/line"},
+        "commit": {"$ref":"#/$defs/gitObject"},
+        "repository": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]{1,7}:(code|records)$",
+          "not": {"pattern":"[\\r\\n]"}
+        },
+        "blob": {"$ref":"#/$defs/gitObject"}
+      }
+    },
+    "codeRepository": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{1,7}:code$",
+      "not": {"pattern":"[\\r\\n]"}
+    },
+    "secondary": {
+      "type": "object",
+      "required": ["repository", "commit"],
+      "additionalProperties": false,
+      "properties": {
+        "repository": {"$ref":"#/$defs/codeRepository"},
+        "commit": {"$ref":"#/$defs/gitObject"}
+      }
+    },
+    "boundSecondary": {
+      "type": "object",
+      "required": ["repository", "commit", "tree"],
+      "additionalProperties": false,
+      "properties": {
+        "repository": {"$ref":"#/$defs/codeRepository"},
+        "commit": {"$ref":"#/$defs/gitObject"},
+        "tree": {"$ref":"#/$defs/gitObject"}
+      }
+    },
+    "attachment": {
+      "type": "object",
+      "required": ["name", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type":"string", "pattern":"^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$", "maxLength":128, "not": {"pattern":"[\\r\\n]"}},
+        "sha256": {"$ref":"#/$defs/digest"}
+      }
+    },
+    "tree": {
+      "type": "object",
+      "required": ["tree"],
+      "additionalProperties": false,
+      "properties": {
+        "tree": {"$ref":"#/$defs/gitObject"},
+        "secondary": {"type":"array", "items":{"$ref":"#/$defs/secondary"}, "minItems":1},
+        "attachments": {"type":"array", "items":{"$ref":"#/$defs/attachment"}, "minItems":1}
+      }
+    },
+    "boundTree": {
+      "type": "object",
+      "required": ["tree"],
+      "additionalProperties": false,
+      "properties": {
+        "tree": {"$ref":"#/$defs/gitObject"},
+        "secondary": {"type":"array", "items":{"$ref":"#/$defs/boundSecondary"}, "minItems":1},
+        "attachments": {"type":"array", "items":{"$ref":"#/$defs/attachment"}, "minItems":1}
+      }
+    },
+    "commit": {
+      "type": "object",
+      "required": ["commit"],
+      "additionalProperties": false,
+      "properties": {"commit":{"$ref":"#/$defs/gitObject"}}
+    },
+    "decision": {
+      "type": "object",
+      "required": ["decider", "question", "recommendation"],
+      "additionalProperties": false,
+      "properties": {
+        "decider": {"enum":["user", "author"]},
+        "question": {"$ref":"#/$defs/line"},
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "text"],
+            "additionalProperties": false,
+            "properties": {"id":{"$ref":"#/$defs/line"}, "text":{"$ref":"#/$defs/prose"}}
+          },
+          "minItems": 1
+        },
+        "recommendation": {
+          "type": "object",
+          "required": ["reason"],
+          "additionalProperties": false,
+          "properties": {
+            "option": {"$ref":"#/$defs/line"},
+            "text": {"$ref":"#/$defs/prose"},
+            "reason": {"$ref":"#/$defs/prose"}
+          },
+          "oneOf": [{"required":["option"]},{"required":["text"]}]
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": ["id", "severity", "kind", "title", "body"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref":"#/$defs/findingId"},
+        "severity": {"enum":["critical", "important", "minor"]},
+        "kind": {"enum":["defect", "decision"]},
+        "title": {"$ref":"#/$defs/line"},
+        "location": {"type":"array", "items":{"$ref":"#/$defs/line"}},
+        "body": {"$ref":"#/$defs/prose"},
+        "reason": {"$ref":"#/$defs/prose"},
+        "decision": {"$ref":"#/$defs/decision"}
+      },
+      "if": {"properties":{"kind":{"const":"decision"}}},
+      "then": {"required":["decision"]},
+      "else": {"not":{"required":["decision"]}}
+    },
+    "prior": {
+      "type": "object",
+      "required": ["ref", "status", "method"],
+      "additionalProperties": false,
+      "properties": {
+        "ref": {"$ref":"#/$defs/line"},
+        "status": {"enum":["resolved", "open", "superseded"]},
+        "method": {"enum":["executed", "read", "not-checked"]},
+        "note": {"$ref":"#/$defs/prose"}
+      }
+    },
+    "basis": {
+      "type": "object",
+      "required": ["label", "repo", "commit"],
+      "additionalProperties": false,
+      "properties": {
+        "label": {"$ref":"#/$defs/line"},
+        "repo": {"$ref":"#/$defs/line"},
+        "commit": {"$ref":"#/$defs/gitObject"},
+        "path": {"$ref":"#/$defs/line"}
+      }
+    },
+    "claim": {
+      "type": "object",
+      "required": ["basis"],
+      "additionalProperties": false,
+      "properties": {
+        "stamp": {"$ref":"#/$defs/line"},
+        "effort": {"$ref":"#/$defs/prose"},
+        "basis": {"$ref":"#/$defs/prose"}
+      }
+    },
+    "regime": {
+      "type": "object",
+      "required": ["stages", "process", "rubric"],
+      "additionalProperties": false,
+      "properties": {
+        "stages": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {"pattern":"^[a-z][a-z0-9]{1,7}$", "not":{"pattern":"[\\r\\n]"}},
+          "additionalProperties": {"enum":["experimental", "pre-release", "supported"]}
+        },
+        "process": {"enum":["direct", "planned"]},
+        "rubric": {
+          "type": "string",
+          "pattern": "^(early|supported)-[1-9][0-9]*$",
+          "not": {"pattern":"[\\r\\n]"}
+        }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "required": ["kind", "ref"],
+      "additionalProperties": false,
+      "properties": {"kind":{"$ref":"#/$defs/artifactKind"}, "ref":{}},
+      "if": {"properties":{"kind":{"const":"impl"}}},
+      "then": {"properties":{"ref":{"oneOf":[{"$ref":"#/$defs/tree"}, {"$ref":"#/$defs/commit"}]}}},
+      "else": {"properties":{"ref":{"$ref":"#/$defs/file"}}}
+    },
+    "boundArtifact": {
+      "type": "object",
+      "required": ["kind", "ref"],
+      "additionalProperties": false,
+      "properties": {"kind":{"$ref":"#/$defs/artifactKind"}, "ref":{}},
+      "if": {"properties":{"kind":{"const":"impl"}}},
+      "then": {"properties":{"ref":{"$ref":"#/$defs/boundTree"}}},
+      "else": {"properties":{"ref":{"$ref":"#/$defs/boundFile"}}}
+    },
+    "submitted": {
+      "type": "object",
+      "required": [
+        "schema",
+        "kind",
+        "task",
+        "artifact",
+        "verdict",
+        "summary",
+        "findings",
+        "prior",
+        "consequences",
+        "limits"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {"const":1},
+        "kind": {"const":"review-record"},
+        "task": {"$ref":"#/$defs/task"},
+        "artifact": {"$ref":"#/$defs/artifact"},
+        "basis": {"type":"array", "items":{"$ref":"#/$defs/basis"}},
+        "verdict": {"enum":["accept", "revise"]},
+        "summary": {"$ref":"#/$defs/prose"},
+        "findings": {"type":"array", "items":{"$ref":"#/$defs/finding"}},
+        "prior": {"type":"array", "items":{"$ref":"#/$defs/prior"}},
+        "prior_scope": {"$ref":"#/$defs/prose"},
+        "consequences": {"type":"array", "items":{"$ref":"#/$defs/prose"}},
+        "limits": {"type":"array", "items":{"$ref":"#/$defs/prose"}},
+        "reviewer_claim": {"$ref":"#/$defs/claim"},
+        "regime": {"$ref":"#/$defs/regime"}
+      }
+    },
+    "stored": {
+      "type": "object",
+      "required": [
+        "schema",
+        "kind",
+        "task",
+        "artifact",
+        "verdict",
+        "summary",
+        "findings",
+        "prior",
+        "consequences",
+        "limits",
+        "round",
+        "input_sha256",
+        "recorded",
+        "reviewer"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {"const":1},
+        "kind": {"const":"review-record"},
+        "task": {"$ref":"#/$defs/task"},
+        "artifact": {"$ref":"#/$defs/boundArtifact"},
+        "basis": {"type":"array", "items":{"$ref":"#/$defs/basis"}},
+        "verdict": {"enum":["accept", "revise"]},
+        "summary": {"$ref":"#/$defs/prose"},
+        "findings": {"type":"array", "items":{"$ref":"#/$defs/finding"}},
+        "prior": {"type":"array", "items":{"$ref":"#/$defs/prior"}},
+        "prior_scope": {"$ref":"#/$defs/prose"},
+        "consequences": {"type":"array", "items":{"$ref":"#/$defs/prose"}},
+        "limits": {"type":"array", "items":{"$ref":"#/$defs/prose"}},
+        "reviewer_claim": {"$ref":"#/$defs/claim"},
+        "regime": {"$ref":"#/$defs/regime"},
+        "round": {"$ref":"#/$defs/round"},
+        "input_sha256": {"$ref":"#/$defs/digest"},
+        "recorded": {
+          "type": "object",
+          "required": ["at", "mode", "recorder"],
+          "additionalProperties": false,
+          "properties": {
+            "at": {"$ref":"#/$defs/time"},
+            "mode": {"enum":["self", "fallback", "relayed"]},
+            "recorder": {"$ref":"#/$defs/recorder"},
+            "relay": {
+              "type": "object",
+              "required": ["source", "commit"],
+              "additionalProperties": false,
+              "properties": {
+                "source": {"$ref":"#/$defs/line"},
+                "commit": {"$ref":"#/$defs/gitObject"}
+              }
+            }
+          }
+        },
+        "reviewer": {
+          "type": "object",
+          "required": ["harness", "label"],
+          "additionalProperties": false,
+          "properties": {
+            "harness": {"$ref":"#/$defs/line"},
+            "session": {"$ref":"#/$defs/line"},
+            "label": {"$ref":"#/$defs/line"},
+            "limit": {"$ref":"#/$defs/prose"}
+          }
+        }
+      },
+      "if": {"properties":{"recorded":{"properties":{"mode":{"const":"relayed"}}}}},
+      "then": {
+        "not": {"required":["regime"]},
+        "properties": {
+          "artifact": {"properties":{"kind":{"const":"impl"}}},
+          "recorded": {"required":["relay"]},
+          "reviewer": {
+            "required": ["limit"],
+            "not": {"required":["session"]},
+            "properties": {"harness":{"const":"none"}, "label":{"const":"none"}}
+          }
+        }
+      },
+      "else": {"properties":{"recorded":{"not":{"required":["relay"]}}}}
+    }
+  }
+}
