@@ -152,20 +152,21 @@ def task_activity(records, pool, item, mode, env, *, as_of=None, filing=True):
     return output
 
 
-def _last_task_pass(latest):
-    """The newest pass that judged a whole pool. A sample or a tag-filtered pass leaves
-    the rest of the backlog unread, so neither restarts the project's clock."""
-    passes = [item for name in ("tasks.whole", "tasks.organize")
-              if (item := latest[name]) and not item["filters"]]
+def _last_task_pass(runs):
+    """The newest completed, unfiltered whole or organize pass. Organize reads only
+    unparented tasks, so tasks under a parent may have had no pass at all.
+    `latest` cannot answer this: a newer tag-filtered organize pass replaces the full one."""
+    passes = [item for item in runs if item["target"] == "tasks" and item["mode"] in ("whole", "organize")
+              and item["status"] == "completed" and not item["filters"]]
     return max(passes, key=lambda item: datetime.fromisoformat(item["completed_at"]), default=None)
 
 
 def _task_counts(row, records, env, as_of):
-    """Activity for each task mode, and `tasks`: every candidate since the last full pass.
+    """Activity for each task mode, and `tasks`: every candidate since `_last_task_pass`.
     An organize pass files tasks under parents and tags, so `tasks` leaves filing out;
     otherwise a project would look busiest right after it was organized."""
     items = {name: item for name, item in row["latest"].items() if name.startswith("tasks.")}
-    items["tasks"] = _last_task_pass(row["latest"])
+    items["tasks"] = _last_task_pass(row["runs"])
     try:
         listing = json.loads(_read(["tasks", "-C", str(records), "list", "--actions", "--json"], env))
         if listing["warnings"]:
@@ -254,7 +255,7 @@ def render(report, *, width=None, painter=style.PLAIN):
             if project["history"] == "unavailable":
                 row[column] = "?", ""
                 continue
-            item = _last_task_pass(project["latest"]) if key == "tasks" else project["latest"][key]
+            item = _last_task_pass(project["runs"]) if key == "tasks" else project["latest"][key]
             change = project["activity"][key]
             row[column] = _cell(item, change, as_of)
             roles[prefix, column] = _backlog_role(change["count"])

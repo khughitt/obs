@@ -25,6 +25,7 @@ def passed(when):
 def project(prefix, *, code=(None, 0), tasks=(None, 0), docs=(None, 0)):
     """One readable report project, each target given as (last pass, changes since)."""
     return dict(project=prefix, retired=False, history="available",
+                runs=[tasks[0]] if tasks[0] else [],
                 latest={"tasks.whole": tasks[0], "tasks.sample": None, "tasks.organize": None,
                         "docs.review": docs[0], "code.review": code[0]},
                 activity={"tasks": dict(count=tasks[1]), "docs.review": dict(count=docs[1]),
@@ -71,16 +72,20 @@ class History(unittest.TestCase):
         self.assertNotIn("old", curation.render(report(project("live"), old)))
         self.assertIn("old", curation.render(report(old)))
 
-    def test_task_age_skips_samples_and_filtered_passes(self):
-        whole = dict(run("a", "w", "whole"), completed_at="2026-01-01T00:00:00Z")
-        organize = dict(run("a", "o", "organize"), completed_at="2026-02-01T00:00:00Z")
-        sample = dict(run("a", "s", "sample"), completed_at="2026-02-09T00:00:00Z")
-        latest = {"tasks.whole": whole, "tasks.sample": sample, "tasks.organize": organize}
-        self.assertIs(curation._last_task_pass(latest), organize)
-        self.assertIs(curation._last_task_pass(
-            dict(latest, **{"tasks.organize": dict(organize, filters=["tag:docs"])})), whole)
-        self.assertIsNone(curation._last_task_pass(
-            dict(latest, **{"tasks.whole": None, "tasks.organize": None})))
+    def test_task_age_skips_samples_filtered_and_partial_passes(self):
+        def at(when, mode, **extra):
+            return dict(run("a", when, mode), completed_at=when + "T00:00:00Z", **extra)
+        whole = at("2026-01-01", "whole")
+        organize = at("2026-02-01", "organize")
+        tagged = dict(at("2026-02-08", "organize"), filters=["tag:docs"])
+        others = [tagged, at("2026-02-09", "sample"), dict(at("2026-02-09", "whole"), status="partial"),
+                  dict(at("2026-02-09", "review"), target="docs")]
+        self.assertIs(curation._last_task_pass([whole, *others, organize]), organize)
+        self.assertIs(curation._last_task_pass([whole, *others]), whole)
+        self.assertIsNone(curation._last_task_pass(others))
+        row = dict(project("a"), runs=[organize, tagged])
+        row["latest"]["tasks.organize"] = tagged
+        self.assertRegex(curation.render(report(row)), r"(?m)^a .* 9d \(0\)")
 
     def test_backlog_steps_color_cells_without_changing_text(self):
         painter = style.Painter(True, projects={"a": ("#112233", 23)})

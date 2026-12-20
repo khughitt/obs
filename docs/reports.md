@@ -83,8 +83,9 @@ Code, Tasks and Docs. `7d (124)` means the last pass finished 7 days ago and
   revision, or over all available history with no pass.
 - Tasks counts open tasks that are new or whose content changed since the last
   unfiltered whole or organize pass, or in the last 30 days with no pass.
-  Samples and tag-filtered passes read only part of the backlog, so they do not
-  reset it. Changes to a task's parent or tags alone do not count, because
+  Samples and tag-filtered passes do not reset it. An organize pass reads only
+  tasks without a parent, so a low count after one does not mean the parented
+  tasks were reviewed. Changes to a task's parent or tags alone do not count, because
   organizing produces them.
 
 Color marks the backlog: dim below 10 changes, plain from 10, yellow from 50 and
