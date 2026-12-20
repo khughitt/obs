@@ -308,7 +308,10 @@ query time. It needs Tasks and the registered Ops checkout with
 `bin/curation last --include-runs` and `bin/doc-review --activity --json`.
 The local session index need not exist. Pretty output shows three of these
 measurements: `code.review`, `docs.review` and `tasks`. `as_of` is the UTC
-observation time. Live reads across repositories can span commits.
+observation time. A report reads one committed task tip per records checkout.
+Projects sharing that checkout reuse tree listings and a batch of changed
+task blobs. Each invocation reads fresh evidence. The live task lists, Git
+history and Ops results can still reflect different moments.
 
 **Claimed evidence.** Each row of `projects` preserves the Ops result.
 `runs` contains one verified claim per project and run ID, including

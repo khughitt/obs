@@ -1,4 +1,5 @@
 """Curation comparisons use distinct projects, modes, clocks and records history."""
+from datetime import datetime, timezone
 import json
 import re
 import os
@@ -6,6 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from obs.reports import curation
 from obs.views import style, table
@@ -138,7 +140,108 @@ class Records(unittest.TestCase):
 
     def measure(self, baseline, mode="whole", filters=()):
         item = dict(run("a", "pass", mode), records_revision=baseline, filters=list(filters))
-        return curation.task_activity(self.records, self.pool, item, mode, self.env)
+        return self.activity(item, mode)
+
+    def activity(self, item, mode, *, filing=True):
+        measure = curation._TaskMeasure("a/tasks/", self.pool, item, mode, filing)
+        curation._measure_tasks(self.root, [measure], self.env, datetime.now(timezone.utc))
+        return measure.result
+
+    def collect(self, pools, calls):
+        """Run real Git against the fixture, substituting only the Tasks and Ops replies."""
+        read = curation._read
+
+        def command(argv, env, **kwargs):
+            if argv[0] == "git":
+                calls.append(argv[3:])
+                return read(argv, self.env, **kwargs)
+            if argv[0] == "tasks":
+                if argv[1] == "resolve":
+                    return json.dumps(dict(results=[dict(status="resolved", root=str(self.root))]))
+                return json.dumps(dict(tasks=pools[Path(argv[2])], warnings=[]))
+            if argv[0].name == "curation":
+                return json.dumps(report(*(project(name) for name in layouts)))
+            self.assertEqual(argv[0].name, "doc-review")
+            return json.dumps(dict(projects={name: [dict(base=None, commits=0)] * 2 for name in layouts}))
+
+        layouts = {path.name.lstrip(":"): (path, "detached") for path in pools}
+        with (patch.object(curation, "_read", command),
+              patch.object(curation.task_records, "layouts", return_value=layouts)):
+            rows = curation.collect(None, self.env)["projects"]
+        return {row["project"]: row["activity"] for row in rows}
+
+    def test_shared_repository_reads(self):
+        self.task("a", "before")
+        # A literal directory name, even when Git could take it as a pathspec.
+        other = self.root / ":b" / "tasks" / "b-bbbbbb.md"
+        other.parent.mkdir(parents=True)
+        other.write_text("---\ntitle: Old\n---\n\nbody\n")
+        self.git("add", "./:b")
+        self.env["GIT_COMMITTER_DATE"] = "2020-01-01T00:00:00Z"
+        base = self.commit()
+        del self.env["GIT_COMMITTER_DATE"]
+        self.task("a", "after\nwith a second line")
+        other.write_text("---\ntitle: Old\ntags: [docs]\n---\n\nbody\n")
+        self.git("add", "./:b")
+        tip = self.commit()
+        pools = {self.records: self.pool, other.parent.parent: [dict(self.pool[0], id="b-bbbbbb")]}
+        calls = []
+        with patch.object(curation, "_material", wraps=curation._material) as parse:
+            rows = self.collect(pools, calls)
+        for name in ("tasks.whole", "tasks.sample", "tasks.organize", "tasks"):
+            self.assertEqual(rows["a"][name]["changed"], 1)
+            self.assertEqual(rows["b"][name].get("changed"), 0 if name == "tasks" else 1, rows["b"][name])
+            self.assertEqual((rows["b"][name]["base"], rows["b"][name]["head"]), (base, tip))
+        commands = [args[0] for args in calls]
+        self.assertEqual(commands.count("cat-file"), 1)
+        self.assertEqual(parse.call_count, 4)
+        self.assertEqual(commands.count("rev-list"), 1)
+        self.assertEqual(commands.count("ls-tree"), 2)
+        self.assertEqual(sum("HEAD" in args for args in calls), 1)
+        self.task("a", "before")
+        new_tip = self.commit()
+        fresh = self.collect(pools, [])["a"]["tasks"]
+        self.assertEqual((fresh["head"], fresh["count"]), (new_tip, 0))
+
+    def test_bad_blob_is_local(self):
+        self.task("a", "first")
+        self.task("b", "second")
+        self.env["GIT_COMMITTER_DATE"] = "2020-01-01T00:00:00Z"
+        self.commit()
+        del self.env["GIT_COMMITTER_DATE"]
+        self.task("a", "updated")
+        self.pool[-1]["actions"][0]["available"] = False
+        self.task("b", "updated too")
+        bad = self.records / "tasks/a-aaaaaa.md"
+        bad.write_text("invalid header")
+        self.commit()
+        oid = self.git("rev-parse", "HEAD:a/tasks/a-aaaaaa.md")
+        for missing in (False, True):
+            if missing:
+                (self.root / ".git/objects" / oid[:2] / oid[2:]).unlink()
+            calls = []
+            counts = self.collect({self.records: self.pool}, calls)["a"]
+            self.assertIsNone(counts["tasks"]["count"])
+            self.assertIn(oid if missing else "unpack", counts["tasks"]["reason"])
+            self.assertEqual(counts["tasks.sample"]["count"], 1)
+            self.assertEqual(sum(args[0] == "cat-file" for args in calls), 1)
+
+    def test_batch_framing(self):
+        self.task("a", "before")
+        base = self.commit()
+        self.task("a", "after")
+        self.commit()
+        read = curation._read
+
+        def damaged(argv, env, **kwargs):
+            data = read(argv, env, **kwargs)
+            return damage(data) if "--batch" in argv else data
+
+        for damage in (lambda data: data[:-1], lambda data: data + b"extra", lambda data: b"x" + data):
+            with self.subTest(damage=damage), patch.object(curation, "_read", damaged):
+                answer = self.measure(base)
+                self.assertIsNone(answer["count"])
+                self.assertIn("cat-file", answer["reason"])
 
     def test_material_changes_exclude_notes_logs_and_outside_filter(self):
         self.task("a", "original")
@@ -155,7 +258,7 @@ class Records(unittest.TestCase):
         self.assertEqual(self.measure(base, "organize", ["tag:other"])["count"], 0)
         self.assertIsNone(self.measure(base, "organize", ["other"])["count"])
         self.assertEqual(self.measure(self.git("rev-parse", "HEAD"))["count"], 0)
-        self.assertEqual(curation.task_activity(self.records, self.pool, None, "whole", self.env)["count"], 3)
+        self.assertEqual(self.activity(None, "whole")["count"], 3)
 
     def test_filing_alone_is_not_a_content_change(self):
         for key in "abc":
@@ -168,15 +271,15 @@ class Records(unittest.TestCase):
             path.write_text(path.read_text().replace("title: Test", "title: Test\n" + fields))
         self.commit()
         item = dict(run("a", "pass", "organize"), records_revision=base)
-        self.assertEqual(curation.task_activity(self.records, self.pool, item, "whole", self.env)["changed"], 2)
-        counts = curation.task_activity(self.records, self.pool, item, "whole", self.env, filing=False)
+        self.assertEqual(self.activity(item, "whole")["changed"], 2)
+        counts = self.activity(item, "whole", filing=False)
         self.assertEqual(counts["changed"], 1)
 
     def test_ineligible_and_missing_records(self):
         self.task("a", "will be closed")
         self.pool[-1]["status"] = "done"
         tip = self.commit()
-        self.assertEqual(curation.task_activity(self.records, self.pool, None, "whole", self.env)["count"], 0)
+        self.assertEqual(self.activity(None, "whole")["count"], 0)
         self.task("b", "uncommitted")
         self.assertIn("uncommitted", self.measure(tip)["reason"])
 
@@ -236,7 +339,7 @@ class Records(unittest.TestCase):
         self.commit()
         item = dict(run("a", "whole", "whole"), records_revision=base,
                     snapshot_at="2099-01-01T00:00:00Z")
-        result = curation.task_activity(self.records, self.pool, item, "whole", self.env)
+        result = self.activity(item, "whole")
         self.assertEqual(result["count"], 0)
 
     def test_current_candidates_and_snapshot_estimate(self):
@@ -248,12 +351,12 @@ class Records(unittest.TestCase):
         self.task("d", "review", source="curate-docs")
         tip = self.commit()
         for mode, expected in [("sample", 1), ("whole", 2), ("organize", 0)]:
-            result = curation.task_activity(self.records, self.pool, None, mode, self.env)
+            result = self.activity(None, mode)
             self.assertEqual(result["count"], expected)
             self.assertEqual(result["window"], "last 30 days or available history")
         self.assertEqual(self.measure(tip.upper())["count"], 0)
         item = dict(run("a", "sample", "sample"), snapshot_at="2099-01-01T00:00:00Z")
-        result = curation.task_activity(self.records, self.pool, item, "sample", self.env)
+        result = self.activity(item, "sample")
         self.assertEqual((result["window"], result["base"]), ("estimated from snapshot", tip))
 
     def test_report_cli_combines_verified_runs_and_reuses_measures(self):
