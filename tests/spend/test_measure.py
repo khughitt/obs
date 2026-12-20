@@ -13,6 +13,7 @@ from obs.spend import readers
 from obs.spend.config import DEFAULTS
 from obs.spend.readers import Increment
 from spend.test_readers import codex_reader, count, meta, rec, rollout, source_of, user
+from support.hq_homes import hq_path
 from support.spend_index import index_conn
 
 NATIVE = Path(__file__).resolve().parents[1] / "fixtures/harness-evidence/index/native"
@@ -658,7 +659,7 @@ class DiscoveryTests(Base):
         logical.write_text(head + count(200, "900", 11, 1))
         info = logical.stat()
         now = 1794562202000
-        env = {"PATH": os.defpath, "HOME": str(self.dir), "OBS_CODEX_SESSIONS": str(relative.parent)}
+        env = {"PATH": hq_path(os.defpath), "HOME": str(self.dir), "OBS_CODEX_SESSIONS": str(relative.parent)}
         with chdir(self.dir), codex_reader(logical.parent) as reader:
             rows = measure.discovered_rows(env, 0)
             for blocked in (Increment(cancelled=True), Increment(over_budget=True), Increment()):
@@ -793,7 +794,7 @@ class DiscoveryTests(Base):
             path.write_text("{}\n")
         now = personal.stat().st_mtime_ns // 1_000_000
         os.utime(old, ns=((now - WINDOW * H - 1) * 1_000_000,) * 2)
-        env = {"PATH": os.defpath, "HOME": str(home)}
+        env = {"PATH": hq_path(os.defpath), "HOME": str(home)}
         found = measure.discover(env, now, WINDOW, discovered=measure.discovered_rows(env, now - WINDOW * H))
         self.assertEqual(sorted(found), [("codex", personal, ".codex"), ("codex", work, ".codex-work")])
         state = {}
@@ -813,7 +814,7 @@ class DiscoveryTests(Base):
             path.write_text("{}\n")
         for path, hours in ((recent, 71), (stale, 73)):
             os.utime(path, ns=((NOW - hours * H) * 1_000_000,) * 2)
-        env = {"PATH": os.defpath, "HOME": str(home)}
+        env = {"PATH": hq_path(os.defpath), "HOME": str(home)}
         found = measure.discover(env, NOW, DEFAULTS["window_hours"], discovered=measure.discovered_rows(env, NOW - WINDOW * H))
         self.assertEqual(found, [("codex", recent, ".codex")])
         path = self.file("a.jsonl")
@@ -836,7 +837,7 @@ class DiscoveryTests(Base):
             path.write_bytes((NATIVE / "original-029.jsonl").read_bytes())
         now = recent.stat().st_mtime_ns // 1_000_000
         os.utime(old, ns=((now - WINDOW * H - 1) * 1_000_000,) * 2)
-        env = {"PATH": os.defpath, "HOME": str(self.dir / "home"), "OBS_CLAUDE_PROJECTS": str(projects.parent)}
+        env = {"PATH": hq_path(os.defpath), "HOME": str(self.dir / "home"), "OBS_CLAUDE_PROJECTS": str(projects.parent)}
         self.assertEqual(measure.discover(env, now, WINDOW, discovered=measure.discovered_rows(env, now - WINDOW * H)),
                          [("claude-code", recent, None)])
 
@@ -860,7 +861,7 @@ class DiscoveryTests(Base):
         now = at + 60_000
         for path in (parent, child):
             os.utime(path, ns=(now * 1_000_000,) * 2)
-        env = {"PATH": os.defpath, "HOME": str(home), "OBS_CLAUDE_PROJECTS": str(claude)}
+        env = {"PATH": hq_path(os.defpath), "HOME": str(home), "OBS_CLAUDE_PROJECTS": str(claude)}
         state = {}
 
         reader = self.enterContext(codex_reader(store))
@@ -1006,7 +1007,7 @@ class HeldTests(Base):
 
     def test_claude_rows_scopes_discovery_to_claude_and_skips_home_with_override(self):
         from obs import decoder
-        env = {"HOME": "/isolated", "OBS_CLAUDE_PROJECTS": "/chosen"}
+        env = {"PATH": hq_path(), "HOME": "/isolated", "OBS_CLAUDE_PROJECTS": "/chosen"}
         with mock.patch.object(decoder, "discover", return_value=[]) as discover:
             self.assertEqual(measure.discovered_rows(env, -1), [])
         self.assertEqual(discover.call_count, 1)

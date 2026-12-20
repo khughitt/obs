@@ -65,7 +65,7 @@ class SearchFollowups(search_tests.SearchTest):
         rc, out, err = run_cli(["search", "unique hidden phrase", "--file", str(path),
                                 "--pretty"], self.env(home), self.tmp, raw=True)
         self.assertEqual(rc, 0, err)
-        self.assertIn("1 collapsed copy matches", out)
+        self.assertIn("1 collapsed copy matches", " ".join(out.split()))
 
     def test_repeated_blob_text_is_matched_once_but_every_match_is_counted(self):
         home = self.home("home")

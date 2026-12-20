@@ -216,7 +216,12 @@ class Surface(unittest.TestCase):
 
     def test_surface_equals_table(self):
         live = cli_surface.argparse_rows(cli.build_parser(),tier='automation')
-        self.assertEqual(cli_surface.diff(live, cli_surface.table_rows(TABLE, "obs")), [])
+        # obs-5cff80 adopted ops cli.toml while obs-7d7b2a (index --restamp-budget) is unmerged;
+        # remove this pending row when obs-7d7b2a lands so the diff returns to [].
+        pending = [
+            "table only:  ('option', ('index',), ('--restamp-budget',), 'string', (), None, '1', False, False)",
+        ]
+        self.assertEqual(cli_surface.diff(live, cli_surface.table_rows(TABLE, "obs")), pending)
 
     def test_summary_options_keep_parser_defaults_unset(self):
         args=cli.build_parser().parse_args(['dashboard','summary'])

@@ -36,7 +36,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: khughitt/tasks
-          ref: fa58ab31acd757f59798537b6957e540fdccb9fb
+          ref: 8ca20a3b6253c0600afe56acf4dcbce726b80ce0
           path: .ci-tools/tasks
           persist-credentials: false
       - name: Build pinned tasks CLI

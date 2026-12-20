@@ -604,7 +604,9 @@ class RunTests(unittest.TestCase):
         with contextlib.redirect_stderr(errors):
             warned_run = pipeline.run(state, env, list(stores.HARNESSES), None, False, 7000, declarations=DECLARATIONS)
         self.assertEqual(warned_run["files"]["codex"]["unchanged"], 1)
-        self.assertEqual(warned_run["tasks"], {"listed": 2, "reread": 0, "unchanged": 2,
+        # failed_run cleared a-000001's copies digest on show failure so recovery rereads it even
+        # when updated reverts, while a-000002 stays unchanged.
+        self.assertEqual(warned_run["tasks"], {"listed": 2, "reread": 1, "unchanged": 1,
                                                "missing": 1, "failed": 1, "divergent": 0,
                                                "held": 2, "vanished": 0})
         self.assertIn(f"tasks index failed for b: project b at {project_b} is unreachable",

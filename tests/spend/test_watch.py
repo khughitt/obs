@@ -19,6 +19,7 @@ from spend.test_measure import Fake, fixed, inc, late, make_index
 from spend.test_readers import CHECKOUT, codex_reader, count, rollout, rec, meta, NATIVE, claude_env
 from obs import decoder
 from support.harness_metadata import DECLARATIONS
+from support.hq_homes import hq_path
 from support.spend_index import insert_session
 
 H = 3_600_000
@@ -1058,7 +1059,7 @@ class CrossingTimeTests(Base):
         path.parent.mkdir(parents=True)
         path.write_text("".join(lines))
         os.utime(path, ns=(crossed_at * 1_000_000, crossed_at * 1_000_000))
-        env = {"HOME": str(self.files), "OBS_CODEX_SESSIONS": str(store)}
+        env = {"PATH": hq_path(), "HOME": str(self.files), "OBS_CODEX_SESSIONS": str(store)}
 
         def refuse(*args, **kwargs):
             raise AssertionError("no Claude Code file is discovered")

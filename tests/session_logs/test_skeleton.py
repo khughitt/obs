@@ -102,7 +102,7 @@ class Skeleton(ShowTest):
 
     def test_pretty_prints_a_header_and_one_line_per_step(self):
         code, out, err = run_cli(["show", CM_ID, "--skeleton", "--pretty"],
-                                 self.indexed("turns"), self.tmp, raw=True)
+                                 {**self.indexed("turns"), "COLUMNS": "160"}, self.tmp, raw=True)
         self.assertEqual(code, 0, err)
         lines = out.splitlines()
         self.assertEqual(lines[0], f"turn {ref_of('CM:1')} completed (marker:turn_duration)")

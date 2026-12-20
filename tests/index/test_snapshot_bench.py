@@ -388,6 +388,8 @@ class EndToEnd(unittest.TestCase):
         # Terminal styles read the vendored palette relative to the tree, as git archive exports it.
         (repo / "tools").mkdir()
         shutil.copy2(source / "tools/palette.toml", repo / "tools/palette.toml")
+        # Review revision validation reads vendored schemas relative to the tree, as git archive exports them.
+        shutil.copytree(source / "vendor", repo / "vendor")
         # The exported implementation resolves its own pin offline, including nested fixture exports.
         shutil.copy2(source / "harness-evidence.toml", repo / "harness-evidence.toml")
         pin = decoder.pinned_revision(source)
