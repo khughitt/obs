@@ -13,6 +13,9 @@ from obs.work import task_records
 
 __all__ = ["collect", "render"]
 
+COLUMNS = {"Code": "code.review", "Tasks": "tasks", "Docs": "docs.review"}
+BACKLOG_STEPS = ((200, "alert"), (50, "caution"), (10, None))
+
 
 def index_runs(runs):
     """An invocation may appear once per project, including in a grouped draw."""
@@ -53,11 +56,14 @@ def _eligible(task, mode, tags):
     return True
 
 
-def _material(blob):
-    """Compare the task brief, ignoring evidence, lifecycle stamps and note storage."""
+def _material(blob, *, filing=True):
+    """Compare the task brief, ignoring evidence, lifecycle stamps and note storage.
+    `filing=False` also ignores where the task is filed: its parent and tags."""
     header, body = blob.replace(b"\r\n", b"\n").split(b"\n---\n", 1)
     fields = (b"title:", b"long_title:", b"tldr:", b"status:", b"priority:", b"size:",
-              b"complexity:", b"process:", b"parent:", b"depends:", b"pieces:", b"tags:")
+              b"complexity:", b"process:", b"depends:", b"pieces:")
+    if filing:
+        fields += (b"parent:", b"tags:")
     version = re.search(rb"^format: (\d+)$", header, re.M)
     headings = {b"## Notes", b"## References"}
     if version and int(version[1]) >= 2:
@@ -71,7 +77,7 @@ def _material(blob):
     return sorted(line for line in header.splitlines() if line.startswith(fields)), brief
 
 
-def task_activity(records, pool, item, mode, env, *, as_of=None):
+def task_activity(records, pool, item, mode, env, *, as_of=None, filing=True):
     """Net material changes in the current candidate pool, at committed endpoints."""
     def git(*args):
         return _read(["git", "-C", str(records), *args], env)
@@ -136,8 +142,8 @@ def task_activity(records, pool, item, mode, env, *, as_of=None):
                 if not task.get("created") or datetime.fromisoformat(task["created"]) >= cutoff:
                     new += 1
             elif old[key] != current[key]:
-                before = _material(git("cat-file", "blob", old[key]))
-                after = _material(git("cat-file", "blob", current[key]))
+                before = _material(git("cat-file", "blob", old[key]), filing=filing)
+                after = _material(git("cat-file", "blob", current[key]), filing=filing)
                 changed += before != after
         output.update(count=new + changed, new=new, changed=changed,
                       base=base, head=tip, window=window)
@@ -146,16 +152,30 @@ def task_activity(records, pool, item, mode, env, *, as_of=None):
     return output
 
 
+def _last_task_pass(latest):
+    """The newest pass that judged a whole pool. A sample or a tag-filtered pass leaves
+    the rest of the backlog unread, so neither restarts the project's clock."""
+    passes = [item for name in ("tasks.whole", "tasks.organize")
+              if (item := latest[name]) and not item["filters"]]
+    return max(passes, key=lambda item: datetime.fromisoformat(item["completed_at"]), default=None)
+
+
 def _task_counts(row, records, env, as_of):
+    """Activity for each task mode, and `tasks`: every candidate since the last full pass.
+    An organize pass files tasks under parents and tags, so `tasks` leaves filing out;
+    otherwise a project would look busiest right after it was organized."""
+    items = {name: item for name, item in row["latest"].items() if name.startswith("tasks.")}
+    items["tasks"] = _last_task_pass(row["latest"])
     try:
         listing = json.loads(_read(["tasks", "-C", str(records), "list", "--actions", "--json"], env))
         if listing["warnings"]:
             raise ValueError(", ".join(listing["warnings"]))
     except (OSError, ValueError) as error:
         return {name: dict(count=None, unit="tasks", reason=str(error))
-                for name in row["latest"] if name.startswith("tasks.")}
-    return {name: task_activity(records, listing["tasks"], item, name.split(".")[1], env, as_of=as_of)
-            for name, item in row["latest"].items() if name.startswith("tasks.")}
+                for name in items}
+    return {name: task_activity(records, listing["tasks"], item, name.partition(".")[2] or "whole",
+                                env, as_of=as_of, filing=name != "tasks")
+            for name, item in items.items()}
 
 
 def collect(project, env):
@@ -205,112 +225,53 @@ def collect(project, env):
     return dict(report, view="curation", as_of=as_of.isoformat(), evidence_class="claimed", activity_class="inferred")
 
 
-def _activity_row(name, item, change, notes):
-    """Keep the measures in the row and key repeated qualifications once."""
-    details = []
-    if change["count"] is None:
-        details.append("Activity unknown — " + change["reason"])
-    elif change["window"] == "estimated from snapshot":
-        details.append(change["window"])
-    judged = ""
-    if item:
-        coverage = item["coverage"]
-        counts = [coverage[k] if coverage[k] is not None else "?" for k in ("judged", "eligible")]
-        judged = f"{counts[0]}/{counts[1]}"
-        details.extend([f'Judged/eligible ({coverage["unit"]})', item["scope"],
-                        *item["filters"], *coverage["limits"]])
-    note = ""
-    if details:
-        text = " · ".join(details)
-        note = notes.setdefault(text, f"[{len(notes) + 1}]")
-    return (name, item["completed_at"] if item else "no pass",
-            str(change["count"]) if change["count"] is not None else "?",
-            change["unit"], str(change.get("new") or ""), str(change.get("changed") or ""),
-            judged, note)
+def _cell(item, change, as_of):
+    """Days since the pass and the amount changed since, both `?` when unknown."""
+    age = f'{(as_of - datetime.fromisoformat(item["completed_at"])).days}d' if item else "never"
+    return age, f'({"?" if change["count"] is None else change["count"]})'
 
 
-def _narrow(row, width, mode_width):
-    mode, when, count, unit, new, changed, judged, note = row
-    if mode_width + len(when) + 2 <= width:
-        yield f"{mode:<{mode_width}}  {when}"
-    else:
-        yield mode
-        yield "  " + when
-    line = ""
-    for reading in (f"{count} {unit}", new and f"{new} new", changed and f"{changed} changed",
-                    judged and f"{judged} judged", note):
-        if not reading:
-            continue
-        if line and len(line) + 2 + len(reading) > width:
-            yield line
-            line = ""
-        line += "  " + reading
-    yield line
+def _backlog_role(count):
+    """The step ops docs/cli-conventions.md (Shared color sources) gives a backlog count."""
+    if count is None:
+        return None
+    return next((role for floor, role in BACKLOG_STEPS if count >= floor), "muted")
 
 
 def render(report, *, width=None, painter=style.PLAIN):
-    """Size all project sections together, before painting project names."""
+    """One row per project. Retired projects show only when nothing else was asked for."""
     if width is None:
         width = shutil.get_terminal_size((100, 0)).columns
-    notes = {}
-    sections = []
-    header = ("Mode", "Last pass", "Count", "Unit", "New", "Changed", "Judged", "Note")
-    sizes = list(map(len, header))
-    for project in report["projects"]:
-        rows = []
-        if project["history"] != "unavailable":
-            for name, item in project["latest"].items():
-                row = _activity_row(name, item, project["activity"][name], notes)
-                sizes = [max(size, len(value)) for size, value in zip(sizes, row)]
-                rows.append(row)
-        sections.append((project, rows))
-
-    # Mode names, ISO timestamps, counts, units and note keys are ASCII.
-    def aligned(row, *, heading=False):
-        cells = [value.rjust(size) if not heading and i in (2, 4, 5, 6) else value.ljust(size)
-                 for i, (value, size) in enumerate(zip(row, sizes))]
-        return ("  ".join(cells[:3]) + " " + "  ".join(cells[3:])).rstrip()
-
-    lines = []
-
-    def wrap(text, indent=""):
-        text = " ".join(text.splitlines()).replace("\t", " ")
-        lines.extend(indent + part for part in table.wrap_display(text, max(1, width - len(indent))))
-
-    for warning in report["warnings"]:
-        wrap(f"Warning  {warning}")
-    columns = aligned(header, heading=True)
-    wide = len(columns) <= width
-    has_activity = any(rows for _, rows in sections)
-    if wide and has_activity:
-        lines.append(painter.paint(columns, style.CHROME))
-    for project, rows in sections:
+    as_of = datetime.fromisoformat(report["as_of"])
+    warnings = list(report["warnings"])
+    rows, roles = [], {}
+    for project in [p for p in report["projects"] if not p["retired"]] or report["projects"]:
         prefix = project["project"]
-        for part in table.wrap_display(prefix, width):
-            rule = "─" * max(0, min(width, len(columns)) - table.display_width(part) - 1)
-            heading = painter.paint(part, painter.project(prefix))
-            lines.append(heading + (" " + painter.paint(rule, style.CHROME) if rule else ""))
-        for reason in project["exclusions"]:
-            wrap(reason, "  ")
+        row = {"Project": prefix}
         if project["history"] == "unavailable":
-            wrap("History unavailable  " + project["detail"], "  ")
-            continue
+            warnings.append(f'{prefix} history unavailable: {project["detail"]}')
+        for column, key in COLUMNS.items():
+            if project["history"] == "unavailable":
+                row[column] = "?", ""
+                continue
+            item = _last_task_pass(project["latest"]) if key == "tasks" else project["latest"][key]
+            change = project["activity"][key]
+            row[column] = _cell(item, change, as_of)
+            roles[prefix, column] = _backlog_role(change["count"])
+        rows.append(row)
+    # Ages and counts each align right, so equal digits line up down a column.
+    for column in COLUMNS:
+        ages, counts = (max((len(row[column][i]) for row in rows), default=0) for i in (0, 1))
         for row in rows:
-            if wide:
-                lines.append(aligned(row))
-            else:
-                lines.extend(_narrow(row, width, sizes[0]))
-        for run in project.get("partial", []):
-            wrap(f'Partial  {run["target"]}.{run["mode"]}  {run["run_id"]}', "  ")
+            age, count = row[column]
+            row[column] = f"{age:>{ages}} {count:>{counts}}".rstrip()
 
-    if notes:
-        lines.extend(["", "Notes"])
-        for text, key in notes.items():
-            parts = table.wrap_display(" ".join(text.split()), max(1, width - len(key) - 1))
-            lines.append(f"{key} {next(parts)}")
-            lines.extend(" " * (len(key) + 1) + part for part in parts)
-    if has_activity:
-        lines.extend(["", "Activity windows"])
-        wrap("Tasks — Since the records revision, or the last 30 days of available history if no pass.")
-        wrap("Docs and code — Commits to maintained project content since review, or all available history if no pass.")
-    return "\n".join(lines)
+    def cell_style(key, row):
+        if key == "Project":
+            return painter.project(row[key])
+        role = roles.get((row["Project"], key))
+        return painter.role(role) if role else None
+
+    lines = [part for warning in warnings
+             for part in table.wrap_display("Warning  " + " ".join(warning.split()), width)]
+    return "\n".join([*lines, table.table(rows, painter=painter, cell_style=cell_style, width=width)])

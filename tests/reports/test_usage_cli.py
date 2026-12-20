@@ -281,8 +281,8 @@ class UsageColor(unittest.TestCase):
         json.loads(out)
 
     def test_curation_color_policy(self):
-        report = dict(warnings=[], projects=[
-            dict(project=p, history="unavailable", exclusions=[], detail="offline") for p in ("a", "b")])
+        report = dict(warnings=[], as_of="2026-02-10T12:00:00+00:00", projects=[
+            dict(project=p, retired=False, history="unavailable", detail="offline") for p in ("a", "b")])
         palette = {"a": ("#112233", 23)}
         with patch("obs.commands.report.curation.collect", return_value=report), \
              patch("obs.commands.report.project_colors", return_value=palette) as colors:

@@ -306,9 +306,9 @@ pending measures remain unavailable where the producer does not record them.
 `obs report curation [--project PREFIX] --json` builds a read-only index at
 query time. It needs Tasks and the registered Ops checkout with
 `bin/curation last --include-runs` and `bin/doc-review --activity --json`.
-The local session index need not exist. Pretty output compares the same
-measurements. `as_of` is the UTC observation time. Live reads across
-repositories can span commits.
+The local session index need not exist. Pretty output shows three of these
+measurements: `code.review`, `docs.review` and `tasks`. `as_of` is the UTC
+observation time. Live reads across repositories can span commits.
 
 **Claimed evidence.** Each row of `projects` preserves the Ops result.
 `runs` contains one verified claim per project and run ID, including
@@ -350,8 +350,12 @@ availability and automatic selection exclusions separately.
   receipts, stamps and review dates alone do not count. Closed tasks and
   reverted changes are absent from this net measure.
 
+- `activity.tasks` has no matching key in `latest`. It counts the whole-sweep
+  candidates since the newest unfiltered `tasks.whole` or `tasks.organize` pass,
+  and leaves out tasks where only the parent or tags changed.
+
 Counts overlap across modes. Compare like windows and units separately.
-This report sets no activity threshold and schedules no work.
+Pretty output colors a count by its size. The report schedules no work.
 
 ## Collection and validation limits
 

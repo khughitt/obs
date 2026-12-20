@@ -44,7 +44,7 @@ second editable data store. No report silently opens missing source transcripts.
 | recurrences | Claimed recurring tasks at least one day overdue, plus done tasks given recurrence after completion without a due timestamp. |
 | revisits | Elapsed deferrals on indexed todo and blocked tasks, ranked by open dependents and then by days since the defer date. |
 | doc_findings | Claimed documentation findings and unfiled counts aging beyond the configured local threshold, with absent owners still visible. |
-| curation | Last completed pass, coverage and activity for each task, documentation and code review mode. JSON includes all verified run claims, partial work and automatic selection exclusions. |
+| curation | Days since the last code, tasks and docs pass and how much has changed since. JSON includes every mode's coverage and activity, all verified run claims, partial work and automatic selection exclusions. |
 | long_doing | Indexed age/recency and claimed park/wake evidence; no-start and done-on-branch are anomalies, not diagnoses of intent. |
 | usage-trend | Task-associated session cohorts, raw mean/median, half-window median and top-tree concentration alongside mean changes, size/complexity-adjusted usage and metric-specific coverage; usage growth alone is not a quality regression. |
 | profile | One canonical task subtree's activity and audit gaps; see the profile guide. |
@@ -75,20 +75,32 @@ persisted and unknown readings distinct; it is not a complete failure taxonomy.
 
 ## Curation activity
 
-`obs report curation --pretty` groups modes by project and aligns counts
-across projects. Narrow terminals put the readings below each mode.
-Count shows activity, including measured zero. New and Changed show only
-nonzero task counts. Judged shows judged/eligible coverage for the last
-completed pass. A question mark means unknown. Follow the numbered notes
-for coverage units, scope, filters, limits, snapshot estimates and missing
-baselines. The two activity windows at the end explain how to read rows
-with and without a pass. See [curation runs](evidence.md#curation-runs)
-for the measurement rules.
+`obs report curation --pretty` prints one row per project with the columns
+Code, Tasks and Docs. `7d (124)` means the last pass finished 7 days ago and
+124 things have changed since. `never` means no pass, and `?` means unknown.
+
+- Code and Docs count commits to maintained project content since the reviewed
+  revision, or over all available history with no pass.
+- Tasks counts open tasks that are new or whose content changed since the last
+  unfiltered whole or organize pass, or in the last 30 days with no pass.
+  Samples and tag-filtered passes read only part of the backlog, so they do not
+  reset it. Changes to a task's parent or tags alone do not count, because
+  organizing produces them.
+
+Color marks the backlog: dim below 10 changes, plain from 10, yellow from 50 and
+bold red from 200. Ops
+[CLI conventions](https://github.com/khughitt/ops/blob/main/docs/cli-conventions.md)
+own the steps. An unknown count stays plain.
+
+Retired projects are left out unless `--project` names one. A project whose
+history cannot be read shows `?` and a warning above the table. Narrow terminals
+label each reading on its own line. JSON has every mode, coverage, scope, limits,
+window and the reason for an unknown count. See
+[curation runs](evidence.md#curation-runs) for the measurement rules.
 
 Project names use Guild colors from `tasks projects --json` when available.
 Curation defaults to `--color auto`, so a terminal gets color and a pipe
 gets plain text. It uses the same [color controls](dashboard.md) as summary.
-JSON keeps the original counts, windows and evidence.
 
 ## Task-session usage trends
 

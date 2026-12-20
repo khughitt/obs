@@ -18,6 +18,23 @@ def run(project, key, mode, **extra):
                 snapshot_at=None, records_revision=None, code_revision=None, **extra)
 
 
+def passed(when):
+    return dict(run("a", "pass", "whole"), completed_at=when)
+
+
+def project(prefix, *, code=(None, 0), tasks=(None, 0), docs=(None, 0)):
+    """One readable report project, each target given as (last pass, changes since)."""
+    return dict(project=prefix, retired=False, history="available",
+                latest={"tasks.whole": tasks[0], "tasks.sample": None, "tasks.organize": None,
+                        "docs.review": docs[0], "code.review": code[0]},
+                activity={"tasks": dict(count=tasks[1]), "docs.review": dict(count=docs[1]),
+                          "code.review": dict(count=code[1])})
+
+
+def report(*projects):
+    return dict(projects=list(projects), warnings=[], as_of="2026-02-10T12:00:00+00:00")
+
+
 class History(unittest.TestCase):
     def test_group_retry_and_superseded_pass_survive_as_one_per_project(self):
         a = run("a", "group", "sample")
@@ -30,75 +47,59 @@ class History(unittest.TestCase):
         with self.assertRaises(ValueError):
             curation.index_runs([a, dict(a, scope="other")])
 
-    def test_unavailable_history_never_becomes_no_pass(self):
-        row = dict(project="a", history="unavailable", detail="unreadable log",
-                   exclusions=["retired"], latest={"tasks.whole": None}, activity={})
-        report = curation.render(dict(projects=[row], warnings=["registry warning"]))
-        self.assertIn("History unavailable  unreadable log", report)
-        self.assertIn("registry warning", report)
-        self.assertNotIn("no pass", report)
+    def test_one_row_per_project_with_age_and_change_count(self):
+        text = curation.render(report(
+            project("short", code=(passed("2026-02-08T23:00:00Z"), 13), tasks=(None, 4), docs=(None, 2355)),
+            project("longer", code=(None, 0), tasks=(passed("2026-02-10T00:00:00Z"), 124),
+                    docs=(passed("2025-12-01T00:00:00Z"), None))), width=80)
+        self.assertEqual(text.splitlines(), [
+            "Project  Code        Tasks        Docs",
+            "short       1d (13)  never   (4)  never (2355)",
+            "longer   never  (0)     0d (124)    71d    (?)"])
 
-    def test_render_distinguishes_limits_and_unknown_counts(self):
-        item = run("a", "whole", "whole")
-        report = {"warnings": [], "projects": [
-            dict(project="a", history="available", exclusions=["configured skip"],
-                 latest={"tasks.whole": item, "docs.review": None},
-                 activity={"tasks.whole": dict(count=2, unit="tasks", window="revision"),
-                           "docs.review": dict(count=None, unit="commits", reason="checkout unavailable")})]}
-        text = curation.render(report)
-        for token in ("configured skip", "tasks.whole", "2026-02-01", "1/4", "1 skipped",
-                      "2 tasks", "no pass", "checkout unavailable"):
-            self.assertIn(token, text)
+    def test_unavailable_history_warns_and_never_reads_as_unreviewed(self):
+        offline = dict(project="a", retired=False, history="unavailable", detail="unreadable log",
+                       latest={}, activity={})
+        text = curation.render(dict(report(offline), warnings=["registry warning"]))
+        self.assertIn("Warning  registry warning", text)
+        self.assertIn("Warning  a history unavailable: unreadable log", text)
+        self.assertRegex(text, r"(?m)^a +\? +\? +\?$")
+        self.assertNotIn("never", text)
 
-    def test_aligned_activity_and_shared_notes(self):
-        projects = []
-        for prefix, count in (("short", 4), ("longer", 1234)):
-            item = run(prefix, "pass", "sample")
-            projects.append(dict(project=prefix, history="available", exclusions=[],
-                latest={"tasks.whole": None, "tasks.sample": item, "docs.review": None},
-                activity={
-                    "tasks.whole": dict(count=0, unit="tasks", new=0, changed=0,
-                                        window="last 30 days or available history"),
-                    "tasks.sample": dict(count=count, unit="tasks", new=0, changed=count, window="revision"),
-                    "docs.review": dict(count=count, unit="commits", window="available history"),
-                }))
-        text = curation.render(dict(projects=projects, warnings=[]), width=80)
-        lines = text.splitlines()
-        rows = [line for line in lines if line.lstrip().startswith(("tasks.", "docs."))]
-        self.assertEqual(len(rows), 6)
-        for line in rows:
-            self.assertEqual(line.index("no pass" if "sample" not in line else "2026"), rows[0].index("no pass"))
-            self.assertEqual(re.search(r" (tasks|commits)\b", line).start(), rows[0].index(" tasks"))
-        self.assertIn("0 tasks", rows[0])
-        self.assertRegex(rows[1], r"4 tasks +4 +1/4 +\[1\]$")
-        self.assertRegex(rows[4], r"1234 tasks +1234 +1/4 +\[1\]$")
-        self.assertEqual(text.count("1 skipped"), 1)
-        self.assertEqual(" ".join(text.split()).count("last 30 days"), 1)
-        self.assertEqual(" ".join(text.split()).count("available history"), 2)
-        self.assertEqual(text.count("maintained project content"), 1)
-        self.assertGreater(text.index("Activity windows"), text.rindex("docs.review"))
-        self.assertTrue(all(table.display_width(line) <= 80 and line == line.rstrip() for line in lines))
+    def test_retired_projects_show_only_when_named(self):
+        old = dict(project("old"), retired=True)
+        self.assertNotIn("old", curation.render(report(project("live"), old)))
+        self.assertIn("old", curation.render(report(old)))
 
-    def test_narrow_rows_keep_qualifications(self):
-        item = dict(run("a", "pass", "organize"), filters=["tag:docs"], scope="資料 é " * 12)
-        item["coverage"].update(eligible=None)
-        row = dict(project="a", history="available", exclusions=["configured skip"],
-                   partial=[dict(target="code", mode="review", run_id="partial-id")],
-                   latest={"tasks.organize": item, "code.review": None},
-                   activity={"tasks.organize": dict(count=1, new=1, changed=0, unit="tasks",
-                                                      window="estimated from snapshot"),
-                             "code.review": dict(count=None, reason="missing baseline", unit="commits")})
-        report = dict(projects=[row], warnings=["registry warning " * 4])
+    def test_task_age_skips_samples_and_filtered_passes(self):
+        whole = dict(run("a", "w", "whole"), completed_at="2026-01-01T00:00:00Z")
+        organize = dict(run("a", "o", "organize"), completed_at="2026-02-01T00:00:00Z")
+        sample = dict(run("a", "s", "sample"), completed_at="2026-02-09T00:00:00Z")
+        latest = {"tasks.whole": whole, "tasks.sample": sample, "tasks.organize": organize}
+        self.assertIs(curation._last_task_pass(latest), organize)
+        self.assertIs(curation._last_task_pass(
+            dict(latest, **{"tasks.organize": dict(organize, filters=["tag:docs"])})), whole)
+        self.assertIsNone(curation._last_task_pass(
+            dict(latest, **{"tasks.whole": None, "tasks.organize": None})))
+
+    def test_backlog_steps_color_cells_without_changing_text(self):
         painter = style.Painter(True, projects={"a": ("#112233", 23)})
-        for width in (32, 55, 100):
-            plain = curation.render(report, width=width)
-            color = curation.render(report, width=width, painter=painter)
-            self.assertEqual(re.sub(r"\x1b\[[0-9;]*m", "", color), plain)
-            self.assertTrue(all(table.display_width(line) <= width for line in plain.splitlines()), plain)
-            for token in ("2026-02-01T00:00:00Z", "1/?", "tag:docs", "estimated from snapshot",
-                          "configured skip", "Partial", "partial-id", "unknown", "missing baseline"):
-                self.assertIn(token, " ".join(plain.split()))
-            self.assertEqual(" ".join(plain.split()).count("資料 é"), 12)
+        for count, role in ((0, "muted"), (9, "muted"), (10, None), (49, None), (50, "caution"),
+                            (199, "caution"), (200, "alert"), (None, None)):
+            with self.subTest(count=count):
+                value = report(project("a", code=(None, count)))
+                color = curation.render(value, width=80, painter=painter)
+                cell = f"never ({'?' if count is None else count})"
+                expected = style.paint(cell, painter.role(role) if role else None, True)
+                self.assertIn(expected + "  ", color)
+                self.assertIn(style.paint("a", painter.project("a"), True), color)
+                self.assertEqual(re.sub(r"\x1b\[[0-9;]*m", "", color), curation.render(value, width=80))
+
+    def test_narrow_terminal_labels_each_reading(self):
+        value = dict(report(project("a", code=(None, 1234)), project("b")), warnings=["registry warning " * 4])
+        text = curation.render(value, width=24)
+        self.assertTrue(all(table.display_width(line) <= 24 for line in text.splitlines()), text)
+        self.assertIn("  Code: never (1234)", text)
 
 
 class Records(unittest.TestCase):
@@ -150,6 +151,21 @@ class Records(unittest.TestCase):
         self.assertIsNone(self.measure(base, "organize", ["other"])["count"])
         self.assertEqual(self.measure(self.git("rev-parse", "HEAD"))["count"], 0)
         self.assertEqual(curation.task_activity(self.records, self.pool, None, "whole", self.env)["count"], 3)
+
+    def test_filing_alone_is_not_a_content_change(self):
+        for key in "abc":
+            self.task(key, "original")
+        base = self.commit()
+        for key, body, fields in (("a", "original", "parent: a-cccccc\ntags: [docs]"),
+                                  ("b", "revised", "parent: a-cccccc")):
+            self.task(key, body)
+            path = self.records / f"tasks/a-{key * 6}.md"
+            path.write_text(path.read_text().replace("title: Test", "title: Test\n" + fields))
+        self.commit()
+        item = dict(run("a", "pass", "organize"), records_revision=base)
+        self.assertEqual(curation.task_activity(self.records, self.pool, item, "whole", self.env)["changed"], 2)
+        counts = curation.task_activity(self.records, self.pool, item, "whole", self.env, filing=False)
+        self.assertEqual(counts["changed"], 1)
 
     def test_ineligible_and_missing_records(self):
         self.task("a", "will be closed")
@@ -243,7 +259,7 @@ class Records(unittest.TestCase):
         docs = dict(run("a", "doc", "review"), target="docs", code_revision="abc1234")
         latest = {"tasks.whole": whole, "tasks.sample": sample, "tasks.organize": None,
                   "docs.review": docs, "code.review": None}
-        claims = dict(project="a", latest=latest, runs=[whole, sample, docs, docs],
+        claims = dict(project="a", retired=False, latest=latest, runs=[whole, sample, docs, docs],
                       history="available", exclusions=[], partial=[])
         binaries = self.root / "bin"
         binaries.mkdir()
@@ -292,15 +308,12 @@ print(json.dumps(dict(projects=dict(a=[dict(base="abc1234", commits=2),
         self.assertEqual(row["latest"], latest)
         self.assertEqual(len(row["runs"]), 3)
         self.assertEqual({k: v["count"] for k, v in row["activity"].items()},
-                         dict(zip(latest, [0, None, 1, 2, 40])))
+                         {**dict(zip(latest, [0, None, 1, 2, 40])), "tasks": 0})
         pretty = invoke("--pretty")
         self.assertEqual(pretty.returncode, 0, pretty.stderr)
-        for token in ("tasks.whole", "tasks.sample", "missing records baseline",
-                      "2 commits", "40 commits", "available history",
-                      "maintained project content", "New", "Changed"):
-            self.assertIn(token, " ".join(pretty.stdout.split()))
-        self.assertNotIn("0 new", pretty.stdout)
-        self.assertNotIn("0 changed", pretty.stdout)
+        header, line = pretty.stdout.splitlines()
+        self.assertEqual(header.split(), ["Project", "Code", "Tasks", "Docs"])
+        self.assertRegex(line, r"^a +never \(40\) +\d+d \(0\) +\d+d \(2\)$")
         self.assertEqual(invoke("--since", "7d").returncode, 2)
         tool("curation", (binaries / "curation").read_text().replace(', "--project", "a"', ''))
         unfiltered = subprocess.run([cli, "report", "curation", "--json"], env=self.env,
@@ -309,7 +322,7 @@ print(json.dumps(dict(projects=dict(a=[dict(base="abc1234", commits=2),
 
         # A docs pass without its revision must not receive the all-history count.
         docs["code_revision"] = None
-        offline = dict(project="b", history="unavailable", runs=[], exclusions=[],
+        offline = dict(project="b", retired=False, history="unavailable", runs=[], exclusions=[],
                        detail="invalid evidence", latest={})
         tool("curation", f"print(json.dumps(dict(warnings=[], projects={[claims, offline]!r})))")
         tool("doc-review", """
@@ -320,7 +333,8 @@ print(json.dumps(dict(projects=dict(a=[dict(base=None, commits=40),
         tool("tasks", (binaries / "tasks").read_text().replace("warnings=[]", "warnings=['invalid task']"))
         rows = json.loads(invoke("--json").stdout)["projects"]
         self.assertEqual(rows[1]["activity"], {})
-        self.assertEqual(rows[0]["activity"]["tasks.sample"]["reason"], "invalid task")
+        for name in ("tasks", "tasks.sample"):
+            self.assertEqual(rows[0]["activity"][name]["reason"], "invalid task")
         self.assertIsNone(rows[0]["activity"]["docs.review"]["count"])
         self.assertEqual(rows[0]["activity"]["code.review"]["count"], 40)
         tool("doc-review", "print(json.dumps(dict(projects=dict(a=[dict(base='bad')] * 2))))")
