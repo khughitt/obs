@@ -31,7 +31,7 @@ mkdir "$demo/home" &&
 env -i PATH="$PATH" HOME="$demo/home" OBS_DEMO="$demo" \
   GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 \
   sh -eu -c '
-    git clone https://github.com/khughitt/harness-quarters.git "$OBS_DEMO/hq"
+    git clone https://github.com/khughitt/hq.git "$OBS_DEMO/hq"
     OBS_HQ_GIT="$OBS_DEMO/hq" just setup
     export PATH="$OBS_DEMO/hq/tools:$PATH"
     export OBS_CODEX_SESSIONS="$PWD/tests/fixtures/session-logs/home/.codex/sessions"
