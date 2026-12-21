@@ -2,9 +2,10 @@
 
 Type: guide, data model; document types 1. This covers sampling host tools, stamping a
 session's own PATH, the `[environment]` configuration, the environment ledger (record
-schema 1), its load into the index and the `obs env` queries. Related:
-[evidence](evidence.md#execution-environment) (each value's evidence class)
-and [operations](operations.md) (indexing, which takes a host sample each run).
+schema 1), its load into the index and the `obs env` queries. The configuration table,
+command summaries, the index report's `environment` object and query outputs are
+currently unversioned. Related: [evidence](evidence.md#execution-environment) (each
+value's evidence class) and [operations](operations.md) (indexing and state).
 
 ```sh
 obs env sample --json
