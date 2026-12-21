@@ -170,7 +170,7 @@ class Attribution(unittest.TestCase):
             for measure in ("author", "model_estimate"):
                 self.assertEqual(result[measure], {"status": "unknown", "reason": "incomplete"})
 
-    def test_logical_worktree_root_precedes_relative_path(self):
+    def linked_checkout(self):
         git = GitFixture(self.root / "project")
         (git.root / "file").write_text("old")
         base = git.commit("base", "1700000000 +0000")
@@ -188,6 +188,10 @@ class Attribution(unittest.TestCase):
         self.conn.execute("UPDATE task_events SET detail=? WHERE kind='review'", (json.dumps(self.detail),))
         self.inputs = ({"demo": git.root}, {"demo": (git.root, "detached")},
                        {"demo": [git.root, checkout]}, [self.root], AT+7000)
+        return git.root, checkout, logical
+
+    def test_logical_worktree_root_precedes_relative_path(self):
+        _, _, logical = self.linked_checkout()
         nested = logical / "unrelated"
         nested.mkdir()
         write(self.conn, str(nested / "file"), self.source)
@@ -203,6 +207,93 @@ class Attribution(unittest.TestCase):
         valid = self.refresh()
         self.assertEqual(valid["author"]["status"], "observed")
         self.assertEqual(valid["model_estimate"]["status"], "inferred")
+
+    def test_competitor_via_verified_project_alias(self):
+        from support.index_samples import index_sample
+        from support.review_writes import transcript
+
+        project, checkout, logical = self.linked_checkout()
+        home = self.root / "home"
+        home.mkdir()
+        link = home / "d"
+        link.symlink_to(project.parent)
+        alias = link / project.name / ".worktrees" / checkout.name
+        self.assertEqual(alias.resolve(), checkout)
+        for directory in (checkout, alias):
+            for relative in ("", "file"):
+                path = str(directory / relative)
+                name = dict(input=path, kind="path", prefix="demo", status="resolved", root=str(project),
+                            via="storage", location=str(checkout.parent), worktree=str(checkout), relpath=relative)
+                self.conn.execute("INSERT INTO names VALUES(?,?,?)", (path, json.dumps(name), "demo"))
+
+        write(self.conn, str(checkout / "file"), self.source)
+        initial = self.refresh()
+        self.assertEqual(initial["author"]["status"], "observed")
+        self.assertEqual(initial["model_estimate"]["status"], "inferred")
+        other = "d" + SID[1:]
+        source = self.root / (other + ".jsonl")
+        rows = transcript(str(alias / "file"), at=AT+500)
+        source.write_bytes(rows.replace(SID.encode(), other.encode()).replace(b'"call"', b'"rival"'))
+        index_sample(self.conn, source, AT+800, store_origin="default")
+        self.assertEqual(self.conn.execute("SELECT path,status FROM file_writes WHERE call_id='rival'").fetchone(),
+                         (str(alias / "file"), "ok"))
+        for case in ("verified", "directory only", "moved", "project only", "failed"):
+            with self.subTest(case=case):
+                if case == "directory only":
+                    self.conn.execute("DELETE FROM names WHERE input=?", (str(alias / "file"),))
+                if case == "moved":
+                    link.unlink()
+                    link.symlink_to(home / "elsewhere")
+                if case == "project only":
+                    self.conn.execute("DELETE FROM names WHERE input=?", (str(alias),))
+                    path = str(link / project.name)
+                    name = dict(input=path, kind="path", prefix="demo", status="resolved", root=str(project),
+                                via="root", location=str(project), relpath="")
+                    self.conn.execute("INSERT INTO names VALUES(?,?,?)", (path, json.dumps(name), "demo"))
+                if case == "failed":
+                    self.conn.execute("UPDATE file_writes SET status='failed' WHERE call_id='rival'")
+                    self.assertEqual(self.refresh(), initial)
+                    continue
+                current = self.refresh()
+                for key in ("author", "model_estimate"):
+                    self.assertEqual(current[key], {"status": "unknown", "reason": "incomplete"})
+
+    def test_project_alias_keeps_the_exact_relative_path(self):
+        project, checkout, logical = self.linked_checkout()
+        link = self.root / "other-name"
+        link.symlink_to(project.parent)
+        alias = link / logical.relative_to(project.parent)
+        (logical / "nested").symlink_to(".")
+        for relative in ("file", "nested/file"):
+            with self.subTest(relative=relative):
+                self.conn.execute("DELETE FROM tool_calls")
+                self.conn.execute("DELETE FROM file_writes")
+                path = str(alias / relative)
+                # A resolver following the new directory link can return the shortened relative path.
+                name = dict(input=path, kind="path", prefix="demo", status="resolved", root=str(project),
+                            via="storage", location=str(checkout.parent), worktree=str(checkout), relpath="file")
+                self.conn.execute("INSERT INTO names VALUES(?,?,?)", (path, json.dumps(name), "demo"))
+                write(self.conn, path, self.source)
+                result = self.refresh()
+                if relative == "file":
+                    self.assertEqual(result["author"]["status"], "observed")
+                    self.assertEqual(result["model_estimate"]["status"], "inferred")
+                else:
+                    self.assertEqual(result["author"]["reason"], "no-match")
+                    self.assertEqual(result["model_estimate"]["reason"], "no-match")
+
+    def test_current_storage_link_cannot_override_conflicting_placement(self):
+        project, checkout, logical = self.linked_checkout()
+        path = str(logical / "file")
+        write(self.conn, path, self.source)
+        self.assertEqual(self.refresh()["author"]["status"], "observed")
+        old = self.root / "old-storage" / checkout.name
+        name = dict(input=path, kind="path", prefix="demo", status="resolved", root=str(project),
+                    via="storage", location=str(old.parent), worktree=str(old), relpath="file")
+        self.conn.execute("INSERT INTO names VALUES(?,?,?)", (path, json.dumps(name), "demo"))
+        result = self.refresh()
+        for key in ("author", "model_estimate"):
+            self.assertEqual(result[key], {"status": "unknown", "reason": "incomplete"})
 
     def test_removed_branch_and_checkout(self):
         git = GitFixture(self.root / "project")

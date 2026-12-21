@@ -43,10 +43,13 @@ commit, covered tree and matching checkout. Count the entire projected delta
 of 1–64 regular file additions or content edits. An unsupported change withholds
 both answers. Use only projections matching the reviewed tree. When two match
 and the projected deltas differ, the original layout is uncertain and both
-answers stay unknown. Select the physical checkout and its verified
-`.worktrees` alias from placement first. Append the exact relative path
-without resolving links inside that checkout. A historical implementation
-without a base stays unsupported.
+answers stay unknown. Check writes through the physical checkout and
+verified aliases, including project paths that lead to the same
+`.worktrees` directory. Use recorded placement and the current root
+to verify each alias. Compare the exact relative path from the first
+checkout boundary, without resolving links inside it. A competing write
+with uncertain placement in the window prevents both kinds of credit.
+A historical implementation without a base stays unsupported.
 
 For each file follow the unique parent carrying the same blob until its
 introduction. A merge can carry an earlier edit from either side. Ties,

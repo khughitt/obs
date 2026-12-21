@@ -117,6 +117,59 @@ def _checkout_roots(repository, digest, checkouts):
     return root, aliases
 
 
+class _Aliases:
+    """Recover the checkout prefix of a recorded path, without resolving its relative part."""
+
+    def __init__(self, conn):
+        self.recorded = defaultdict(set)
+        self.resolved = {}
+        for raw, project, checkout, relative in conn.execute("""
+                SELECT input, json_extract(result,'$.root'), json_extract(result,'$.worktree'),
+                       json_extract(result,'$.relpath') FROM names
+                WHERE json_extract(result,'$.status')='resolved' AND json_extract(result,'$.kind')='path'"""):
+            if not project or relative is None or not raw.startswith("/"):
+                continue
+            suffix = "/" + relative if relative else ""
+            if raw.endswith(suffix):
+                prefix = Path(raw.removesuffix(suffix))
+                self.recorded[prefix].add(Path(checkout or project))
+
+    def _resolve(self, path):
+        if path not in self.resolved:
+            try:
+                self.resolved[path] = path.resolve()
+            except (OSError, RuntimeError, ValueError):
+                self.resolved[path] = None
+        return self.resolved[path]
+
+    def match(self, candidate, repository, root, placements):
+        """True for a verified root, False outside it, None for uncertain placement."""
+        recorded = self.recorded.get(candidate, set())
+        if candidate in placements:
+            return True if not recorded or recorded == {root} else None
+        # Stop at the first project or checkout boundary. The only permitted
+        # continuation below a project is its known logical checkout path.
+        for prefix in (*reversed(candidate.parents), candidate):
+            actual = self._resolve(prefix)
+            known = self.recorded.get(prefix, set())
+            if actual == root or root in known:
+                if prefix != candidate:
+                    return False
+                return True if actual == root and recorded == {root} else None
+            if actual == repository or repository in known:
+                canonical = repository / candidate.relative_to(prefix)
+                if any(parent in placements for parent in canonical.parents):
+                    return False
+                if canonical not in placements:
+                    return None if root in recorded else False
+                if actual != repository or (known and known != {repository}):
+                    return None
+                if recorded:
+                    return True if recorded == {root} else None
+                return True if known == {repository} else None
+        return False
+
+
 class Index:
     """One pass over path locators. Only load full operations for matching files."""
 
@@ -142,11 +195,14 @@ class Index:
         self.conn = conn
         self.canon = canon
         self.owners = owners
+        self.aliases = _Aliases(conn)
         self.files_by_path = defaultdict(set)
+        self.by_name = defaultdict(set)
         self.calls = defaultdict(set)
         for path, file_id, harness, call in conn.execute("SELECT path,file_id,harness,call_id FROM file_writes"):
             if path and path.startswith("/"):
                 self.files_by_path[path].add(file_id)
+                self.by_name[path.rsplit("/", 1)[-1]].add(path)
             self.calls[harness, call].add(file_id)
         self.loaded = set()
         self.operations = defaultdict(list)
@@ -189,17 +245,25 @@ class Index:
         return self.turn_cache[session]
 
     def select(self, task, root, targets, digest=None, checkouts=()):
-        root, placements = _checkout_roots(root, digest, checkouts)
+        repository = root
+        root, placements = _checkout_roots(repository, digest, checkouts)
         result = []
         for target in targets:
             scope = self.owners.scope(task, target.cutoff)
             absolute = str(root / target.path)
-            aliases = {str(placement / target.path) for placement in placements}
-            for raw in aliases:
-                for file_id in self.files_by_path.get(raw, ()):
-                    self._load_file(file_id)
             writes = []
-            for raw in sorted(aliases):
+            suffix = "/" + target.path
+            for raw in sorted(self.by_name[target.path.rsplit("/", 1)[-1]]):
+                if not raw.endswith(suffix):
+                    continue
+                candidate = Path(raw.removesuffix(suffix))
+                if str(candidate / target.path) != raw or ".." in candidate.parts:
+                    continue
+                match = self.aliases.match(candidate, repository, root, placements)
+                if match is False:
+                    continue
+                for file_id in self.files_by_path[raw]:
+                    self._load_file(file_id)
                 for row in self.paths[raw]:
                     if row["status"] == "failed":
                         continue
@@ -208,6 +272,8 @@ class Index:
                     end = max(start + (row["duration_ms"] or 0), at)
                     unbounded = (row["duration_ms"] is None or row["duration_ms"] < 0) and not unlinked(row)
                     if min(start, at) < scope.cutoff and (unbounded or end >= scope.start):
+                        if match is None:
+                            raise Unknown("incomplete")
                         writes.append(row)
             result.append(Selection(target, absolute, scope, tuple(writes)))
         return tuple(result)
