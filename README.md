@@ -69,7 +69,7 @@ for that workflow.
 
 Periodic collection is operator-managed. See the
 [spend timers](docs/operations.md#live-spend-signals) and
-[optional host sampling timer](docs/operations.md#optional-sampling-timer).
+[optional host sampling timer](docs/environment.md#optional-sampling-timer).
 
 Extractor changes scoped to one harness reparse only that harness's transcripts.
 Shared extractor changes, including pinned decoder updates, reparse all harnesses.
@@ -86,7 +86,7 @@ Shared extractor changes, including pinned decoder updates, reparse all harnesse
 | Build the static page or read CLI health | [Dashboard](docs/dashboard.md) |
 | Run a quick review of what obs is showing, as an agent | [The `/obs` skill](skills/obs/SKILL.md) |
 | Consume live or drift findings safely | [Findings model](docs/findings.md) |
-| Record or compare the tools, instructions and harness a session ran with | [Execution environment](docs/evidence.md#execution-environment) and [its commands](docs/operations.md#execution-environment) |
+| Record or compare the tools, instructions and harness a session ran with | [Execution environment](docs/evidence.md#execution-environment) and [its commands](docs/environment.md) |
 | Detect runaway agent spend or read the live spend signals | [Spend signals](docs/spend.md) and [operations](docs/operations.md#live-spend-signals) |
 | Investigate one task's recorded activity | [Task profiles and post-mortems](docs/postmortems.md) |
 | Validate or report a private Hyper/Pi trial snapshot | [Hyper/Pi trial evidence](docs/hyper-pi-trial.md) |
@@ -101,7 +101,7 @@ supply a second task workflow.
 ## License
 
 MIT; see [LICENSE](LICENSE). It also covers the material copied from the same
-author's other projects: the ops tools under `tools/`, the tasks and lore schemas
+author's other projects: the ops tools under `tools/`, the schemas
 under `vendor/`, and the hq and lore fixtures under `tests/fixtures/`.
 
 ## Develop
