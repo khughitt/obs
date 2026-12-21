@@ -317,3 +317,13 @@ class Revisions(unittest.TestCase):
         self.assertEqual(status(), {"status": "conflict"})
         db.mark_tasks_missing(self.conn, set(), 3)
         self.assertEqual(status(), {"status": "unknown"})
+
+    def test_adapter_compares_both_readers(self):
+        from support.review_interop import compare
+        self.collect()
+        derive.derive(self.conn, fixed({"demo": str(self.root)}), 2)
+        row = dict(kind="impl", round=1, revision=TREE, findings=[],
+                   record_sha256=hashlib.sha256(self.record.read_bytes()).hexdigest())
+        self.assertEqual(set(compare(self.conn, TASK, [row])), {("impl", 1)})
+        with self.assertRaises(AssertionError):
+            compare(self.conn, TASK, [dict(row, record_sha256="0"*64)])
