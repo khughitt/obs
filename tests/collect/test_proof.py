@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from obs.collect import _proof, _estimate
-from obs.collect._subjects import Target
+from obs.collect._subjects import Target, Unknown
 from obs.collect._writers import Index
 from obs.index import db
 from support.dashboard_fixtures import add_call, add_turn
@@ -120,8 +120,11 @@ class Proof(unittest.TestCase):
         write(self.conn, str(other), self.source)
         before = self.observe()
         self.assertTrue(all(a["status"] == "unknown" for a in before))
+        self.assertTrue(all(a["reason"] == "no-match" for a in before))
         other.symlink_to("../file")
-        self.assertEqual(self.observe(), before)
+        # The path now reaches the reviewed file, which proves nothing about the earlier write.
+        with self.assertRaisesRegex(Unknown, "^incomplete$"):
+            self.observe()
 
     def test_prefix_and_linkage(self):
         for sql in ["UPDATE files SET span_sha256='x'", "UPDATE files SET extractors='old'",

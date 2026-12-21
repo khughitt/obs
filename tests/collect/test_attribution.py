@@ -171,12 +171,13 @@ class Attribution(unittest.TestCase):
             for measure in ("author", "model_estimate"):
                 self.assertEqual(result[measure], {"status": "unknown", "reason": "incomplete"})
 
-    def linked_checkout(self, name="branch"):
+    def linked_checkout(self, name="branch", path="file"):
         git = GitFixture(self.root / "project")
         self.project_git = git
-        (git.root / "file").write_text("old")
+        (git.root / path).parent.mkdir(exist_ok=True)
+        (git.root / path).write_text("old")
         base = git.commit("base", "1700000000 +0000")
-        (git.root / "file").write_bytes(b"new\n")
+        (git.root / path).write_bytes(b"new\n")
         commit = git.commit("edit", "1700000006 +0000")
         storage = self.root / "storage"
         checkout = storage / name
@@ -193,13 +194,18 @@ class Attribution(unittest.TestCase):
         return git.root, checkout, logical
 
     def test_logical_worktree_root_precedes_relative_path(self):
-        _, _, logical = self.linked_checkout()
+        _, checkout, logical = self.linked_checkout()
         nested = logical / "unrelated"
         nested.mkdir()
-        write(self.conn, str(nested / "file"), self.source)
+        write(self.conn, str(checkout / "unrelated/file"), self.source)
+        listed = self.refresh()
+        for key in ("author", "model_estimate"):
+            self.assertEqual(listed[key]["reason"], "no-match")
+        # Only a movable link leads this spelling to the reviewed checkout.
+        self.conn.execute("UPDATE file_writes SET path=?", (str(nested / "file"),))
         before = self.refresh()
         for key in ("author", "model_estimate"):
-            self.assertEqual(before[key]["reason"], "no-match")
+            self.assertEqual(before[key]["reason"], "incomplete")
         nested.rename(logical / "old")
         nested.symlink_to(".")
         self.assertEqual(self.refresh(), before)
@@ -261,7 +267,8 @@ class Attribution(unittest.TestCase):
         self.assertEqual(refreshed[str(sibling)]["worktree"], str(sibling))
         self.assertEqual(refreshed[str(path)]["worktree"], str(checkout))
         self.assertEqual(refreshed[str(path)]["relpath"], "file")
-        self.assertEqual(self.refresh(), before)
+        # The replaced path now reaches the reviewed file. It earns no credit and can block it.
+        self.assert_unresolved()
         self.conn.execute("DELETE FROM tool_calls")
         self.conn.execute("DELETE FROM file_writes")
         write(self.conn, str(checkout / "file"), self.source)
@@ -269,27 +276,34 @@ class Attribution(unittest.TestCase):
         self.assertEqual(valid["author"]["status"], "observed")
         self.assertEqual(valid["model_estimate"]["status"], "inferred")
         self.rival(path)
-        self.assertEqual(self.refresh(), valid)
+        self.assert_unresolved()
+        # The same writer in the sibling's own directory is elsewhere.
+        for own in ("file", "old/file"):
+            self.conn.execute("UPDATE file_writes SET path=? WHERE call_id='rival'", (str(sibling / own),))
+            self.assertEqual(self.refresh(), valid)
         self.conn.execute("DELETE FROM names WHERE input=?", (str(sibling),))
         self.assertEqual(self.refresh(), valid)
-        logical_path = logical.parent / "sibling/unrelated/file"
+        logical_path = logical.parent / "sibling/file"
         self.resolve_paths(logical_path)
         self.conn.execute("UPDATE file_writes SET path=? WHERE call_id='rival'", (str(logical_path),))
         # Git lists the sibling's physical path. The storage link in this spelling could have moved.
         self.assert_unresolved()
 
-    def test_another_project_is_also_a_boundary(self):
+    def test_link_in_another_project_earns_no_credit(self):
         _, checkout, _ = self.linked_checkout()
         other = GitFixture(self.root / "other").root
         self.inputs[0]["other"] = other
         (other / "linked").symlink_to(checkout)
         path = other / "linked/file"
-        write(self.conn, str(path), self.source)
+        write(self.conn, str(other / "file"), self.source)
+        for key in ("author", "model_estimate"):
+            self.assertEqual(self.refresh()[key]["reason"], "no-match")
+        self.conn.execute("UPDATE file_writes SET path=?", (str(path),))
         found = self.resolve_paths(path)
         self.assertEqual(found[str(path)]["worktree"], str(checkout))
         result = self.refresh()
         for key in ("author", "model_estimate"):
-            self.assertEqual(result[key]["reason"], "no-match")
+            self.assertEqual(result[key]["reason"], "incomplete")
 
     def test_missing_storage_cannot_hide_a_competitor(self):
         project, checkout, logical = self.linked_checkout()
@@ -413,7 +427,14 @@ class Attribution(unittest.TestCase):
         self.assert_unresolved()
 
     def test_competitor_survives_storage_moved_to_a_grouping_directory(self):
-        _, checkout, logical = self.linked_checkout("group/branch")
+        self.moved_storage("group/branch")
+
+    def test_competitor_survives_storage_moved_below_its_own_name(self):
+        # The moved link gives the reviewed checkout a shorter name, above the competing path.
+        self.moved_storage("branch/branch")
+
+    def moved_storage(self, name):
+        _, checkout, logical = self.linked_checkout(name)
         self.resolve_paths(checkout / "file", logical / "file")
         write(self.conn, str(checkout / "file"), self.source)
         self.assertEqual(self.refresh()["author"]["status"], "observed")
@@ -425,6 +446,91 @@ class Attribution(unittest.TestCase):
         self.assert_unresolved()
         self.resolve_paths(logical.parent, logical, logical / "file")
         self.assert_unresolved()
+        self.conn.execute("DELETE FROM names")
+        self.assert_unresolved()
+
+    def blocked_through_link(self, checkout, relative, path, link):
+        """A write through a link inside a listed root still reaches the reviewed file."""
+        physical = checkout / relative
+        self.assertTrue(path.samefile(physical))
+        found = self.resolve_paths(physical, path)
+        self.assertEqual((found[str(path)]["worktree"], found[str(path)]["relpath"]), (str(checkout), relative))
+        write(self.conn, str(physical), self.source)
+        valid = self.refresh()
+        self.assertEqual(valid["author"]["status"], "observed")
+        self.assertEqual(valid["model_estimate"]["status"], "inferred")
+        self.rival(path)
+        self.assert_unresolved()
+        target = link.readlink()
+        link.unlink()
+        with self.subTest("cached answer"):
+            self.assert_unresolved()
+        link.symlink_to(target)
+        if path.name == physical.name:
+            self.conn.execute("DELETE FROM names WHERE input=?", (str(path),))
+            with self.subTest("current link"):
+                self.assert_unresolved()
+        if link.is_dir() and path.parent.samefile(checkout):
+            self.resolve_paths(path.parent)
+            link.unlink()
+            with self.subTest("cached directory"):
+                self.assert_unresolved()
+        self.conn.execute("UPDATE file_writes SET status='failed' WHERE call_id='rival'")
+        self.assertEqual(self.refresh(), valid)
+
+    def test_competitor_through_another_project(self):
+        project, checkout, _ = self.linked_checkout()
+        other = GitFixture(self.root / "other").root
+        self.inputs[0]["other"] = other
+        (other / ".siblings").symlink_to(project.parent)
+        path = other / ".siblings" / project.name / ".worktrees" / checkout.name / "file"
+        self.blocked_through_link(checkout, "file", path, other / ".siblings")
+
+    def test_competitor_through_a_sibling_storage_link(self):
+        _, checkout, _ = self.linked_checkout()
+        sibling = checkout.parent / "sibling"
+        self.project_git.run("worktree", "add", "--detach", str(sibling), "HEAD")
+        self.inputs[2]["demo"].append(sibling)
+        (sibling / ".worktrees").symlink_to(checkout.parent)
+        self.blocked_through_link(checkout, "file", sibling / ".worktrees/branch/file",
+                                  sibling / ".worktrees")
+
+    def test_competitor_through_a_project_link(self):
+        project, checkout, _ = self.linked_checkout()
+        (project / "linked").symlink_to(checkout)
+        self.blocked_through_link(checkout, "file", project / "linked/file", project / "linked")
+
+    def test_competitor_through_a_subdirectory_link(self):
+        project, checkout, _ = self.linked_checkout(path="part/file")
+        (project / "linked").symlink_to(checkout / "part")
+        self.blocked_through_link(checkout, "part/file", project / "linked/file", project / "linked")
+
+    def test_competitor_through_a_file_link(self):
+        project, checkout, _ = self.linked_checkout()
+        (project / "other-name").symlink_to(checkout / "file")
+        self.blocked_through_link(checkout, "file", project / "other-name", project / "other-name")
+
+    def test_competitor_with_an_unnormalized_path(self):
+        project, checkout, _ = self.linked_checkout()
+        write(self.conn, str(checkout / "file"), self.source)
+        valid = self.refresh()
+        self.assertEqual(valid["author"]["status"], "observed")
+        (checkout.parent / "other").mkdir()
+        self.rival(checkout.parent / "other/../branch/file")
+        self.assert_unresolved()
+        self.conn.execute("UPDATE file_writes SET path=? WHERE call_id='rival'",
+                          (str(project / "missing/../file"),))
+        self.assertEqual(self.refresh(), valid)
+
+    def test_listed_root_inside_the_relative_path(self):
+        _, checkout, _ = self.linked_checkout(path="part/file")
+        other = GitFixture(self.root / "elsewhere/part").root
+        self.inputs[0]["other"] = other
+        write(self.conn, str(checkout / "part/file"), self.source)
+        valid = self.refresh()
+        self.assertEqual(valid["author"]["status"], "observed")
+        self.rival(other / "file")
+        self.assertEqual(self.refresh(), valid)
 
     def test_recorded_competitor_survives_moved_parent_alias(self):
         project, checkout, _ = self.linked_checkout()

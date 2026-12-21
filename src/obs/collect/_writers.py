@@ -122,6 +122,7 @@ class _Aliases:
 
     def __init__(self, conn):
         self.recorded = defaultdict(set)
+        self.files = defaultdict(set)
         self.resolved = {}
         for raw, project, checkout, relative in conn.execute("""
                 SELECT input, json_extract(result,'$.root'), json_extract(result,'$.worktree'),
@@ -129,6 +130,7 @@ class _Aliases:
                 WHERE json_extract(result,'$.status')='resolved' AND json_extract(result,'$.kind')='path'"""):
             if not project or relative is None or not raw.startswith("/"):
                 continue
+            self.files[Path(checkout or project), relative].add(raw)
             suffix = "/" + relative if relative else ""
             if raw.endswith(suffix):
                 prefix = Path(raw.removesuffix(suffix))
@@ -142,18 +144,25 @@ class _Aliases:
                 self.resolved[path] = None
         return self.resolved[path]
 
-    def match(self, candidate, repository, root, placements, boundaries):
-        """True for the reviewed root, False for a confirmed other place, None when unproven.
+    def match(self, raw, relative, repository, root, placements, boundaries):
+        """True for the reviewed file, False for a confirmed other place, None when unproven.
 
-        Only the spelling the writer used can rule a write out, and only below a root
-        that Git or the registry lists. Links and resolver answers can change later.
+        Only the spelling the writer used can rule a write out, and only from the nearest root
+        that Git or the registry lists. Resolver answers and current links can block credit on
+        the reviewed file. They can change later, so they never rule a write out.
         """
+        path, suffix = Path(raw), "/" + relative
+        plain = str(path) == raw and ".." not in path.parts
+        candidate = Path(raw.removesuffix(suffix) or "/") if plain and raw.endswith(suffix) else None
         recorded = self.recorded.get(candidate, set())
         if candidate in placements:
             return True if not recorded or recorded == {root} else None
-        home = next((p for p in (candidate, *candidate.parents) if p in boundaries or p in placements), None)
-        if home is not None and not (home == repository and candidate.is_relative_to(repository / ".worktrees")):
-            return False
+        reached = (root in recorded or raw in self.files.get((root, relative), ())
+                   or self._resolve(path) == self._resolve(root / relative))
+        home = next((p for p in path.parents if p in boundaries), None)
+        listed = home is not None and not (home == repository and path.is_relative_to(repository / ".worktrees"))
+        if listed or candidate is None:
+            return None if reached else False
         verified = recorded == {root} and self._resolve(candidate) == root
         return True if verified and self._through_project(candidate, repository, placements) else None
 
@@ -247,19 +256,14 @@ class Index:
             scope = self.owners.scope(task, target.cutoff)
             absolute = str(root / target.path)
             writes = []
-            suffix = "/" + target.path
-            for raw in sorted(self.by_name[target.path.rsplit("/", 1)[-1]]):
-                if not raw.endswith(suffix):
-                    continue
-                candidate = Path(raw.removesuffix(suffix))
-                if str(candidate / target.path) != raw or ".." in candidate.parts:
-                    continue
-                match = self.aliases.match(candidate, repository, root, placements, boundaries)
+            named = self.by_name[target.path.rsplit("/", 1)[-1]] | self.aliases.files.get((root, target.path), set())
+            for raw in sorted(named):
+                match = self.aliases.match(raw, target.path, repository, root, placements, boundaries)
                 if match is False:
                     continue
-                for file_id in self.files_by_path[raw]:
+                for file_id in self.files_by_path.get(raw, ()):
                     self._load_file(file_id)
-                for row in self.paths[raw]:
+                for row in self.paths.get(raw, ()):
                     if row["status"] == "failed":
                         continue
                     at = row["at_ms"]

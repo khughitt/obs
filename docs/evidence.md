@@ -48,14 +48,20 @@ verified aliases, including project paths that lead to the same
 `.worktrees` directory. Use recorded placement and the current root
 to verify each alias.
 
-A write with the same relative path is ruled out only when the path as
-written lies below another checkout or project root that Git or the
-registry lists. Compare the exact relative path from that root. Links
-inside it cannot shorten it. Resolver answers and links can change after
-the write, so they never rule one out. A competing write in the window
-whose place is unproven prevents both kinds of credit. This withholds
-credit when the competitor used a `.worktrees` or project alias of another
-checkout, or a checkout since removed.
+Rule out another write only when its path as written starts at a different
+checkout or project root listed by Git or the registry, or has a different
+relative path from the reviewed root. Resolver answers and links can change
+after the write, so they never rule one out. They can block credit. If either
+places the write on the reviewed file, including through a link inside a
+listed root, its place is uncertain. A competing write in the window whose
+place is uncertain prevents both kinds of credit.
+
+This withholds credit when a write to the same relative path used a
+`.worktrees` or project alias of another checkout, a checkout since removed
+or any unlisted directory, such as a scratch copy. Two gaps remain. If a link
+inside a listed root is removed and its resolver answer refreshed, nothing
+connects the earlier write to the reviewed file and it no longer blocks credit.
+A link that gives the file another name is found only through a resolver answer.
 
 A historical implementation without a base stays unsupported.
 
