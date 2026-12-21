@@ -217,3 +217,20 @@ class Attribution(unittest.TestCase):
             self.conn.execute("INSERT INTO file_writes VALUES(2,'codex','worker','exec-extra',0,?,?,'ok')",
                               (AT+55, str(other/"sibling")))
             self.assertEqual(run()["reason"], "incomplete")
+
+    def test_cached_mismatch_and_marked_expiry(self):
+        write(self.conn, self.path, self.source, content="different")
+        negative = self.refresh()
+        self.assertEqual(negative["author"]["reason"], "no-match")
+        with patch("obs.collect._proof.execute", side_effect=AssertionError):
+            self.assertEqual(self.refresh(), negative)
+        self.conn.execute("DELETE FROM tool_calls")
+        self.conn.execute("DELETE FROM file_writes")
+        write(self.conn, self.path, self.source)
+        positive = self.refresh()
+        self.assertEqual(positive["author"]["status"], "observed")
+        self.source.unlink()
+        self.assertEqual(db.mark_missing(self.conn, CLAUDE, set(), AT+8000), 1)
+        self.assertEqual(self.refresh(), positive)
+        self.conn.execute("UPDATE files SET span_stable=0")
+        self.assertEqual(self.refresh()["author"]["reason"], "incomplete")

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 import json
 from pathlib import Path
+import stat
 from time import monotonic
 
 from obs.collect import _estimate, _proof
@@ -112,7 +113,10 @@ def _unchanged(proof, checked):
         key = job["path"], job["size"], job["digest"]
         if key not in checked:
             try:
-                with Path(job["path"]).open("rb") as stream:
+                path = Path(job["path"])
+                if not stat.S_ISREG(path.stat().st_mode):
+                    return False
+                with path.open("rb") as stream:
                     data = stream.read(job["size"])
                 checked[key] = len(data) == job["size"] and sha256(data).hexdigest() == job["digest"]
             except FileNotFoundError:
@@ -173,7 +177,7 @@ def prepare(conn, roots, layouts, checkouts, sources, now, *, clock=monotonic, b
         if previous and previous[0] == proof.key:
             reading.attempted = previous[1]
             author = json.loads(previous[2])["author"]
-            if author["status"] == "observed" and _unchanged(proof, checked):
+            if (author["status"] == "observed" or author.get("reason") == "no-match") and _unchanged(proof, checked):
                 reading.result["author"] = author
                 continue
         queue.setdefault(proof.key, (proof, []))[1].append(reading)

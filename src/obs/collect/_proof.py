@@ -27,13 +27,15 @@ def _source(conn, file_id, roots):
     if not row:
         return None
     name, alternate, digest, size, stamp, stable, broken, missing, host, origin = row
-    if (not stable or broken or missing is not None or not 0 < size <= proof.LIMIT or
+    if (not stable or broken or not 0 < size <= proof.LIMIT or
             stamp != db.extractor_stamp("claude-code") or f"decoder:{proof.PIN}" not in stamp.split(",")
             or not re.fullmatch("[a-f0-9]{64}", digest or "") or host != socket.gethostname()
             or origin not in ("default", "override") or alternate):
         return None
     path = Path(name)
-    if not path.is_absolute() or not any(path.resolve().is_relative_to(root.resolve()) for root in roots):
+    # Marked expiry alone preserves the verified prefix. A reappearing file first needs reindexing.
+    if (not path.is_absolute() or not any(path.resolve().is_relative_to(root.resolve()) for root in roots)
+            or missing is not None and path.exists()):
         return None
     return {"path": name, "digest": digest, "size": size, "requests": []}
 
