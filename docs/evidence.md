@@ -47,8 +47,11 @@ answers stay unknown. Check writes through the physical checkout and
 verified aliases, including project paths that lead to the same
 `.worktrees` directory. Use recorded placement and the current root
 to verify each alias. Compare the exact relative path from the first
-checkout boundary, without resolving links inside it. A competing write
-with uncertain placement in the window prevents both kinds of credit.
+known project or checkout boundary, even for a sibling checkout. Links
+inside it cannot shorten the relative path. If a storage link disappears,
+a matching logical checkout path under the project remains uncertain.
+A competing write with uncertain placement in the window prevents both
+kinds of credit.
 A historical implementation without a base stays unsupported.
 
 For each file follow the unique parent carrying the same blob until its

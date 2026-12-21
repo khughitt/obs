@@ -9,6 +9,7 @@ from unittest.mock import patch
 from obs.collect import _attribution as attribution
 from obs.index import db
 from obs.outcomes import report
+from obs.work import names
 from support.dashboard_fixtures import add_event, add_turn
 from support.git_fixture import GitFixture
 from support.review_writes import AT, CLAUDE, SID, TASK, seed, write
@@ -172,6 +173,7 @@ class Attribution(unittest.TestCase):
 
     def linked_checkout(self):
         git = GitFixture(self.root / "project")
+        self.project_git = git
         (git.root / "file").write_text("old")
         base = git.commit("base", "1700000000 +0000")
         (git.root / "file").write_bytes(b"new\n")
@@ -208,10 +210,125 @@ class Attribution(unittest.TestCase):
         self.assertEqual(valid["author"]["status"], "observed")
         self.assertEqual(valid["model_estimate"]["status"], "inferred")
 
-    def test_competitor_via_verified_project_alias(self):
+    def rival(self, path):
         from support.index_samples import index_sample
         from support.review_writes import transcript
 
+        other = "d" + SID[1:]
+        source = self.root / (other + ".jsonl")
+        rows = transcript(str(path), at=AT+500)
+        source.write_bytes(rows.replace(SID.encode(), other.encode()).replace(b'"call"', b'"rival"'))
+        index_sample(self.conn, source, AT+800, store_origin="default")
+        self.assertEqual(self.conn.execute("SELECT path,status FROM file_writes WHERE call_id='rival'").fetchone(),
+                         (str(path), "ok"))
+
+    def resolve_paths(self, *paths):
+        config = self.root / "cfg"
+        registry = config / "tasks/projects.toml"
+        if not registry.exists():
+            registry.parent.mkdir(parents=True)
+            project = self.project_git.root
+            (project / "tasks").mkdir()
+            (project / "tasks/.config.toml").write_text('prefix = "demo"\n')
+            registry.write_text(f'[projects]\ndemo = "{project}"\n')
+        else:
+            # Force a fresh resolution even for links outside the registry fingerprint.
+            with registry.open("a") as handle:
+                handle.write("\n")
+        env = {**self.project_git.env, "XDG_CONFIG_HOME": str(config)}
+        stats = names.Stats()
+        found = names.lookup(self.conn, [str(p) for p in paths], env, stats)
+        self.assertEqual(stats.resolved_now, len(paths))
+        return found
+
+    def test_sibling_directory_cannot_become_a_checkout_alias(self):
+        _, checkout, logical = self.linked_checkout()
+        sibling = checkout.parent / "sibling"
+        self.project_git.run("worktree", "add", "--detach", str(sibling), "HEAD")
+        self.inputs[2]["demo"].append(sibling)
+        nested = sibling / "unrelated"
+        nested.mkdir()
+        path = nested / "file"
+        write(self.conn, str(path), self.source)
+        original = self.resolve_paths(sibling, path)
+        self.assertEqual(original[str(path)]["relpath"], "unrelated/file")
+        before = self.refresh()
+        for key in ("author", "model_estimate"):
+            self.assertEqual(before[key]["reason"], "no-match")
+        nested.rename(sibling / "old")
+        nested.symlink_to(checkout)
+        refreshed = self.resolve_paths(sibling, path)
+        self.assertEqual(refreshed[str(sibling)]["worktree"], str(sibling))
+        self.assertEqual(refreshed[str(path)]["worktree"], str(checkout))
+        self.assertEqual(refreshed[str(path)]["relpath"], "file")
+        self.assertEqual(self.refresh(), before)
+        self.conn.execute("DELETE FROM tool_calls")
+        self.conn.execute("DELETE FROM file_writes")
+        write(self.conn, str(checkout / "file"), self.source)
+        valid = self.refresh()
+        self.assertEqual(valid["author"]["status"], "observed")
+        self.assertEqual(valid["model_estimate"]["status"], "inferred")
+        self.rival(path)
+        self.assertEqual(self.refresh(), valid)
+        self.conn.execute("DELETE FROM names WHERE input=?", (str(sibling),))
+        self.assertEqual(self.refresh(), valid)
+        logical_path = logical.parent / "sibling/unrelated/file"
+        self.resolve_paths(logical_path)
+        self.conn.execute("UPDATE file_writes SET path=? WHERE call_id='rival'", (str(logical_path),))
+        self.assertEqual(self.refresh(), valid)
+
+    def test_another_project_is_also_a_boundary(self):
+        _, checkout, _ = self.linked_checkout()
+        other = GitFixture(self.root / "other").root
+        self.inputs[0]["other"] = other
+        (other / "linked").symlink_to(checkout)
+        path = other / "linked/file"
+        write(self.conn, str(path), self.source)
+        found = self.resolve_paths(path)
+        self.assertEqual(found[str(path)]["worktree"], str(checkout))
+        result = self.refresh()
+        for key in ("author", "model_estimate"):
+            self.assertEqual(result[key]["reason"], "no-match")
+
+    def test_missing_storage_cannot_hide_a_competitor(self):
+        project, checkout, logical = self.linked_checkout()
+        alias = self.root / "alias"
+        alias.symlink_to(project)
+        physical = checkout / "file"
+        rival = alias / ".worktrees/branch/file"
+        initial = self.resolve_paths(physical, alias, rival)
+        self.assertEqual(initial[str(rival)]["worktree"], str(checkout))
+        write(self.conn, str(physical), self.source)
+        valid = self.refresh()
+        self.assertEqual(valid["author"]["status"], "observed")
+        self.assertEqual(valid["model_estimate"]["status"], "inferred")
+        self.rival(rival)
+        blocked = self.refresh()
+        for key in ("author", "model_estimate"):
+            self.assertEqual(blocked[key], {"status": "unknown", "reason": "incomplete"})
+        logical.parent.unlink()
+        self.assertEqual(self.refresh(), blocked)
+        refreshed = self.resolve_paths(physical, alias, rival)
+        self.assertEqual(refreshed[str(rival)]["relpath"], ".worktrees/branch/file")
+        self.assertFalse(refreshed[str(rival)].get("worktree"))
+        with self.subTest("refreshed"):
+            self.assertEqual(self.refresh(), blocked)
+        self.conn.execute("DELETE FROM names WHERE input=?", (str(rival),))
+        with self.subTest("project only"):
+            self.assertEqual(self.refresh(), blocked)
+        # A replacement link can still reach the same checkout under a longer name.
+        logical.parent.symlink_to(checkout.parent.parent)
+        with self.subTest("retargeted"):
+            self.assertEqual(self.refresh(), blocked)
+        logical.parent.unlink()
+        self.conn.execute("UPDATE file_writes SET path=? WHERE call_id='rival'",
+                          (str(alias / ".worktrees/unrelated/file"),))
+        self.assertEqual(self.refresh(), valid)
+        self.conn.execute("UPDATE file_writes SET path=? WHERE call_id='rival'", (str(rival),))
+        self.conn.execute("UPDATE file_writes SET status='failed' WHERE call_id='rival'")
+        self.assertEqual(self.refresh(), valid)
+
+    def test_competitor_via_verified_project_alias(self):
         project, checkout, logical = self.linked_checkout()
         home = self.root / "home"
         home.mkdir()
@@ -230,13 +347,7 @@ class Attribution(unittest.TestCase):
         initial = self.refresh()
         self.assertEqual(initial["author"]["status"], "observed")
         self.assertEqual(initial["model_estimate"]["status"], "inferred")
-        other = "d" + SID[1:]
-        source = self.root / (other + ".jsonl")
-        rows = transcript(str(alias / "file"), at=AT+500)
-        source.write_bytes(rows.replace(SID.encode(), other.encode()).replace(b'"call"', b'"rival"'))
-        index_sample(self.conn, source, AT+800, store_origin="default")
-        self.assertEqual(self.conn.execute("SELECT path,status FROM file_writes WHERE call_id='rival'").fetchone(),
-                         (str(alias / "file"), "ok"))
+        self.rival(alias / "file")
         for case in ("verified", "directory only", "moved", "project only", "failed"):
             with self.subTest(case=case):
                 if case == "directory only":

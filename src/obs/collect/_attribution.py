@@ -65,7 +65,10 @@ class Subjects:
         self.placements = _placements(conn, roots, checkouts)
         self.repos = {}
         self.targets = {}
-        self.index = Index.load(conn, now)
+        boundaries = set(roots.values())
+        for paths in self.placements.values():
+            boundaries.update(paths)
+        self.index = Index.load(conn, now, boundaries)
 
     def repo(self, label):
         if label not in self.repos:

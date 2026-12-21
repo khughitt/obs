@@ -117,6 +117,14 @@ def _checkout_roots(repository, digest, checkouts):
     return root, aliases
 
 
+def _unmapped_checkout(relative, root):
+    """Could a lost .worktrees link have mapped this entire spelling to root?"""
+    if not relative.is_relative_to(".worktrees"):
+        return False
+    suffix = relative.relative_to(".worktrees").parts
+    return bool(suffix) and root.parts[-len(suffix):] == suffix
+
+
 class _Aliases:
     """Recover the checkout prefix of a recorded path, without resolving its relative part."""
 
@@ -142,13 +150,13 @@ class _Aliases:
                 self.resolved[path] = None
         return self.resolved[path]
 
-    def match(self, candidate, repository, root, placements):
+    def match(self, candidate, repository, root, placements, boundaries):
         """True for a verified root, False outside it, None for uncertain placement."""
         recorded = self.recorded.get(candidate, set())
         if candidate in placements:
             return True if not recorded or recorded == {root} else None
-        # Stop at the first project or checkout boundary. The only permitted
-        # continuation below a project is its known logical checkout path.
+        # Stop even at a different checkout. A resolver refresh can report a
+        # link inside it as the target root, losing part of the relative path.
         for prefix in (*reversed(candidate.parents), candidate):
             actual = self._resolve(prefix)
             known = self.recorded.get(prefix, set())
@@ -157,16 +165,20 @@ class _Aliases:
                     return False
                 return True if actual == root and recorded == {root} else None
             if actual == repository or repository in known:
-                canonical = repository / candidate.relative_to(prefix)
-                if any(parent in placements for parent in canonical.parents):
+                relative = candidate.relative_to(prefix)
+                if repository / relative not in placements:
+                    # Once storage is unlinked, even a fresh resolver answer
+                    # can identify only the project. Keep possible competitors.
+                    if _unmapped_checkout(relative, root):
+                        return None
                     return False
-                if canonical not in placements:
-                    return None if root in recorded else False
                 if actual != repository or (known and known != {repository}):
                     return None
                 if recorded:
                     return True if recorded == {root} else None
                 return True if known == {repository} else None
+            if prefix in boundaries or actual in boundaries or known:
+                return False
         return False
 
 
@@ -174,7 +186,7 @@ class Index:
     """One pass over path locators. Only load full operations for matching files."""
 
     @classmethod
-    def load(cls, conn, now):
+    def load(cls, conn, now, boundaries=()):
         canon = derive.canonical_sessions(conn)
         events = list(_rows(conn, """SELECT task_id, at_ms, kind, session_key FROM task_events
             WHERE kind IN ('start','resume','park','close') ORDER BY task_id, note_index"""))
@@ -189,12 +201,13 @@ class Index:
                     for h, sid, task, at, verb in conn.execute(
                         "SELECT harness,session_id,task_id,at_ms,verb FROM task_commands WHERE status='ok'")
                     if verb in claims.COMMAND_ACTIONS]
-        return cls(conn, canon, Ownership(events, parents, now, commands))
+        return cls(conn, canon, Ownership(events, parents, now, commands), boundaries)
 
-    def __init__(self, conn, canon, owners):
+    def __init__(self, conn, canon, owners, boundaries=()):
         self.conn = conn
         self.canon = canon
         self.owners = owners
+        self.boundaries = set(boundaries)
         self.aliases = _Aliases(conn)
         self.files_by_path = defaultdict(set)
         self.by_name = defaultdict(set)
@@ -246,6 +259,7 @@ class Index:
 
     def select(self, task, root, targets, digest=None, checkouts=()):
         repository = root
+        boundaries = self.boundaries.union(checkouts)
         root, placements = _checkout_roots(repository, digest, checkouts)
         result = []
         for target in targets:
@@ -259,7 +273,7 @@ class Index:
                 candidate = Path(raw.removesuffix(suffix))
                 if str(candidate / target.path) != raw or ".." in candidate.parts:
                     continue
-                match = self.aliases.match(candidate, repository, root, placements)
+                match = self.aliases.match(candidate, repository, root, placements, boundaries)
                 if match is False:
                     continue
                 for file_id in self.files_by_path[raw]:
