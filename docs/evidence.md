@@ -85,7 +85,7 @@ parked (waiting on agent, dependency; open deps: aa-faedb2; on decision aa-faedb
 - Requirements are the tracker's badges: `idle`, one of `tty`, `tty-preferred` or `wayland`,
   `user-present`, `records-exclusive`, `sessions-exited=<harnesses>`, `sessions-idle=<harnesses>`,
   `stop:<service>` and `host:<name>`. An unknown requirement, or a duration that is not last,
-  makes the recipe `unrecognized_recipe`, as before, and leaves the estimate empty.
+  makes the recipe `unrecognized_recipe` and leaves the estimate empty.
 - `minutes` is the trailing `<n> min`. `needs` is set only where the requirements equal a
   historical recipe: `idle` gives `idle`, and `idle, tty` or the historical `headless` give
   `headless`. Any other requirement list reports no `needs`; the estimate is kept.

@@ -281,7 +281,7 @@ or a value that is not positive and finite is an error. Keys and defaults:
 `history_days` 30, `min_trees` 200, `close_ratio` 0.8, `cycle_seconds` 20.0,
 `publish_reserve_seconds` 4.0, `slice_bytes` 8388608, `starve_cycles` 3, `stale_ms` 600000,
 `baseline_max_age_days` 7, `timer_interval_s` 120, `timer_accuracy_s` 15, `admit_factor` 2.0,
-`codex_s_per_mb` 0.014, `claude_s_per_mb` 0.38. A Codex slice is admitted when its size
+`codex_s_per_mb` 0.155, `claude_s_per_mb` 0.38. A Codex slice is admitted when its size
 times `codex_s_per_mb` times `admit_factor` fits what the cycle has left; the factor also
 absorbs the second decode of each line for its rate-limits sample, which the measured rate
 does not include. A Claude Code read is admitted on its size times `claude_s_per_mb`. The
