@@ -247,3 +247,17 @@ def parse_doc_review(text: str) -> dict | None:
         findings.append({"text": pointed.group(1), "owner": pointed.group(2)})
     return {"form": "review", "rubric": review.group(1), "commit": commit.group(1),
             "unresolved": int(review.group(3)), "findings": findings}
+
+
+def canonical_severity(label):
+    """Read one historical label without changing its count, rank or grammar."""
+    value = label.strip()
+    if value.isascii():
+        value = value.lower()
+        if value in {"critical", "high", "p0", "p1"}:
+            return "critical"
+        if value in {"important", "medium", "moderate", "p2", "must-fix"}:
+            return "important"
+        if value in {"minor", "low", "p3"}:
+            return "minor"
+    return "unknown"

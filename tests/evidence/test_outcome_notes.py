@@ -1,11 +1,21 @@
 import unittest
 
-from obs.evidence.outcome_notes import (is_arm_override_attempt, parse_arm_override, parse_concerns,
+from obs.evidence.outcome_notes import (canonical_severity, is_arm_override_attempt, parse_arm_override, parse_concerns,
                                         parse_dispositions, parse_doc_review, parse_document_closeout,
                                         parse_review, parse_tools, review_coverage, review_deferral)
 
 
 class Review(unittest.TestCase):
+    def test_severity(self):
+        for expected, labels in {
+            "critical": (" CRITICAL ", "High", "P0", "p1"),
+            "important": ("iMportant", "Medium", "moderate", "P2", "must-fix"),
+            "minor": ("minor", "Low", "P3"),
+            "unknown": ("p4", "condition", "minor issue", "hıgh", "muſt-fix", "MUST FIX"),
+        }.items():
+            for label in labels:
+                self.assertEqual(canonical_severity(label), expected)
+
     def test_full_review_note(self):
         self.assertEqual(
             parse_review("review: plan round 2 — verdict: revise; findings: P1 1, P2 3; reviewer: codex/gpt-5.5"),

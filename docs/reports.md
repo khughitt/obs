@@ -554,7 +554,7 @@ attachment and its exact observed bytes. These are claims about the review.
 
 The selected task copy must list both `review-<kind>-<n>.json` and
 `round-<kind>-<n>.json`. The stored review must pass the vendored flows
-review-record v1 contract and match its address. The reservation must agree
+review-record v1 or v2 contract and match its address. The reservation must agree
 on the address, review input digest and reserved revision (repository,
 path and blob for files, the full reference for trees). The producer's
 rendered review note must match exactly once across the verified history
@@ -575,6 +575,21 @@ verdicts and aggregate measures retain their definitions. Inferred matches
 and historical reconstructions stay separate. A later verified gate cannot
 supply a missing revision. The reader does not check out the referenced
 objects or verify what the reviewer examined.
+
+Use `obs.outcomes.report.review_evidence(conn, task_id)` for the same addresses
+with a separate `review_evidence` reading. Only bound reviews supply findings.
+Each includes its ID, kind, original severity and the last disposition in
+attachment and event order. The source names the set, its SHA-256 and
+zero-based event index. A null disposition is pending only if the set history
+is readable. Missing evidence gives unknown and contradictions give conflict.
+Either withholds all dispositions for the affected round. Neither removes
+the reviewed revision. Decision files participate in refresh independently
+of task timestamps.
+
+For a comparison of older labels use `obs.evidence.outcome_notes.canonical_severity`.
+It trims outer whitespace and folds ASCII case. Critical includes High, P0
+and P1. Important includes Medium, Moderate, P2 and must-fix. Minor includes Low
+and P3. Other labels remain unknown. Counts retain their original labels.
 
 To measure demand, record each distinct question once with its analysis or
 decision, consumer, revision used, extra inputs needed (such as a diff base)

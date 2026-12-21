@@ -458,7 +458,7 @@ class OutcomeNotes(unittest.TestCase):
         self.assertEqual(events[0]["session_key"], "codex:t1")
         # The malformed note is its own event and diagnostic; the declaration before it is unchanged.
         self.assertEqual(diagnostics, [{"kind": "tools_malformed", "source": "task:demo-000001:note:1"}])
-        self.assertEqual(join.EVIDENCE_VERSION, 12)
+        self.assertEqual(join.EVIDENCE_VERSION, 13)
 
     def test_spec_plan_links_and_evidence_version_are_recorded(self):
         data = show()

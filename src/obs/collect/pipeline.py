@@ -224,6 +224,8 @@ def _index_record(conn, env, now_ms, task_id, found, root, homes, failed_checkou
                     detail = json.loads(raw)
                     key = detail["artifact"], detail["round"]
                     detail["revision"] = {"status": "conflict" if key in conflicts else "unknown"}
+                    detail["review_evidence"] = dict(detail["revision"])
+                    detail.pop("comparison", None)
                     conn.execute("UPDATE task_events SET detail = ? WHERE task_id = ? AND note_index = ?",
                                  (json.dumps(detail, sort_keys=True), task_id, index))
                 conn.execute("UPDATE task_records SET copies = NULL WHERE task_id = ?", (task_id,))

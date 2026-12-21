@@ -1,21 +1,16 @@
 """Bind a claimed review note to its stored record and reservation, never to a later gate."""
 
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import timezone
 import hashlib
 import json
 from pathlib import Path
 import re
 
 from obs.evidence import schemas
+from obs.work._dispositions import evidence, instant, stored
 
-
-# flows 96f4e808, flow/schemas/review-record.schema.json and src/flows/review/.
-SCHEMA = Path(__file__).resolve().parents[3] / "vendor/flows/schemas/review-record.schema.json"
-DOCUMENTS = {"review": json.loads(SCHEMA.read_text(encoding="utf-8"))}
 PREFIX = re.compile(r"review: (spec|plan|impl) round ([1-9]\d*) — ")
-INSTANT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)",
-                     re.IGNORECASE | re.ASCII)
 
 
 def _unique(items, key):
@@ -26,9 +21,7 @@ def _unique(items, key):
 
 
 def _stored(data):
-    record = schemas.decode(data.decode("utf-8"))
-    if not schemas.matches(record, {"$ref": "#/$defs/stored"}, DOCUMENTS, "review"):
-        raise ValueError("invalid stored review")
+    record = stored(data, "record")
     ref = record["artifact"]["ref"]
     _unique(ref.get("secondary", []), "repository")
     _unique(ref.get("attachments", []), "name")
@@ -39,10 +32,7 @@ def _stored(data):
             recommendation = decision["recommendation"]
             if "option" in recommendation and recommendation["option"] not in options:
                 raise ValueError("unknown recommended option")
-    at = record["recorded"]["at"]
-    if not INSTANT.fullmatch(at):
-        raise ValueError("invalid recording time")
-    return record, datetime.fromisoformat(at.upper()).astimezone(timezone.utc)
+    return record, instant(record["recorded"]["at"]).astimezone(timezone.utc)
 
 
 def _note(record):
@@ -68,7 +58,7 @@ def _reservation_matches(marker, record):
             and writer.get("session") == record["reviewer"].get("session"))
 
 
-def _revision(task_id, key, note, files):
+def _revision(task_id, key, note, files, bound):
     kind, number = key
     name = f"review-{kind}-{number}.json"
     data = files.get(name)
@@ -84,6 +74,7 @@ def _revision(task_id, key, note, files):
     marker = schemas.decode(reservation.decode("utf-8"))
     if not _reservation_matches(marker, record):
         return {"status": "conflict"}
+    bound.update(record)
     recorded = record["recorded"]
     result = {"status": "bound", "ref": record["artifact"]["ref"], "mode": recorded["mode"],
               "at": at.isoformat(), "source": {"name": name, "sha256": hashlib.sha256(data).hexdigest()}}
@@ -104,9 +95,9 @@ def _by_round(texts):
     return groups
 
 
-def _read(task_id, key, text, files):
+def _read(task_id, key, text, files, bound):
     try:
-        return _revision(task_id, key, text, files)
+        return _revision(task_id, key, text, files, bound)
     except (ValueError, RecursionError, OverflowError):
         return {"status": "unknown"}
 
@@ -114,7 +105,7 @@ def _read(task_id, key, text, files):
 def conflicts(task_id, texts, files):
     """Partial history can show disagreement but never prove a binding."""
     return {key for key, notes in _by_round(texts).items()
-            if len(notes) > 1 or _read(task_id, key, notes[0], files)["status"] == "conflict"}
+            if len(notes) > 1 or _read(task_id, key, notes[0], files, {})["status"] == "conflict"}
 
 
 def bind(show, events, inputs):
@@ -124,22 +115,33 @@ def bind(show, events, inputs):
     their notes before the inline suffix. Even a malformed verdict can be a rival.
     """
     notes = show["task"]["notes"]
-    addresses = _by_round(note["text"] for note in notes)
+    texts = [note["text"].strip() for note in notes]
+    addresses = _by_round(texts)
+    duplicates = {name for name, count in Counter(item["name"] for item in show.get("files") or []).items()
+                  if count > 1}
     files = {}
     for item in show.get("files") or []:
         name = item["name"]
         path = Path(item["path"])
         data = inputs.get(path)
-        if data is not None and name == path.name and len(data) == item["bytes"]:
-            files[name] = data if name not in files else None
+        if name == path.name and name not in duplicates:
+            files[name] = data if data is not None and len(data) == item["bytes"] else None
     reviews = [(event, json.loads(event["detail"])) for event in events if event["kind"] == "review"]
     parsed = Counter((detail["artifact"], detail["round"]) for _, detail in reviews)
     for event, detail in reviews:
         key = detail["artifact"], detail["round"]
         text = notes[event["note_index"]]["text"].strip()
+        bound = {}
         if parsed[key] > 1 or len(addresses.get(key, ())) > 1:
             revision = {"status": "conflict"}
         else:
-            revision = _read(event["task_id"], key, text, files)
+            revision = _read(event["task_id"], key, text, files, bound)
         detail["revision"] = revision
+        if bound:
+            detail["review_evidence"] = evidence(bound, revision["source"]["sha256"], files, texts,
+                                                 event["note_index"], duplicates)
+            if "comparison" in bound:
+                detail["comparison"] = bound["comparison"]
+        else:
+            detail["review_evidence"] = {"status": revision["status"]}
         event["detail"] = json.dumps(detail, sort_keys=True)

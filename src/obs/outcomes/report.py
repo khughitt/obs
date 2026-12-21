@@ -569,7 +569,7 @@ def render(found):
     return "\n".join(lines)
 
 
-def review_revisions(conn, task_id):
+def _readings(conn, task_id):
     """One reading per claimed round address. Inferred arrivals cannot supply a revision."""
     rows = conn.execute("""
         SELECT r.artifact, r.n, e.detail, t.missing_since_ms
@@ -585,16 +585,30 @@ def review_revisions(conn, task_id):
         detail = json.loads(raw) if raw else {}
         key = artifact, n
         if missing is not None:
-            readings[key] = {"status": "unknown"}
+            readings[key] = {}
         elif key in readings:
-            readings[key] = {"status": "conflict"}
+            readings[key] = {k: {"status": "conflict"} for k in ("revision", "review_evidence")}
         elif (detail.get("artifact"), detail.get("round")) == key:
-            readings[key] = detail.get("revision", {"status": "unknown"})
+            readings[key] = detail
         else:
-            readings[key] = {"status": "unknown"}
+            readings[key] = {}
+    return readings
+
+
+def review_evidence(conn, task_id):
+    """Read the two independent measures and dispositions for each claimed address."""
+    rows = [{"artifact": artifact, "round": n, "revision": detail.get("revision", {"status": "unknown"}),
+             "review_evidence": detail.get("review_evidence", {"status": "unknown"})}
+            for (artifact, n), detail in _readings(conn, task_id).items()]
+    return {"task": task_id, "rounds": rows}
+
+
+def review_revisions(conn, task_id):
+    """The original revision-only projection."""
     counts = {"bound": 0, "unknown": 0, "conflict": 0}
     rounds = []
-    for (artifact, n), revision in readings.items():
+    for (artifact, n), detail in _readings(conn, task_id).items():
+        revision = detail.get("revision", {"status": "unknown"})
         counts[revision["status"]] += 1
         rounds.append({"artifact": artifact, "round": n, "revision": revision})
     return {"task": task_id, "counts": counts, "rounds": rounds}

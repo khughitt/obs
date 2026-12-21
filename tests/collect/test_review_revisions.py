@@ -256,3 +256,64 @@ class Revisions(unittest.TestCase):
         self.record.rename(other)
         self.record.symlink_to(other)
         self.assertEqual(self.revisions(), [{"status": "unknown"}])
+
+    def test_decision_only_refresh(self):
+        record, marker = pair()
+        record.update(schema=2, comparison=dict(status="unknown", reason="unsupported"),
+                      findings=[dict(id="A", severity="critical", kind="defect", title="Private", body="Private")])
+        self.write(record, marker)
+        name = "review-impl-1-decisions-1.json"
+        path = self.files / name
+        label = NOTE.replace("none", "Critical 1")
+        self.notes(f"attached: {name} (400 bytes)", "review decisions: impl round 1 set 1 — disposition 1; by: codex",
+                   archive=label)
+        decision = dict(schema=1, kind="review-decisions",
+                        review=dict(task=TASK, kind="impl", round=1,
+                                    record_sha256=hashlib.sha256(self.record.read_bytes()).hexdigest()),
+                        events=[dict(type="disposition", finding="A", outcome="rejected", why="Private")],
+                        recorded=dict(at=AT, recorder=dict(harness="codex", source="fixture", binding="none")),
+                        input_sha256="d" * 64)
+        path.write_text(json.dumps(decision))
+        self.assertEqual(self.revisions()[0]["status"], "bound")
+        derive.derive(self.conn, fixed({"demo": str(self.root)}), 2)
+        revision = report.review_revisions(self.conn, TASK)
+        self.assertEqual(self.collect(), {"unchanged": 1})
+        self.conn.execute("UPDATE task_records SET evidence_version = 12")
+        self.assertEqual(self.collect()["reread"], 1)
+        self.assertEqual(self.collect(), {"unchanged": 1})
+
+        def read():
+            rows = report.review_evidence(self.conn, TASK)["rounds"]
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["revision"], revision["rounds"][0]["revision"])
+            self.assertNotIn("Private", json.dumps(rows))
+            return rows[0]["review_evidence"]
+
+        original = read()
+        self.assertEqual(original["author"], {"status": "unknown", "reason": "incomplete"})
+        self.assertEqual(original["author"], original["model_estimate"])
+        finding, = original["findings"]
+        self.assertEqual(finding["severity"], "critical")
+        self.assertEqual(finding["disposition"]["outcome"], "rejected")
+        for outcome in ("addressed", "rejected"):
+            decision["events"][0]["outcome"] = outcome
+            path.write_text(json.dumps(decision))
+            self.assertEqual(self.collect()["reread"], 1)
+            self.assertEqual(read()["findings"][0]["disposition"]["outcome"], outcome)
+        path.unlink()
+        self.collect()
+        self.assertEqual(read()["dispositions"], "unknown")
+        self.assertIsNone(read()["findings"][0]["disposition"])
+        self.assertEqual(report.review_revisions(self.conn, TASK), revision)
+        self.conn.execute("UPDATE task_events SET detail = json_remove(detail, '$.review_evidence')")
+        self.assertEqual(read(), {"status": "unknown"})
+
+    def test_evidence_rivals_and_missing(self):
+        self.notes(NOTE, NOTE)
+        self.collect()
+        derive.derive(self.conn, fixed({"demo": str(self.root)}), 2)
+        def status():
+            return report.review_evidence(self.conn, TASK)["rounds"][0]["review_evidence"]
+        self.assertEqual(status(), {"status": "conflict"})
+        db.mark_tasks_missing(self.conn, set(), 3)
+        self.assertEqual(status(), {"status": "unknown"})
