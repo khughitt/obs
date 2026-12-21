@@ -67,13 +67,13 @@ TREE_RE = re.compile(r"tree:([0-9a-f]{40})")
 
 # The version of the task evidence task_index_rows derives; bump it whenever that
 # derivation changes, so `obs index` re-reads records it would otherwise skip.
-EVIDENCE_VERSION = 12  # 2: close events carry their kind in `state`; 3: task mentions;
+EVIDENCE_VERSION = 13  # 2: close events carry their kind in `state`; 3: task mentions;
                        # 4: a recurrence's cadence, last completion and due time;
                        # 5: curate-docs review, resolution and confirmation notes;
                        # 6: task source and lane eligibility; 7: note sessions and occurrences;
                        # 8: main status, dependencies and park dates; 9: `tools:` declarations;
                        # 10: one-time deferral dates; 11: decayed drops and decay confirmations;
-                       # 12: arm override and document closeout notes
+                       # 12: arm override and document closeout notes; 13: typed review evidence
 
 
 def normalize_session(value: str, harness: str | None) -> str | None:

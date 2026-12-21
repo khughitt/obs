@@ -15,7 +15,9 @@ class GitFixture:
                     "GIT_COMMITTER_NAME": "fixture", "GIT_COMMITTER_EMAIL": "fixture@example.test"}
         self.run("init", "-q", "-b", branch)
         assert Path(self.run("rev-parse", "--show-toplevel").strip()) == self.root
-        assert Path(self.run("rev-parse", "--absolute-git-dir").strip()).is_relative_to(self.root)
+        assert Path(self.run("rev-parse", "--absolute-git-dir").strip()).resolve().is_relative_to(self.root)
+        index = Path(self.run("rev-parse", "--path-format=absolute", "--git-path", "index").strip())
+        assert index.is_absolute() and index.resolve().is_relative_to(self.root)
 
     def run(self, *args, env=None):
         return subprocess.run(["git", "-C", str(self.root), *args], env=env or self.env,

@@ -268,6 +268,29 @@
         "regime": {"$ref":"#/$defs/regime"}
       }
     },
+    "comparison": {
+      "type": "object",
+      "oneOf": [
+        {
+          "required": ["status", "commit", "base", "checkout_sha256"],
+          "additionalProperties": false,
+          "properties": {
+            "status": {"const":"pinned"},
+            "commit": {"$ref":"#/$defs/gitObject"},
+            "base": {"$ref":"#/$defs/gitObject"},
+            "checkout_sha256": {"$ref":"#/$defs/digest"}
+          }
+        },
+        {
+          "required": ["status", "reason"],
+          "additionalProperties": false,
+          "properties": {
+            "status": {"const":"unknown"},
+            "reason": {"enum":["unsupported", "incomplete"]}
+          }
+        }
+      ]
+    },
     "stored": {
       "type": "object",
       "required": [
@@ -288,7 +311,8 @@
       ],
       "additionalProperties": false,
       "properties": {
-        "schema": {"const":1},
+        "schema": {"type":"integer"},
+        "comparison": {"$ref":"#/$defs/comparison"},
         "kind": {"const":"review-record"},
         "task": {"$ref":"#/$defs/task"},
         "artifact": {"$ref":"#/$defs/boundArtifact"},
@@ -335,6 +359,15 @@
           }
         }
       },
+      "oneOf": [
+        {"properties":{"schema":{"const":1}}, "not":{"required":["comparison"]}},
+        {
+          "properties": {"schema":{"const":2}},
+          "if": {"properties":{"artifact":{"properties":{"kind":{"const":"impl"}}}}},
+          "then": {"required":["comparison"]},
+          "else": {"not":{"required":["comparison"]}}
+        }
+      ],
       "if": {"properties":{"recorded":{"properties":{"mode":{"const":"relayed"}}}}},
       "then": {
         "not": {"required":["regime"]},

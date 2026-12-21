@@ -15,7 +15,7 @@ import tarfile
 import tempfile
 import tomllib
 
-__all__ = ["index", "meters"]
+__all__ = ["index", "meters", "proof"]
 
 
 class DecoderError(Exception):

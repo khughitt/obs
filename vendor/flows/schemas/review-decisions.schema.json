@@ -1,0 +1,281 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flows:review-decisions:1",
+  "title": "Review decisions 1",
+  "$ref": "#/$defs/submitted",
+  "$defs": {
+    "human": {
+      "type": "object",
+      "required": ["words", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "words": {
+          "$ref": "urn:flows:review-record:1#/$defs/prose"
+        },
+        "session": {
+          "$ref": "urn:flows:review-record:1#/$defs/line"
+        },
+        "message": {
+          "$ref": "urn:flows:review-record:1#/$defs/line"
+        },
+        "at": {
+          "$ref": "urn:flows:review-record:1#/$defs/time"
+        }
+      },
+      "anyOf": [{"required":["session"]},{"required":["message"]}]
+    },
+    "delegated": {
+      "type": "object",
+      "required": ["decider", "grant", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "decider": {"enum":["reviewer", "agent"]},
+        "grant": {
+          "$ref": "urn:flows:review-record:1#/$defs/line"
+        },
+        "words": {
+          "$ref": "urn:flows:review-record:1#/$defs/prose"
+        },
+        "session": {
+          "$ref": "urn:flows:review-record:1#/$defs/line"
+        },
+        "message": {
+          "$ref": "urn:flows:review-record:1#/$defs/line"
+        },
+        "round": {
+          "$ref": "urn:flows:review-record:1#/$defs/round"
+        },
+        "at": {
+          "$ref": "urn:flows:review-record:1#/$defs/time"
+        }
+      },
+      "anyOf": [{"required":["session"]},{"required":["message"]},{"required":["round"]}]
+    },
+    "taskDecision": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "decision": {
+      "type": "object",
+      "required": ["type", "finding", "choice"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"const":"decision"},
+        "finding": {
+          "$ref": "urn:flows:review-record:1#/$defs/findingId"
+        },
+        "choice": {
+          "$ref": "urn:flows:review-record:1#/$defs/prose"
+        },
+        "why": {
+          "$ref": "urn:flows:review-record:1#/$defs/prose"
+        },
+        "human": {"$ref":"#/$defs/human"},
+        "delegated": {"$ref":"#/$defs/delegated"},
+        "task_decision": {"$ref":"#/$defs/taskDecision"}
+      },
+      "oneOf": [{"required":["human"]},{"required":["delegated"]}]
+    },
+    "address": {
+      "type": "object",
+      "required": ["task", "kind", "round", "record_sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "$ref": "urn:flows:review-record:1#/$defs/task"
+        },
+        "kind": {
+          "$ref": "urn:flows:review-record:1#/$defs/artifactKind"
+        },
+        "round": {
+          "$ref": "urn:flows:review-record:1#/$defs/round"
+        },
+        "record_sha256": {
+          "$ref": "urn:flows:review-record:1#/$defs/digest"
+        }
+      }
+    },
+    "disposition": {
+      "type": "object",
+      "required": ["type", "finding", "outcome", "why"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"const":"disposition"},
+        "finding": {
+          "$ref": "urn:flows:review-record:1#/$defs/findingId"
+        },
+        "outcome": {"enum":["addressed", "deferred", "rejected", "decided"]},
+        "owner": {
+          "$ref": "urn:flows:review-record:1#/$defs/task"
+        },
+        "choice": {
+          "$ref": "urn:flows:review-record:1#/$defs/prose"
+        },
+        "why": {
+          "$ref": "urn:flows:review-record:1#/$defs/prose"
+        },
+        "cost": {
+          "$ref": "urn:flows:review-record:1#/$defs/prose"
+        },
+        "revision": {
+          "oneOf": [
+            {
+              "$ref": "urn:flows:review-record:1#/$defs/file"
+            },
+            {
+              "$ref": "urn:flows:review-record:1#/$defs/tree"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties":{"outcome":{"const":"deferred"}}},
+          "then": {"required":["owner"]}
+        },
+        {
+          "if": {"properties":{"outcome":{"const":"decided"}}},
+          "then": {"required":["choice"]}
+        }
+      ]
+    },
+    "boundDisposition": {
+      "type": "object",
+      "required": ["type", "finding", "outcome", "why"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"const":"disposition"},
+        "finding": {
+          "$ref": "urn:flows:review-record:1#/$defs/findingId"
+        },
+        "outcome": {"enum":["addressed", "deferred", "rejected", "decided"]},
+        "owner": {
+          "$ref": "urn:flows:review-record:1#/$defs/task"
+        },
+        "choice": {
+          "$ref": "urn:flows:review-record:1#/$defs/prose"
+        },
+        "why": {
+          "$ref": "urn:flows:review-record:1#/$defs/prose"
+        },
+        "cost": {
+          "$ref": "urn:flows:review-record:1#/$defs/prose"
+        },
+        "revision": {
+          "oneOf": [
+            {
+              "$ref": "urn:flows:review-record:1#/$defs/boundFile"
+            },
+            {
+              "$ref": "urn:flows:review-record:1#/$defs/boundTree"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties":{"outcome":{"const":"deferred"}}},
+          "then": {"required":["owner"]}
+        },
+        {
+          "if": {"properties":{"outcome":{"const":"decided"}}},
+          "then": {"required":["choice"]}
+        }
+      ]
+    },
+    "adoption": {
+      "type": "object",
+      "required": ["type", "revision", "scope"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"const":"adoption"},
+        "revision": {
+          "$ref": "urn:flows:review-record:1#/$defs/file"
+        },
+        "scope": {
+          "$ref": "urn:flows:review-record:1#/$defs/prose"
+        },
+        "human": {"$ref":"#/$defs/human"},
+        "delegated": {"$ref":"#/$defs/delegated"},
+        "task_decision": {"$ref":"#/$defs/taskDecision"}
+      },
+      "oneOf": [{"required":["human"]},{"required":["delegated"]}]
+    },
+    "boundAdoption": {
+      "type": "object",
+      "required": ["type", "revision", "scope"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"const":"adoption"},
+        "revision": {
+          "$ref": "urn:flows:review-record:1#/$defs/boundFile"
+        },
+        "scope": {
+          "$ref": "urn:flows:review-record:1#/$defs/prose"
+        },
+        "human": {"$ref":"#/$defs/human"},
+        "delegated": {"$ref":"#/$defs/delegated"},
+        "task_decision": {"$ref":"#/$defs/taskDecision"}
+      },
+      "oneOf": [{"required":["human"]},{"required":["delegated"]}]
+    },
+    "submitted": {
+      "type": "object",
+      "required": ["schema", "kind", "review", "events"],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {"const":1},
+        "kind": {"const":"review-decisions"},
+        "review": {"$ref":"#/$defs/address"},
+        "events": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {"$ref":"#/$defs/disposition"},
+              {"$ref":"#/$defs/decision"},
+              {"$ref":"#/$defs/adoption"}
+            ]
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "stored": {
+      "type": "object",
+      "required": ["schema", "kind", "review", "events", "recorded", "input_sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {"const":1},
+        "kind": {"const":"review-decisions"},
+        "review": {"$ref":"#/$defs/address"},
+        "events": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {"$ref":"#/$defs/boundDisposition"},
+              {"$ref":"#/$defs/decision"},
+              {"$ref":"#/$defs/boundAdoption"}
+            ]
+          },
+          "minItems": 1
+        },
+        "recorded": {
+          "type": "object",
+          "required": ["at", "recorder"],
+          "additionalProperties": false,
+          "properties": {
+            "at": {
+              "$ref": "urn:flows:review-record:1#/$defs/time"
+            },
+            "recorder": {
+              "$ref": "urn:flows:review-record:1#/$defs/recorder"
+            }
+          }
+        },
+        "input_sha256": {
+          "$ref": "urn:flows:review-record:1#/$defs/digest"
+        }
+      }
+    }
+  }
+}
