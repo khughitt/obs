@@ -233,6 +233,25 @@ the recorded indexed span. After a proved native Codex move, the readiness
 record follows the current archive path. The retired path and its earlier
 missing mark remain in relocation history. Obs provides no deletion permission.
 
+## Real-index trial window
+
+The real-index trial check uses `scripts/index_trial_window.py`. Each build
+declares its `route` (`old` adapter or `decoder`) and decoder revision in the
+window manifest, and decoder builds use their own hydrated pin and declarations.
+The window binds runtime source, scripts and test helpers to exact Git blobs.
+Its S guard binds all store-file stats and producer-resolved side fingerprints.
+Its R guard hashes record/config/registry/tt/judgment bytes and link/removed
+observations, including absent paths. It waits for the existing main index timer;
+it never starts that service. A read-only SQLite backup supplies one common
+baseline (including committed WAL facts), and the worker binds updates and
+reports to its last derivation clock, resetting only that fixed clock's
+`index_runs` row. Every blind census and report stdout stream goes directly to
+`sha256sum`; failed producers or hashers are execution failures even when both
+hash empty stdout. An old-code null update must first preserve the blind census
+and outcomes digests. Any S/R change voids the window; valid unequal candidate
+digests prevent integration until readout. The live index and harness stores
+remain untouched by these scratch checks.
+
 ## Other local procedures
 
 - `obs sweep --json` replaces the static-context snapshot from existing configured

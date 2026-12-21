@@ -1,7 +1,7 @@
 # Reports and outcome evidence
 
-Type: guide, data model; document types 1. This covers report selection, attribution,
-clocks, review/concern notes and judgment records. Report payloads and note grammars
+Type: guide, data model; document types 1. This covers report selection, curation measurement,
+attribution, clocks, review/concern notes and judgment records. Report payloads and note grammars
 are currently unversioned; write/claim attribution uses authorship-v4/claims-v4,
 and judgments use followup-rubric-v4. Related: [evidence](evidence.md),
 [operations](operations.md) and [task profiles](postmortems.md).
@@ -22,7 +22,7 @@ obs outcomes report --since 30d --json
 obs outcomes overrides --since 2026-12-06 --until 2026-12-12 --json
 ```
 
-For curation, read the [live records and Git history](evidence.md#curation-runs)
+For curation, read the [live records and Git history](#curation-runs)
 directly. Run `obs index` to refresh indexed evidence for other views. Most report commands open the local
 index with its normal create/upgrade behavior; `profile`, `usage-trend`, `failures` and `hooks` require a
 current read-only index for indexed evidence; so does `trace`. Hooks can still show available hq
@@ -97,11 +97,70 @@ Retired projects are left out unless `--project` names one. A project whose
 history cannot be read shows `?` and a warning above the table. Narrow terminals
 label each reading on its own line. JSON has every mode, coverage, scope, limits,
 window and the reason for an unknown count. See
-[curation runs](evidence.md#curation-runs) for the measurement rules.
+[curation runs](#curation-runs) for the measurement rules.
 
 Project names use Guild colors from `tasks projects --json` when available.
 Curation defaults to `--color auto`, so a terminal gets color and a pipe
 gets plain text. It uses the same [color controls](dashboard.md) as summary.
+
+## Curation runs
+
+`obs report curation [--project PREFIX] --json` builds a read-only index at
+query time. It needs Tasks and the registered Ops checkout with
+`bin/curation last --include-runs` and `bin/doc-review --activity --json`.
+The local session index need not exist. Pretty output shows three of these
+measurements: `code.review`, `docs.review` and `tasks`. `as_of` is the UTC
+observation time. A report reads one committed task tip per records checkout.
+Projects sharing that checkout reuse tree listings and a batch of changed
+task blobs. Each invocation reads fresh evidence. The live task lists, Git
+history and Ops results can still reflect different moments.
+
+**Claimed evidence.** Each row of `projects` preserves the Ops result.
+`runs` contains one verified claim per project and run ID, including
+superseded results and imports. A grouped invocation can have several rows.
+Use `latest` for completion times and read each result’s scope, filters,
+coverage and limits. A selection, partial pass or later recording date
+cannot advance completion. The five keys are `tasks.whole`, `tasks.sample`,
+`tasks.organize`, `docs.review` and `code.review`. A sample gives no whole
+sweep credit. A filtered pass speaks only for its filter. The linked final
+documentation note still supplies finding and resolution evidence to
+`doc_findings`. Adding it to these runs would double count a review.
+
+**Inferred activity.** For a readable history, each matching key in
+`activity` gives a count, unit and observation window or a null count and
+reason. Check `history` first. Missing records or failed verification leave
+activity empty. `none` means no log. Inspect warnings, retirement, checkout
+availability and automatic selection exclusions separately.
+
+- For docs and code, count first-parent commits affecting maintained
+  project content from the reviewed revision (exclusive) to the observed
+  head. The Ops reader applies global and project path exclusions. This
+  project-wide measure can include changes outside a review’s scope. With
+  no completed pass the window spans available history. A missing,
+  ambiguous or divergent reviewed revision or an unavailable checkout
+  leaves the count unknown.
+- For tasks, count currently eligible IDs that are new or materially
+  different in committed records. Use the recorded revision or estimate
+  it from the last first-parent commit at the snapshot time. With neither
+  baseline a completed pass has unknown activity. With no pass, compare
+  the previous 30 days or available history if shorter. Exclude arrivals
+  created before the window, including imported old records.
+- Start with open ideas, todo and blocked tasks. Exclude live or unknown
+  claims, the curation log and documentation review bookkeeping. Samples
+  use the current `curate` action. Organization counts unparented leaves
+  outside parks and human waits, respecting a recorded tag. Unsupported
+  filters return unknown. Changes to title, summary, body, status, priority,
+  size, complexity, process, parent, dependencies, pieces or tags count
+  once per task. Mass edits to these fields can dominate the count. Notes,
+  receipts, stamps and review dates alone do not count. Closed tasks and
+  reverted changes are absent from this net measure.
+
+- `activity.tasks` has no matching key in `latest`. It counts the whole-sweep
+  candidates since the newest unfiltered `tasks.whole` or `tasks.organize` pass,
+  and leaves out tasks where only the parent or tags changed.
+
+Counts overlap across modes. Compare like windows and units separately.
+Pretty output colors a count by its size. The report schedules no work.
 
 ## Task-session usage trends
 
