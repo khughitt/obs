@@ -65,10 +65,11 @@ class Subjects:
         self.placements = _placements(conn, roots, checkouts)
         self.repos = {}
         self.targets = {}
-        boundaries = set(roots.values())
-        for paths in self.placements.values():
-            boundaries.update(paths)
-        self.index = Index.load(conn, now, boundaries)
+        # Resolver answers can name a directory that was never a checkout.
+        confirmed = set(roots.values())
+        for paths in checkouts.values():
+            confirmed.update(paths or ())
+        self.index = Index.load(conn, now, confirmed)
 
     def repo(self, label):
         if label not in self.repos:

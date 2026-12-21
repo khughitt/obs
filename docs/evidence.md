@@ -46,15 +46,17 @@ and the projected deltas differ, the original layout is uncertain and both
 answers stay unknown. Check writes through the physical checkout and
 verified aliases, including project paths that lead to the same
 `.worktrees` directory. Use recorded placement and the current root
-to verify each alias. Compare the exact relative path from the first
-known project or checkout boundary, even for a sibling checkout. Links
-inside it cannot shorten the relative path. If a storage link disappears,
-a matching logical checkout path under the project remains uncertain.
-Keep a recorded competing checkout when a project alias moves, even if
-only the directory entry was refreshed. An alternate checkout name
-under storage can block credit without proving authorship.
-A competing write with uncertain placement in the window prevents both
-kinds of credit.
+to verify each alias.
+
+A write with the same relative path is ruled out only when the path as
+written lies below another checkout or project root that Git or the
+registry lists. Compare the exact relative path from that root. Links
+inside it cannot shorten it. Resolver answers and links can change after
+the write, so they never rule one out. A competing write in the window
+whose place is unproven prevents both kinds of credit. This withholds
+credit when the competitor used a `.worktrees` or project alias of another
+checkout, or a checkout since removed.
+
 A historical implementation without a base stays unsupported.
 
 For each file follow the unique parent carrying the same blob until its

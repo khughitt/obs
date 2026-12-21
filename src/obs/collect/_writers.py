@@ -143,51 +143,24 @@ class _Aliases:
         return self.resolved[path]
 
     def match(self, candidate, repository, root, placements, boundaries):
-        """True for a verified root, False outside it, None for uncertain placement."""
+        """True for the reviewed root, False for a confirmed other place, None when unproven.
+
+        Only the spelling the writer used can rule a write out, and only below a root
+        that Git or the registry lists. Links and resolver answers can change later.
+        """
         recorded = self.recorded.get(candidate, set())
         if candidate in placements:
             return True if not recorded or recorded == {root} else None
-        storage = None
-        for prefix in reversed(candidate.parents):
-            if prefix == storage:
-                continue
-            actual = self._resolve(prefix)
-            known = self.recorded.get(prefix, set())
-            # Project the storage link alone. Resolving the rest would let a
-            # link inside a sibling shorten the original relative path.
-            anchor = prefix
-            if storage is not None and (physical := self._resolve(storage)) is not None:
-                anchor = physical / prefix.relative_to(storage)
-            if anchor not in boundaries and actual not in boundaries and not known:
-                continue
-            relative = candidate.relative_to(prefix)
-            if storage is None and root != repository and (actual == repository or repository in known):
-                if repository / relative in placements:
-                    if actual != repository or (known and known != {repository}):
-                        return None
-                    if recorded:
-                        return True if recorded == {root} else None
-                    return True if known == {repository} else None
-                if relative.is_relative_to(".worktrees"):
-                    storage = prefix / ".worktrees"
-                    continue
-            # A lexical boundary fixes the entire relative path. An alias,
-            # however, can move independently of a recorded file placement.
-            if anchor not in boundaries and root in recorded:
-                if ".worktrees" in relative.parts or self._resolve(candidate) != root:
-                    return None
+        home = next((p for p in (candidate, *candidate.parents) if p in boundaries or p in placements), None)
+        if home is not None and not (home == repository and candidate.is_relative_to(repository / ".worktrees")):
             return False
-        actual = self._resolve(candidate)
-        if storage is not None:
-            # A missing mapping or an alternate name is evidence of a
-            # possible competitor, insufficient to credit a sole writer.
-            suffix = candidate.relative_to(storage).parts
-            if suffix and root.parts[-len(suffix):] == suffix:
-                return None
-            return None if root in recorded or actual == root else False
-        if actual == root or root in recorded:
-            return True if actual == root and recorded == {root} else None
-        return False
+        verified = recorded == {root} and self._resolve(candidate) == root
+        return True if verified and self._through_project(candidate, repository, placements) else None
+
+    def _through_project(self, candidate, repository, placements):
+        """Whether an alias of the project itself leads to a known spelling of the root."""
+        return any(self._resolve(p) == repository and repository / candidate.relative_to(p) in placements
+                   for p in (candidate, *candidate.parents))
 
 
 class Index:
@@ -268,7 +241,7 @@ class Index:
     def select(self, task, root, targets, digest=None, checkouts=()):
         repository = root
         root, placements = _checkout_roots(repository, digest, checkouts)
-        boundaries = self.boundaries.union(checkouts, {repository, root})
+        boundaries = self.boundaries | {repository, root}
         result = []
         for target in targets:
             scope = self.owners.scope(task, target.cutoff)

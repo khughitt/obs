@@ -171,7 +171,7 @@ class Attribution(unittest.TestCase):
             for measure in ("author", "model_estimate"):
                 self.assertEqual(result[measure], {"status": "unknown", "reason": "incomplete"})
 
-    def linked_checkout(self):
+    def linked_checkout(self, name="branch"):
         git = GitFixture(self.root / "project")
         self.project_git = git
         (git.root / "file").write_text("old")
@@ -179,10 +179,10 @@ class Attribution(unittest.TestCase):
         (git.root / "file").write_bytes(b"new\n")
         commit = git.commit("edit", "1700000006 +0000")
         storage = self.root / "storage"
-        checkout = storage / "branch"
+        checkout = storage / name
         git.run("worktree", "add", "--detach", str(checkout), commit)
         (git.root / ".worktrees").symlink_to(storage)
-        logical = git.root / ".worktrees/branch"
+        logical = git.root / ".worktrees" / name
         comparison = dict(status="pinned", base=base, commit=commit,
                           checkout_sha256=sha256(str(checkout).encode()).hexdigest())
         self.detail.update(artifact="impl", comparison=comparison)
@@ -275,7 +275,8 @@ class Attribution(unittest.TestCase):
         logical_path = logical.parent / "sibling/unrelated/file"
         self.resolve_paths(logical_path)
         self.conn.execute("UPDATE file_writes SET path=? WHERE call_id='rival'", (str(logical_path),))
-        self.assertEqual(self.refresh(), valid)
+        # Git lists the sibling's physical path. The storage link in this spelling could have moved.
+        self.assert_unresolved()
 
     def test_another_project_is_also_a_boundary(self):
         _, checkout, _ = self.linked_checkout()
@@ -323,7 +324,8 @@ class Attribution(unittest.TestCase):
         logical.parent.unlink()
         self.conn.execute("UPDATE file_writes SET path=? WHERE call_id='rival'",
                           (str(alias / ".worktrees/unrelated/file"),))
-        self.assertEqual(self.refresh(), valid)
+        # A different name is no proof of a different checkout.
+        self.assert_unresolved()
         self.conn.execute("UPDATE file_writes SET path=? WHERE call_id='rival'", (str(rival),))
         self.conn.execute("UPDATE file_writes SET status='failed' WHERE call_id='rival'")
         self.assertEqual(self.refresh(), valid)
@@ -400,8 +402,28 @@ class Attribution(unittest.TestCase):
         alias.symlink_to(checkout)
         self.competing_alias(checkout, alias, alias)
         self.assert_unresolved()
+        # The resolver reports a grouping directory as a worktree. Git does not.
+        found = self.resolve_paths(group)
+        self.assertEqual(found[str(group)]["worktree"], str(checkout.parent / "group"))
+        self.assert_unresolved()
+        self.resolve_paths(group, alias, alias / "file", checkout, checkout / "file")
+        self.assert_unresolved()
         group.rename(group.with_name("saved"))
         group.symlink_to(checkout)
+        self.assert_unresolved()
+
+    def test_competitor_survives_storage_moved_to_a_grouping_directory(self):
+        _, checkout, logical = self.linked_checkout("group/branch")
+        self.resolve_paths(checkout / "file", logical / "file")
+        write(self.conn, str(checkout / "file"), self.source)
+        self.assertEqual(self.refresh()["author"]["status"], "observed")
+        self.rival(logical / "file")
+        self.assert_unresolved()
+        storage = logical.parent.parent
+        storage.unlink()
+        storage.symlink_to(checkout.parent)
+        self.assert_unresolved()
+        self.resolve_paths(logical.parent, logical, logical / "file")
         self.assert_unresolved()
 
     def test_recorded_competitor_survives_moved_parent_alias(self):
@@ -476,8 +498,9 @@ class Attribution(unittest.TestCase):
                     self.assertEqual(result["author"]["status"], "observed")
                     self.assertEqual(result["model_estimate"]["status"], "inferred")
                 else:
-                    self.assertEqual(result["author"]["reason"], "no-match")
-                    self.assertEqual(result["model_estimate"]["reason"], "no-match")
+                    # Never credited. Nothing confirmed separates this spelling from the reviewed file.
+                    self.assertEqual(result["author"]["reason"], "incomplete")
+                    self.assertEqual(result["model_estimate"]["reason"], "incomplete")
 
     def test_current_storage_link_cannot_override_conflicting_placement(self):
         project, checkout, logical = self.linked_checkout()
