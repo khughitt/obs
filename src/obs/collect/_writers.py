@@ -131,6 +131,7 @@ class Index:
         for row in _rows(self.conn, """
                 SELECT w.*, c.at_ms AS start, c.tool, c.response_id, c.result_bytes, c.duration_ms, c.is_error,
                        c.interrupted, c.exit_code, c.truncation, c.command_count, c.failure_mode,
+                       EXISTS(SELECT 1 FROM tool_calls x WHERE x.file_id=w.file_id AND x.call_id=w.call_id) AS has_call,
                        t.model, t.effort
                 FROM file_writes w LEFT JOIN tool_calls c USING(file_id,harness,session_id,call_id)
                 LEFT JOIN turns t USING(file_id,harness,session_id,response_id)
