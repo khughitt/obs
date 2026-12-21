@@ -292,6 +292,21 @@ class RunTests(unittest.TestCase):
         self.assertEqual(conn.execute("SELECT project, worktree FROM sessions").fetchall(), [("a", "main")])
         self.assertEqual(conn.execute("SELECT complete FROM index_runs ORDER BY started_ms DESC").fetchone()[0], 1)
 
+    def test_partial_pass_invalidates_credit_without_publishing(self):
+        state = self.names_fixture()
+        from support.dashboard_fixtures import add_task, add_event
+        with contextlib.closing(db.open_index(state)) as conn:
+            add_task(conn, "a-000001", "a")
+            raw = dict(artifact="impl", round=1, verdict="accept", findings={}, reviewer="human", review_evidence=dict(
+                status="bound", author=dict(status="observed"), model_estimate=dict(status="inferred")))
+            add_event(conn, "a-000001", 0, 1, "review", detail=json.dumps(raw))
+            with patch("obs.collect._attribution.publish", side_effect=AssertionError):
+                pipeline.run(state, self.env, list(stores.HARNESSES), "a", False, 1000, declarations=DECLARATIONS)
+            value, = conn.execute("SELECT detail FROM task_events WHERE kind='review'").fetchone()
+            evidence = json.loads(value)["review_evidence"]
+            for field in ("author", "model_estimate"):
+                self.assertEqual(evidence[field], {"status": "unknown", "reason": "incomplete"})
+
     def test_partial_filter_indexes_only_the_selected_project_without_marking_others_missing(self):
         state = self.names_fixture()
         path = self.root / "claude" / "-x" / "s1" / "subagents" / "agent-ab12.jsonl"

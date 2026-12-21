@@ -35,6 +35,69 @@ Correlation, indexing, reporting and notification decisions run outside harness
 hooks. The observer does only one bounded append. Obs never deletes or modifies
 harness stores, repairs a producer transcript or infers permission to clean it up.
 
+## Reviewed bytes
+
+Collection checks pinned review inputs even on unchanged tasks. Documents
+need an exact Git blob. Implementation reviews need a pinned base, reviewed
+commit, covered tree and matching checkout. Count the entire projected delta
+of 1–64 regular file additions or content edits. An unsupported change withholds
+both answers. Use only projections matching the reviewed tree. When two match
+and the projected deltas differ, the original layout is uncertain and both
+answers stay unknown. Check writes through the physical checkout and
+verified aliases, including project paths that lead to the same
+`.worktrees` directory. Use recorded placement and the current root
+to verify each alias.
+
+Rule out another write only when its path as written starts at a different
+checkout or project root listed by Git or the registry, or has a different
+relative path from the reviewed root. Resolver answers and links can change
+after the write, so they never rule one out. They can block credit. If either
+places the write on the reviewed file, including through a link inside a
+listed root, its place is uncertain. A competing write in the window whose
+place is uncertain prevents both kinds of credit.
+
+This withholds credit when a write to the same relative path used a
+`.worktrees` or project alias of another checkout, a checkout since removed
+or any unlisted directory, such as a scratch copy. Two gaps remain. If a link
+inside a listed root is removed and its resolver answer refreshed, nothing
+connects the earlier write to the reviewed file and it no longer blocks credit.
+A link that gives the file another name is found only through a resolver answer.
+
+A historical implementation without a base stays unsupported.
+
+For each file follow the unique parent carrying the same blob until its
+introduction. A merge can carry an earlier edit from either side. Ties,
+missing history and crossing into the base history withhold credit. Use the
+observed task claim at introduction. Exclude the opening and commit seconds,
+check every writer and require a unique eligible worker lineage. A tied open
+and close or a competing attempt without a known end can prevent credit. Unobserved
+edits, incorrect Git clocks and missing local stores limit these observations.
+
+**Exact author** requires one session and successful writes reproducing all
+reviewed bytes. This identifies a writer in the available evidence. It cannot
+establish sole intellectual authorship. At the current decoder pin, byte proof
+supports Claude Code Write or a single unambiguous Edit against a pinned
+implementation base. Read only verified indexed prefixes, up to 32 MiB per
+subject. Check the native session and response identity on the paired call
+before using the associated turn’s model or effort. A factor missing from
+either the tool-use fragment or the turn stays null. A disagreement prevents
+exact credit. Allow five seconds per lookup and 30 seconds of decoder work per
+collection. Queue unexamined work before retries.
+
+**Model estimate** requires one observed harness and model across all eligible
+writing sessions' turns in every relevant window. A completed unlinked Codex
+FileChange can qualify when its indexed source carries the current extractor
+stamp and the validated decoder pin. Set aside an unknown exec attempt only for one
+strictly contained completion with the same complete normalized path set,
+no overlapping contender and no command evidence in either table or the call.
+The completion supplies no byte proof. Other unknown attempts block inference.
+
+Each run clears published credit before changing inputs. A complete run
+rechecks the evidence and publishes both answers with the success marker.
+Verified byte proof can survive raw expiry while the indexed span and its
+supporting facts still agree. The private cache is rebuildable. A partial or
+interrupted run leaves both answers unknown until a complete refresh.
+
 ## Read the evidence class
 
 | Class | What it establishes | Limit |

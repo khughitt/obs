@@ -133,7 +133,9 @@ def record_bytes(records, task_id):
         return None
 
 
-REVIEW_INPUT = re.compile(r"(?:(?:review|round)-(?:spec|plan|impl)-[1-9]\d*\.json|notes-[0-9a-f]{64}\.notes)")
+REVIEW_INPUT = re.compile(
+    r"(?:review-(?:spec|plan|impl)-[1-9]\d*(?:-decisions-[1-9]\d*)?\.json"
+    r"|round-(?:spec|plan|impl)-[1-9]\d*\.json|notes-[0-9a-f]{64}\.notes)")
 
 
 def review_inputs(records, task_id):
