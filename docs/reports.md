@@ -170,7 +170,7 @@ configured obs time zone (then TZ, then the host zone). `--since` retains the
 shared parser and its UTC-midnight bound: `14d` is the date fourteen days before
 the parser's current date, not an exact fourteen-local-date window. The payload
 states resolved bounds and zone. Its `window` also carries `project` (null for
-all projects), `harness` (null for both supported harnesses), and
+all projects), `harness` (null for all harnesses), and
 `unresolved_project` (true selects unresolved projects instead of all projects).
 These selection keys are present in JSON and the full text Window header even
 when the selection has no sessions. `--bucket day|week` defaults to day; weeks start
@@ -673,5 +673,5 @@ declarations to run. As described
 for Antigravity above, `cache`, `cost` and `profile` expose declared-absent counters
 as null rather than `0`, and `calibration` excludes harnesses whose thinking counter
 is unrecorded; normalized coverage keys, recorded-counter arithmetic and
-shared-response policy remain unchanged, and Codex keeps explicit native
-declarations until its separate decoder migration.
+shared-response policy remain unchanged. Codex also uses the pinned decoder's
+declarations.
