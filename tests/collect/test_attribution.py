@@ -170,6 +170,40 @@ class Attribution(unittest.TestCase):
             for measure in ("author", "model_estimate"):
                 self.assertEqual(result[measure], {"status": "unknown", "reason": "incomplete"})
 
+    def test_logical_worktree_root_precedes_relative_path(self):
+        git = GitFixture(self.root / "project")
+        (git.root / "file").write_text("old")
+        base = git.commit("base", "1700000000 +0000")
+        (git.root / "file").write_bytes(b"new\n")
+        commit = git.commit("edit", "1700000006 +0000")
+        storage = self.root / "storage"
+        checkout = storage / "branch"
+        git.run("worktree", "add", "--detach", str(checkout), commit)
+        (git.root / ".worktrees").symlink_to(storage)
+        logical = git.root / ".worktrees/branch"
+        comparison = dict(status="pinned", base=base, commit=commit,
+                          checkout_sha256=sha256(str(checkout).encode()).hexdigest())
+        self.detail.update(artifact="impl", comparison=comparison)
+        self.detail["revision"]["ref"] = {"tree": git.run("rev-parse", "HEAD^{tree}").strip()}
+        self.conn.execute("UPDATE task_events SET detail=? WHERE kind='review'", (json.dumps(self.detail),))
+        self.inputs = ({"demo": git.root}, {"demo": (git.root, "detached")},
+                       {"demo": [git.root, checkout]}, [self.root], AT+7000)
+        nested = logical / "unrelated"
+        nested.mkdir()
+        write(self.conn, str(nested / "file"), self.source)
+        before = self.refresh()
+        for key in ("author", "model_estimate"):
+            self.assertEqual(before[key]["reason"], "no-match")
+        nested.rename(logical / "old")
+        nested.symlink_to(".")
+        self.assertEqual(self.refresh(), before)
+        self.conn.execute("DELETE FROM tool_calls")
+        self.conn.execute("DELETE FROM file_writes")
+        write(self.conn, str(logical / "file"), self.source)
+        valid = self.refresh()
+        self.assertEqual(valid["author"]["status"], "observed")
+        self.assertEqual(valid["model_estimate"]["status"], "inferred")
+
     def test_removed_branch_and_checkout(self):
         git = GitFixture(self.root / "project")
         (git.root / "file").write_bytes(b"old\n")

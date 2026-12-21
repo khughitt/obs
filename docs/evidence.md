@@ -43,8 +43,10 @@ commit, covered tree and matching checkout. Count the entire projected delta
 of 1–64 regular file additions or content edits. An unsupported change withholds
 both answers. Use only projections matching the reviewed tree. When two match
 and the projected deltas differ, the original layout is uncertain and both
-answers stay unknown. Match the exact relative path under the verified checkout
-root, without following later links inside it. A historical implementation without a base stays unsupported.
+answers stay unknown. Select the physical checkout and its verified
+`.worktrees` alias from placement first. Append the exact relative path
+without resolving links inside that checkout. A historical implementation
+without a base stays unsupported.
 
 For each file follow the unique parent carrying the same blob until its
 introduction. A merge can carry an earlier edit from either side. Ties,
@@ -60,7 +62,9 @@ establish sole intellectual authorship. At the current decoder pin, byte proof
 supports Claude Code Write or a single unambiguous Edit against a pinned
 implementation base. Read only verified indexed prefixes, up to 32 MiB per
 subject. Check the native session and response identity on the paired call
-before using the associated turn’s model or effort. Allow five seconds per lookup and 30 seconds of decoder work per
+before using the associated turn’s model or effort. A factor missing from
+either the tool-use fragment or the turn stays null. A disagreement prevents
+exact credit. Allow five seconds per lookup and 30 seconds of decoder work per
 collection. Queue unexamined work before retries.
 
 **Model estimate** requires one observed harness and model across all eligible

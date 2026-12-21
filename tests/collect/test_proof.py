@@ -64,11 +64,36 @@ class Proof(unittest.TestCase):
         self.conn.execute("UPDATE tool_calls SET response_id='other'")
         self.assertEqual(self.observe()[0]["status"], "unknown")
         rows = [json.loads(line) for line in self.source.read_bytes().splitlines()]
-        rows[0]["requestId"] = "other"
+        rows[0].update(requestId="other", effort="low")
         self.replace_rows(rows)
         self.assertEqual(self.observe()[0]["effort"], "low")
         self.conn.execute("UPDATE tool_calls SET response_id='response'")
         self.assertEqual(self.observe()[0]["status"], "unknown")
+
+    def test_effort_on_tool_fragment(self):
+        from support.index_samples import index_sample
+        from support.dashboard_fixtures import add_task, add_event
+
+        self.conn = db.open_index(self.root / "native")
+        self.addCleanup(self.conn.close)
+        add_task(self.conn, TASK, "demo")
+        add_event(self.conn, TASK, 0, AT-2000, "start", f"{CLAUDE}:{SID}")
+        call, result = [json.loads(line) for line in self.source.read_bytes().splitlines()]
+        fragment = dict(call, uuid="fragment", message=dict(call["message"], content=[dict(type="text", text="ok")]))
+        for tool, later in [("low", "high"), ("high", "high"), (None, "high"), ("low", None)]:
+            with self.subTest(tool=tool, later=later):
+                rows = [dict(call, effort=tool), dict(fragment, effort=later), result]
+                self.source.write_text("".join(json.dumps(row) + "\n" for row in rows))
+                index_sample(self.conn, self.source, AT+500, store_origin="default", full=True)
+                self.assertEqual(self.conn.execute("SELECT effort FROM turns").fetchall(), [(later,)])
+                exact, estimate = self.observe()
+                self.assertEqual(estimate["status"], "inferred")
+                if tool and later and tool != later:
+                    self.assertEqual(exact, {"status": "unknown", "reason": "incomplete"})
+                else:
+                    self.assertEqual(exact["status"], "observed")
+                    self.assertEqual(exact["effort"], tool if later else None)
+                    self.assertEqual(exact["writes"][0]["result_line"], 3)
 
     def test_synthetic_call(self):
         rows = [json.loads(line) for line in self.source.read_bytes().splitlines()]

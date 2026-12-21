@@ -30,7 +30,7 @@ def _native_link(request, header, call, result):
     return all(row.get("sessionId") == session and row.get("agentId") == header["agent"] for row in (call, result))
 
 
-def _pair(request, items, header, native):
+def _pair(request, items, header, native, missing):
     if len(items) != 2:
         return "incomplete"
     call, result = items
@@ -42,9 +42,14 @@ def _pair(request, items, header, native):
             or call["line"] < 1 or result["line"] <= call["line"]
             or _millis(call) != request["start"] or _millis(result) != request["end"]):
         return "incomplete"
-    model = (call.get("model") or {}).get("value")
-    if model and request["model"] and model != request["model"]:
-        return "incomplete"
+    # A response may contain later text fragments. Attribute only factors
+    # shared by the tool-use fragment and its indexed turn.
+    factors = {"model": (call.get("model") or {}).get("value"), "effort": native[call["line"]].get("effort")}
+    for field, value in factors.items():
+        if value is None or request[field] is None:
+            missing.add(field)
+        elif value != request[field]:
+            return "incomplete"
     params = json.loads(call["text"])
     path = params["file_path"]
     if path != request["path"]:
@@ -78,7 +83,7 @@ def _worker(jobs):
     from harness_evidence.lines import decode, lines as source_lines
     from harness_evidence.records import Place, claude_read
 
-    lines = []
+    lines, missing = [], set()
     if sum(job["size"] for job in jobs) > LIMIT:
         return "incomplete"
     for job in jobs:
@@ -97,15 +102,15 @@ def _worker(jobs):
         needed = {item["line"] for req in job["requests"] for item in pairs[req["call"]]}
         native = {line.number: decode(line) for line in source_lines(raw, len(raw)) if line.number in needed}
         for request in job["requests"]:
-            answer = _pair(request, pairs[request["call"]], result.header, native)
+            answer = _pair(request, pairs[request["call"]], result.header, native, missing)
             if isinstance(answer, str):
                 return answer
             lines.append(answer)
-    return lines
+    return {"lines": lines, "missing": sorted(missing)}
 
 
 def verify(jobs, seconds):
-    """Return only line numbers or a closed reason. subprocess.run kills and reaps on timeout."""
+    """Return line numbers and missing factor names or a closed reason. subprocess.run kills and reaps on timeout."""
     if seconds <= 0.1:
         return "timeout"
     try:

@@ -26,7 +26,7 @@ def transcript(path, tool="Write", result=None, error=None, at=AT, **fields):
     block = dict(type="tool_result", tool_use_id="call", content=result)
     if error is not None:
         block.update(is_error=error)
-    rows = [dict(type="assistant", timestamp=stamp(at), sessionId=SID, uuid="one",
+    rows = [dict(type="assistant", timestamp=stamp(at), effort="high", sessionId=SID, uuid="one",
                  message=dict(id="response", model="m1", content=[dict(
                      type="tool_use", id="call", name=tool, input={**args, **fields})])),
             dict(type="user", timestamp=stamp(at+100), sessionId=SID, uuid="two", message=dict(content=[block]))]

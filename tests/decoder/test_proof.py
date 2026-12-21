@@ -27,10 +27,10 @@ class Verify(unittest.TestCase):
                     data = transcript(path, tool, result, error)
                     source.write_bytes(data+b"not indexed")
                     request = dict(call="call", response="response", parent=None, session=SID, tool=tool, path=path, start=AT, end=AT+100,
-                                   model="m1", digest=sha256(b"new\n").hexdigest(), base=base.hex() if base else None)
+                                   effort="high", model="m1", digest=sha256(b"new\n").hexdigest(), base=base.hex() if base else None)
                     job = dict(path=str(source), size=len(data), digest=sha256(data).hexdigest(), requests=[request])
                     answer = proof.verify([job], 5)
-                    self.assertEqual(answer == [[1, 2]], ok, answer)
+                    self.assertEqual(answer == {"lines": [[1, 2]], "missing": []}, ok, answer)
 
     def test_timeout_reaps(self):
         import os

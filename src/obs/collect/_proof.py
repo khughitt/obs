@@ -92,7 +92,7 @@ def prepare(index, selections, commit, base, roots):
                 pointers.append((fid, len(job["requests"]), dict(path=target.path, sha256=target.digest,
                                                                  call=w["call_id"], span_sha256=job["digest"])))
             job["requests"].append(dict(call=w["call_id"], session=w["session_id"], tool=w["tool"],
-                                        response=w["response_id"], parent=w["parent_session"],
+                                        response=w["response_id"], parent=w["parent_session"], effort=label(w["effort"]),
                                         start=w["start"], end=w["start"] + w["duration_ms"],
                                         path=w["path"], model=label(w["model"]), digest=target.digest if final else None,
                                         base=target.base.hex() if final and w["tool"] == "Edit" and target.base else None))
@@ -120,8 +120,10 @@ def prepare(index, selections, commit, base, roots):
 def execute(plan, seconds):
     if not isinstance(plan, Proof):
         return plan
-    lines = proof.verify(plan.jobs, min(seconds, 5))
-    if isinstance(lines, str):
-        return unknown(lines)
-    return {**plan.result, "writes": [dict(item, call_line=lines[i][0], result_line=lines[i][1])
-                                    for i, item in plan.pointers]}
+    answer = proof.verify(plan.jobs, min(seconds, 5))
+    if isinstance(answer, str):
+        return unknown(answer)
+    lines = answer["lines"]
+    result = {**plan.result, **dict.fromkeys(answer["missing"])}
+    result["writes"] = [dict(item, call_line=lines[i][0], result_line=lines[i][1]) for i, item in plan.pointers]
+    return result

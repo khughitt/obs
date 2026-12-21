@@ -4,7 +4,6 @@ from collections import defaultdict
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-import os
 
 from obs.collect._subjects import Target, Unknown
 from obs.decoder import proof
@@ -97,6 +96,27 @@ def _canonical(canon, harness, session):
     return canon.get(key, key)
 
 
+def _checkout_roots(repository, digest, checkouts):
+    """Choose root spellings from trusted placement before looking at any write."""
+    if not digest:
+        return repository, {repository}
+    roots = {Path(path).resolve() for path in checkouts}
+    matches = [p for p in roots if sha256(str(p).encode()).hexdigest() == digest]
+    if len(matches) != 1:
+        raise Unknown("incomplete")
+    root, = matches
+    aliases = {root}
+    # A storage link can outlive a deleted checkout. Never resolve a descendant
+    # supplied by an indexed write, even when it points back to this same root.
+    logical = repository / ".worktrees"
+    storage = logical.resolve()
+    if root != repository and storage in root.parents:
+        alias = logical / root.relative_to(storage)
+        if alias.resolve() == root:
+            aliases.add(alias)
+    return root, aliases
+
+
 class Index:
     """One pass over path locators. Only load full operations for matching files."""
 
@@ -122,17 +142,16 @@ class Index:
         self.conn = conn
         self.canon = canon
         self.owners = owners
-        self.by_name = defaultdict(lambda: defaultdict(set))
+        self.files_by_path = defaultdict(set)
         self.calls = defaultdict(set)
         for path, file_id, harness, call in conn.execute("SELECT path,file_id,harness,call_id FROM file_writes"):
             if path and path.startswith("/"):
-                self.by_name[os.path.basename(path)][path].add(file_id)
+                self.files_by_path[path].add(file_id)
             self.calls[harness, call].add(file_id)
         self.loaded = set()
         self.operations = defaultdict(list)
         self.paths = defaultdict(list)
         self.turn_cache = {}
-        self.paths_resolved = {}
 
     def _load_file(self, file_id):
         if file_id in self.loaded:
@@ -169,37 +188,16 @@ class Index:
             self.turn_cache[session] = [(at, model) for _, at, model in found.values()]
         return self.turn_cache[session]
 
-    def _resolved(self, path):
-        if path not in self.paths_resolved:
-            try:
-                self.paths_resolved[path] = str(Path(path).resolve())
-            except (OSError, RuntimeError, ValueError):
-                self.paths_resolved[path] = None
-        return self.paths_resolved[path]
-
     def select(self, task, root, targets, digest=None, checkouts=()):
-        if digest:
-            roots = {str(Path(path).resolve()) for path in checkouts}
-            matches = [d for d in roots if sha256(d.encode()).hexdigest() == digest]
-            if len(matches) != 1:
-                raise Unknown("incomplete")
-            root = Path(matches[0])
+        root, placements = _checkout_roots(root, digest, checkouts)
         result = []
         for target in targets:
             scope = self.owners.scope(task, target.cutoff)
             absolute = str(root / target.path)
-            aliases = set()
-            for raw, files in self.by_name[os.path.basename(target.path)].items():
-                # Verify only the checkout alias. Today's links below it cannot rename an old write.
-                suffix = "/" + target.path
-                if not raw.endswith(suffix) or raw.startswith("//") or os.path.normpath(raw) != raw:
-                    continue
-                candidate = raw[:-len(suffix)] or "/"
-                if raw == absolute or (not Path(candidate).is_relative_to(root)
-                                       and self._resolved(candidate) == str(root)):
-                    aliases.add(raw)
-                    for file_id in files:
-                        self._load_file(file_id)
+            aliases = {str(placement / target.path) for placement in placements}
+            for raw in aliases:
+                for file_id in self.files_by_path.get(raw, ()):
+                    self._load_file(file_id)
             writes = []
             for raw in sorted(aliases):
                 for row in self.paths[raw]:
