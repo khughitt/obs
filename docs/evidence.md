@@ -41,13 +41,17 @@ Collection checks pinned review inputs even on unchanged tasks. Documents
 need an exact Git blob. Implementation reviews need a pinned base, reviewed
 commit, covered tree and matching checkout. Count the entire projected delta
 of 1–64 regular file additions or content edits. An unsupported change withholds
-both answers. A historical implementation without a base stays unsupported.
+both answers. Use only projections matching the reviewed tree. When two match
+and the projected deltas differ, the original layout is uncertain and both
+answers stay unknown. Match the exact relative path under the verified checkout
+root, without following later links inside it. A historical implementation without a base stays unsupported.
 
 For each file follow the unique parent carrying the same blob until its
 introduction. A merge can carry an earlier edit from either side. Ties,
 missing history and crossing into the base history withhold credit. Use the
 observed task claim at introduction. Exclude the opening and commit seconds,
-check every writer and require a unique eligible worker lineage. Unobserved
+check every writer and require a unique eligible worker lineage. A tied open
+and close or a competing attempt without a known end can prevent credit. Unobserved
 edits, incorrect Git clocks and missing local stores limit these observations.
 
 **Exact author** requires one session and successful writes reproducing all
@@ -55,12 +59,14 @@ reviewed bytes. This identifies a writer in the available evidence. It cannot
 establish sole intellectual authorship. At the current decoder pin, byte proof
 supports Claude Code Write or a single unambiguous Edit against a pinned
 implementation base. Read only verified indexed prefixes, up to 32 MiB per
-subject. Allow five seconds per lookup and 30 seconds of decoder work per
+subject. Check the native session and response identity on the paired call
+before using the associated turn’s model or effort. Allow five seconds per lookup and 30 seconds of decoder work per
 collection. Queue unexamined work before retries.
 
 **Model estimate** requires one observed harness and model across all eligible
 writing sessions' turns in every relevant window. A completed unlinked Codex
-FileChange can qualify. Set aside an unknown exec attempt only for one
+FileChange can qualify when its indexed source carries the current extractor
+stamp and the validated decoder pin. Set aside an unknown exec attempt only for one
 strictly contained completion with the same complete normalized path set,
 no overlapping contender and no command evidence in either table or the call.
 The completion supplies no byte proof. Other unknown attempts block inference.

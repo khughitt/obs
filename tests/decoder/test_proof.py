@@ -26,7 +26,7 @@ class Verify(unittest.TestCase):
                 with self.subTest(tool=tool, result=result, base=base, error=error):
                     data = transcript(path, tool, result, error)
                     source.write_bytes(data+b"not indexed")
-                    request = dict(call="call", session=SID, tool=tool, path=path, start=AT, end=AT+100,
+                    request = dict(call="call", response="response", parent=None, session=SID, tool=tool, path=path, start=AT, end=AT+100,
                                    model="m1", digest=sha256(b"new\n").hexdigest(), base=base.hex() if base else None)
                     job = dict(path=str(source), size=len(data), digest=sha256(data).hexdigest(), requests=[request])
                     answer = proof.verify([job], 5)

@@ -37,6 +37,24 @@ class Estimates(unittest.TestCase):
         self.assertEqual(exact["status"], "unknown")
         return _estimate.evaluate(index, selected)
 
+    def test_pin_of_original_completion(self):
+        current = db.extractor_stamp("codex")
+        for expiry in (None, AT+1000):
+            for stamp in ("", current.replace(db.DECODER_EXTRACTOR, "decoder:old"), current):
+                with self.subTest(expiry=expiry, stamp=stamp):
+                    self.conn.execute("UPDATE files SET missing_since_ms=?,extractors=?", (expiry, stamp))
+                    self.assertEqual(self.results()["status"], "inferred" if stamp == current else "unknown")
+        self.conn.execute("DELETE FROM file_writes WHERE call_id='patch'")
+        self.conn.execute("UPDATE files SET extractors=''")
+        self.assertEqual(self.results()["reason"], "incomplete")
+
+    def test_unbounded_sibling_without_call(self):
+        self.conn.execute("INSERT INTO file_writes VALUES (1,'codex',?,'rival',0,?,?,'unknown')",
+                          (SID, AT-50, str(self.root/"sibling")))
+        self.assertEqual(self.results()["reason"], "incomplete")
+        self.conn.execute("UPDATE file_writes SET call_id='exec-previous', status='ok' WHERE call_id='rival'")
+        self.assertEqual(self.results()["status"], "inferred")
+
     def test_command_rows(self):
         self.assertEqual(self.results(), dict(status="inferred", source="obs-write-window-v1", harness="codex",
                                               model="m1", includes_unlinked_changes=True))
@@ -99,6 +117,7 @@ class Estimates(unittest.TestCase):
     def test_two_writers_and_overlapping_calls(self):
         from support.dashboard_fixtures import add_file, add_session
         add_file(self.conn, 2, "codex")
+        self.conn.execute("UPDATE files SET extractors=? WHERE file_id=2", (db.extractor_stamp("codex"),))
         add_session(self.conn, 2, "codex", "child", "demo", AT-100, AT+500, parent=SID)
         add_turn(self.conn, 2, "codex", "child", "child-turn", 1, AT+200)
         self.conn.execute("INSERT INTO file_writes VALUES(2,'codex','child','exec-child',0,?,?,'ok')",

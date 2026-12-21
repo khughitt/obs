@@ -3,9 +3,7 @@
 import posixpath
 import sqlite3
 
-from obs.collect._writers import group_id
-from obs.decoder import proof
-from obs.index import db
+from obs.collect._writers import group_id, unlinked
 
 
 def unknown(reason):
@@ -13,6 +11,8 @@ def unknown(reason):
 
 
 def label(value):
+    if value == "<synthetic>":
+        return None
     return value if value and value.strip() and len(value.splitlines()) == 1 and not value.endswith(("\r", "\n")) else None
 
 
@@ -21,12 +21,6 @@ def completed(row):
             and row["result_bytes"] is not None and row["truncation"] in (None, "none")
             and not row["is_error"] and not row["interrupted"] and row["exit_code"] in (None, 0)
             and not row["failure_mode"])
-
-
-def unlinked(row):
-    return (db.DECODER_EXTRACTOR == f"decoder:{proof.PIN}" and not row["has_call"]
-            and row["harness"] == "codex" and row["status"] == "ok" and row["tool"] is None
-            and row["call_id"].startswith("exec-") and len(row["call_id"]) > 5)
 
 
 def eligible(index, selected, row):
@@ -74,6 +68,9 @@ def _shadow(index, attempt):
                 if min(at, other["start"]) <= end and (duration is None or duration < 0
                                                         or max(at, other["start"]) + duration >= start):
                     return False
+            elif at <= end and not unlinked(other):
+                # No linked interval and no verified completion time.
+                return False
             elif start <= at <= end:
                 if not start < at < end:
                     return False

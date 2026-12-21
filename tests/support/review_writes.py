@@ -37,6 +37,7 @@ def seed(conn, root, *, harness=CLAUDE, task=TASK, existing=False, at=AT):
     path = str(root / "file")
     source = root / (SID + ".jsonl")
     add_file(conn, 1, harness, str(source))
+    conn.execute("UPDATE files SET extractors=? WHERE file_id=1", (db.extractor_stamp(harness),))
     add_session(conn, 1, harness, SID, "demo", at-2000, at+5000)
     add_turn(conn, 1, harness, SID, "response", 1, at, effort="high")
     if not existing:

@@ -72,13 +72,14 @@ class Subjects:
             prefix, _, kind = label.partition(":")
             if prefix not in self.roots or prefix not in self.layouts or kind not in ("code", "records"):
                 raise Unknown("unavailable")
-            directory, layout = self.layouts[prefix]
+            directory, _ = self.layouts[prefix]
             root = self.roots[prefix] if kind == "code" else directory.resolve()
             if kind == "records":
                 root = next((p for p in (root, *root.parents) if (p / ".git").exists()), None)
                 if not root:
                     raise Unknown("unavailable")
-            self.repos[label] = Repository(root, layout)
+            # The current registry locates objects. Only the reviewed tree binds the historical projection.
+            self.repos[label] = Repository(root, None)
         return self.repos[label]
 
     def select(self, reading):

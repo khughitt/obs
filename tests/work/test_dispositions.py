@@ -44,3 +44,40 @@ class Readings(unittest.TestCase):
             found = read(data, texts)
             self.assertEqual(found["dispositions"], expected)
             self.assertIsNone(found["findings"][0]["disposition"])
+
+    def test_choice_in_force_and_recorder(self):
+        from obs.work import _dispositions
+
+        decision = dict(decider="user", options=[dict(id="A"), dict(id="B")])
+        record = dict(task="demo-000001", artifact=dict(kind="impl"), round=1,
+                      findings=[dict(id="N2", kind="decision", decision=decision, severity="important")])
+        review = dict(task=record["task"], kind="impl", round=1, record_sha256="f" * 64)
+        at = "2026-12-02T12:00:00Z"
+        human = dict(words="A", at=at, session="codex:fixture")
+        chosen = dict(type="decision", finding="N2", choice="A", human=human)
+        changed = dict(chosen, choice="B", human=dict(human, words="B"))
+        delegated = dict(type="decision", finding="N2", choice="B",
+                         delegated=dict(decider="agent", grant="fixture", at=at, session="codex:fixture"))
+        outcome = dict(type="disposition", finding="N2", outcome="decided", choice="A", why="chosen")
+        other = dict(outcome, choice="B")
+
+        def read(*sets, stamped=True):
+            files, notes = {}, ["review"]
+            recorder = dict(binding="call", harness="codex", source="fixture")
+            if stamped:
+                recorder["stamp"] = "codex/model"
+            for k, events in enumerate(sets, 1):
+                name = f"review-impl-1-decisions-{k}.json"
+                doc = dict(schema=1, kind="review-decisions", review=review, input_sha256="c"*64,
+                           recorded=dict(at=at, recorder=recorder), events=events)
+                notes.extend([f"attached: {name} (1 bytes)", _dispositions._note(doc, k)])
+                files[name] = json.dumps(doc).encode()
+            return _review_records.evidence(record, "f"*64, files, notes, 0)["dispositions"]
+
+        for sets in ([[chosen, other]], [[chosen], [other]], [[chosen], [delegated, other]],
+                     [[dict(chosen, choice=" A ")]]):
+            with self.subTest(sets=sets):
+                self.assertEqual(read(*sets), "conflict")
+        self.assertEqual(read([chosen, outcome], [changed, other]), "readable")
+        self.assertEqual(read([delegated], [chosen, outcome]), "readable")
+        self.assertEqual(read([chosen, outcome], stamped=False), "unknown")

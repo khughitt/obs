@@ -19,11 +19,23 @@ def _millis(item):
     return round(datetime.fromisoformat(item["at"]).timestamp() * 1000)
 
 
-def _pair(request, items):
+def _native_link(request, header, call, result):
+    # Match the pinned indexer's response identity on this exact tool-use line.
+    response = call.get("requestId") or call["message"].get("id")
+    if (header["identity_basis"] not in ("file_name", "session_id", "agent_id")
+            or header["session"] != request["session"] or header["parent"] != request["parent"]
+            or response != request["response"]):
+        return False
+    session = header["parent"] or header["session"]
+    return all(row.get("sessionId") == session and row.get("agentId") == header["agent"] for row in (call, result))
+
+
+def _pair(request, items, header, native):
     if len(items) != 2:
         return "incomplete"
     call, result = items
-    if ("copy" in call or "copy" in result or call["role"] != "tool_call" or result["role"] != "tool_output"
+    if (call.get("synthetic") or not _native_link(request, header, native[call["line"]], native[result["line"]])
+            or "copy" in call or "copy" in result or call["role"] != "tool_call" or result["role"] != "tool_output"
             or call["call"]["peer"] != result["ref"] or result["call"]["peer"] != call["ref"]
             or result["call"].get("is_error") or call["call"]["tool"] != request["tool"]
             or call["session"] != request["session"] or result["session"] != call["session"]
@@ -63,6 +75,7 @@ def _worker(jobs):
     if (root / "harness_evidence" / "REVISION").read_text().strip() != PIN:
         return "unavailable"
     sys.path.insert(0, str(root))
+    from harness_evidence.lines import decode, lines as source_lines
     from harness_evidence.records import Place, claude_read
 
     lines = []
@@ -81,8 +94,10 @@ def _worker(jobs):
         for item in result.records:
             if "call" in item and item.get("copy") != "request_blob":
                 pairs[item["call"]["id"]].append(item)
+        needed = {item["line"] for req in job["requests"] for item in pairs[req["call"]]}
+        native = {line.number: decode(line) for line in source_lines(raw, len(raw)) if line.number in needed}
         for request in job["requests"]:
-            answer = _pair(request, pairs[request["call"]])
+            answer = _pair(request, pairs[request["call"]], result.header, native)
             if isinstance(answer, str):
                 return answer
             lines.append(answer)

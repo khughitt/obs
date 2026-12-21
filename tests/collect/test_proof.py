@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 from pathlib import Path
+import json
 import tempfile
 import unittest
 
@@ -9,7 +10,7 @@ from obs.collect import _proof, _estimate
 from obs.collect._subjects import Target
 from obs.collect._writers import Index
 from obs.index import db
-from support.dashboard_fixtures import add_turn
+from support.dashboard_fixtures import add_call, add_turn
 from support.review_writes import AT, SID, CLAUDE, TASK, seed, write
 
 
@@ -44,6 +45,58 @@ class Proof(unittest.TestCase):
         add_turn(self.conn, 1, CLAUDE, SID, "later", 2, AT+200, model="other")
         self.assertEqual(self.observe(), (observed, {"status": "unknown", "reason": "ambiguous"}))
         self.assertTrue(all(result["status"] == "unknown" for result in self.observe(b"old")))
+
+    def replace_rows(self, rows):
+        data = b"".join(json.dumps(row).encode() + b"\n" for row in rows)
+        self.source.write_bytes(data)
+        self.conn.execute("UPDATE files SET size=?,byte_offset=?,span_sha256=?",
+                          (len(data), len(data), sha256(data).hexdigest()))
+
+    def test_native_session(self):
+        rows = [json.loads(line) for line in self.source.read_bytes().splitlines()]
+        for row in rows:
+            row["sessionId"] = "d" + SID[1:]
+        self.replace_rows(rows)
+        self.assertEqual(self.observe()[0]["status"], "unknown")
+
+    def test_native_response(self):
+        add_turn(self.conn, 1, CLAUDE, SID, "other", 2, AT+200, effort="low")
+        self.conn.execute("UPDATE tool_calls SET response_id='other'")
+        self.assertEqual(self.observe()[0]["status"], "unknown")
+        rows = [json.loads(line) for line in self.source.read_bytes().splitlines()]
+        rows[0]["requestId"] = "other"
+        self.replace_rows(rows)
+        self.assertEqual(self.observe()[0]["effort"], "low")
+        self.conn.execute("UPDATE tool_calls SET response_id='response'")
+        self.assertEqual(self.observe()[0]["status"], "unknown")
+
+    def test_synthetic_call(self):
+        rows = [json.loads(line) for line in self.source.read_bytes().splitlines()]
+        rows[0]["message"]["model"] = "<synthetic>"
+        self.replace_rows(rows)
+        self.conn.execute("UPDATE turns SET model='<synthetic>'")
+        self.assertEqual(self.observe()[0]["status"], "unknown")
+
+    def test_unbounded_before_window(self):
+        add_call(self.conn, 1, CLAUDE, "other", "r", "earlier", AT-3000, "Write")
+        self.conn.execute("UPDATE tool_calls SET duration_ms=NULL,result_bytes=NULL WHERE call_id='earlier'")
+        self.conn.execute("INSERT INTO file_writes VALUES (1,?,'other','earlier',0,?,?,'unknown')",
+                          (CLAUDE, AT-3000, self.path))
+        for answer in self.observe():
+            self.assertEqual(answer, {"status": "unknown", "reason": "incomplete"})
+        self.conn.execute("UPDATE file_writes SET status='failed' WHERE call_id='earlier'")
+        self.assertEqual([a["status"] for a in self.observe()], ["observed", "inferred"])
+
+    def test_later_file_symlink(self):
+        other = self.root / "unrelated" / "file"
+        other.parent.mkdir()
+        self.conn.execute("DELETE FROM file_writes")
+        self.conn.execute("DELETE FROM tool_calls")
+        write(self.conn, str(other), self.source)
+        before = self.observe()
+        self.assertTrue(all(a["status"] == "unknown" for a in before))
+        other.symlink_to("../file")
+        self.assertEqual(self.observe(), before)
 
     def test_prefix_and_linkage(self):
         for sql in ["UPDATE files SET span_sha256='x'", "UPDATE files SET extractors='old'",

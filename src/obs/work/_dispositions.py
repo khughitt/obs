@@ -34,6 +34,9 @@ def stored(data, kind):
 
 def _decode(data):
     doc = stored(data, "decisions")
+    recorder = doc["recorded"]["recorder"]
+    if recorder["binding"] == "call" and "stamp" not in recorder:
+        raise ValueError("missing recorder stamp")
     for event in doc["events"]:
         actor = event.get("human") or event.get("delegated")
         if actor:
@@ -50,7 +53,7 @@ def _note(doc, number):
     return f"review decisions: {review['kind']} round {review['round']} set {number} — {labels}; by: {by}"
 
 
-def _valid(event, findings, kind):
+def _valid(event, findings, kind, decisions):
     if revision := event.get("revision"):
         if ("tree" in revision) != (kind == "impl"):
             return False
@@ -64,15 +67,18 @@ def _valid(event, findings, kind):
     finding = findings.get(event["finding"])
     if not finding or ("owner" in event and event["outcome"] != "deferred"):
         return False
+    current = decisions.get(event["finding"])
     if event["type"] == "disposition":
+        if current and "choice" in event and event["choice"] != current["choice"]:
+            return False
         return event["outcome"] != "decided" or finding["kind"] == "decision"
     if finding["kind"] != "decision" or "round" in delegated:
         return False
-    if delegated and finding["decision"]["decider"] != "user":
+    if delegated and (finding["decision"]["decider"] != "user" or current and "human" in current):
         return False
     words = (event.get("human") or delegated).get("words", "").strip()
     options = {item["id"] for item in finding["decision"].get("options", [])}
-    return words not in options or words == event["choice"].strip()
+    return words not in options or words == event["choice"]
 
 
 def _sets(record, digest, files, texts, start, duplicates):
@@ -89,7 +95,7 @@ def _sets(record, digest, files, texts, start, duplicates):
     numbers = notes.keys() | ledger.keys() | {m[1] for name in files if (m := pattern.fullmatch(name))}
     ordered = sorted(numbers, key=lambda k: (len(k), k))
     unknown = False
-    latest = {}
+    latest, decisions = {}, {}
     findings = {item["id"]: item for item in record["findings"]}
     last = start
     for expected, k in enumerate(ordered, 1):
@@ -116,9 +122,11 @@ def _sets(record, digest, files, texts, start, duplicates):
             return "conflict", {}
         source = {"name": name, "sha256": sha256(data).hexdigest()}
         for i, event in enumerate(doc["events"]):
-            if not _valid(event, findings, kind):
+            if not _valid(event, findings, kind, decisions):
                 return "conflict", {}
-            if event["type"] == "disposition":
+            if event["type"] == "decision":
+                decisions[event["finding"]] = event
+            elif event["type"] == "disposition":
                 latest[event["finding"]] = {key: event[key] for key in ("outcome", "owner", "revision")
                                             if key in event}
                 latest[event["finding"]]["source"] = {**source, "event": i}

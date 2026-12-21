@@ -92,6 +92,7 @@ def prepare(index, selections, commit, base, roots):
                 pointers.append((fid, len(job["requests"]), dict(path=target.path, sha256=target.digest,
                                                                  call=w["call_id"], span_sha256=job["digest"])))
             job["requests"].append(dict(call=w["call_id"], session=w["session_id"], tool=w["tool"],
+                                        response=w["response_id"], parent=w["parent_session"],
                                         start=w["start"], end=w["start"] + w["duration_ms"],
                                         path=w["path"], model=label(w["model"]), digest=target.digest if final else None,
                                         base=target.base.hex() if final and w["tool"] == "Edit" and target.base else None))

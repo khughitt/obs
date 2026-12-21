@@ -6,9 +6,10 @@ from hashlib import sha256
 from pathlib import Path
 import os
 
-from obs.outcomes import derive
-
 from obs.collect._subjects import Target, Unknown
+from obs.decoder import proof
+from obs.index import db
+from obs.outcomes import derive
 from obs.work import claims
 
 
@@ -25,14 +26,15 @@ class Ownership:
         self.parents = parents
         windows = claims.windows(events, commands, lambda _: now)
         self.held = claims.Holding(windows, {})
-        self.ties = set()
         starts = defaultdict(set)
+        closes = set()
         for event in events:
+            key = event["task_id"], event["at_ms"] // 1000
             if event["kind"] in ("start", "resume"):
-                key = event["task_id"], event["at_ms"] // 1000
                 starts[key].add(event["session_key"])
-                if len(starts[key]) > 1:
-                    self.ties.add(key)
+            elif event["kind"] in ("park", "close"):
+                closes.add(key)
+        self.ties = {k for k, holders in starts.items() if len(holders) > 1 or k in closes}
 
     def scope(self, task, cutoff):
         found = [w for w in self.held.by_task.get(task, ())
@@ -77,6 +79,13 @@ def _rows(conn, sql, args=()):
     columns = [col[0] for col in cursor.description]
     for row in cursor:
         yield dict(zip(columns, row))
+
+
+def unlinked(row):
+    return (db.DECODER_EXTRACTOR == f"decoder:{proof.PIN}"
+            and row["extractors"] == db.extractor_stamp("codex") and not row["has_call"]
+            and row["harness"] == "codex" and row["status"] == "ok" and row["tool"] is None
+            and row["call_id"].startswith("exec-") and len(row["call_id"]) > 5)
 
 
 def group_id(write):
@@ -132,9 +141,11 @@ class Index:
                 SELECT w.*, c.at_ms AS start, c.tool, c.response_id, c.result_bytes, c.duration_ms, c.is_error,
                        c.interrupted, c.exit_code, c.truncation, c.command_count, c.failure_mode,
                        EXISTS(SELECT 1 FROM tool_calls x WHERE x.file_id=w.file_id AND x.call_id=w.call_id) AS has_call,
-                       t.model, t.effort
+                       t.model, t.effort, f.extractors, s.parent_session
                 FROM file_writes w LEFT JOIN tool_calls c USING(file_id,harness,session_id,call_id)
+                LEFT JOIN sessions s USING(file_id,harness,session_id)
                 LEFT JOIN turns t USING(file_id,harness,session_id,response_id)
+                LEFT JOIN files f ON f.file_id=w.file_id
                 WHERE w.file_id=? ORDER BY w.call_id,w.seq""", (file_id,)):
             row["session"] = _canonical(self.canon, row["harness"], row["session_id"])
             row["duplicate"] = len(self.calls[row["harness"], row["call_id"]]) > 1
@@ -179,7 +190,13 @@ class Index:
             absolute = str(root / target.path)
             aliases = set()
             for raw, files in self.by_name[os.path.basename(target.path)].items():
-                if raw == absolute or self._resolved(raw) == absolute:
+                # Verify only the checkout alias. Today's links below it cannot rename an old write.
+                suffix = "/" + target.path
+                if not raw.endswith(suffix) or raw.startswith("//") or os.path.normpath(raw) != raw:
+                    continue
+                candidate = raw[:-len(suffix)] or "/"
+                if raw == absolute or (not Path(candidate).is_relative_to(root)
+                                       and self._resolved(candidate) == str(root)):
                     aliases.add(raw)
                     for file_id in files:
                         self._load_file(file_id)
@@ -191,7 +208,8 @@ class Index:
                     at = row["at_ms"]
                     start = row["start"] if row["start"] is not None else at
                     end = max(start + (row["duration_ms"] or 0), at)
-                    if min(start, at) < scope.cutoff and end >= scope.start:
+                    unbounded = (row["duration_ms"] is None or row["duration_ms"] < 0) and not unlinked(row)
+                    if min(start, at) < scope.cutoff and (unbounded or end >= scope.start):
                         writes.append(row)
             result.append(Selection(target, absolute, scope, tuple(writes)))
         return tuple(result)

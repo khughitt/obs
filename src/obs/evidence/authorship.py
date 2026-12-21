@@ -20,7 +20,7 @@ Both take `own`, the task's own recorded spec and plan paths, which are no imple
 work wherever they live."""
 
 VERSION = "authorship-v4"
-REVIEW_VERSION = "review-attribution-v1"
+REVIEW_VERSION = "review-attribution-v2"
 CLAIMS_VERSION = "claims-v4"
 EVIDENCE = ("write", "unresolved", "possible_writer")   # a participant's evidence, strongest first
 FACTORS = ("harness", "model", "effort")

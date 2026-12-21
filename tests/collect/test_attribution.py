@@ -150,6 +150,26 @@ class Attribution(unittest.TestCase):
             "addresses": 2, "overlap": 1, "Exact author": {"known": 1, "unknown": 1},
             "Model estimate": {"known": 1, "unknown": 1, "includes_unlinked_changes": 0}})
 
+    def test_layout_today_cannot_hide_an_old_deletion(self):
+        git = GitFixture(self.root / "project")
+        (git.root / "tasks").mkdir()
+        (git.root / "tasks/x").write_text("records")
+        base = git.commit("base", "1700000000 +0000")
+        (git.root / "tasks/x").unlink()
+        (git.root / "file").write_bytes(b"new\n")
+        commit = git.commit("reviewed", "1700000006 +0000")
+        comparison = dict(status="pinned", base=base, commit=commit,
+                          checkout_sha256=sha256(str(git.root).encode()).hexdigest())
+        self.detail.update(artifact="impl", comparison=comparison)
+        self.detail["revision"]["ref"] = {"tree": git.run("rev-parse", "HEAD^{tree}").strip()}
+        self.conn.execute("UPDATE task_events SET detail=? WHERE kind='review'", (json.dumps(self.detail),))
+        write(self.conn, str(git.root/"file"), self.source)
+        for layout in ("in-tree", "detached"):
+            self.inputs = ({"demo": git.root}, {"demo": (git.root, layout)}, {"demo": [git.root]}, [self.root], AT+7000)
+            result = self.refresh()
+            for measure in ("author", "model_estimate"):
+                self.assertEqual(result[measure], {"status": "unknown", "reason": "incomplete"})
+
     def test_removed_branch_and_checkout(self):
         git = GitFixture(self.root / "project")
         (git.root / "file").write_bytes(b"old\n")
@@ -184,6 +204,7 @@ class Attribution(unittest.TestCase):
         task = "demo-000002"
         add_task(self.conn, task, "demo")
         add_file(self.conn, 2, "codex")
+        self.conn.execute("UPDATE files SET extractors=? WHERE file_id=2", (db.extractor_stamp("codex"),))
         add_session(self.conn, 2, "codex", "worker", "demo", AT-500, AT+500)
         add_turn(self.conn, 2, "codex", "worker", "codex-response", 1, AT)
         add_event(self.conn, task, 0, AT-2000, "start", "codex:worker")

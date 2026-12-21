@@ -29,6 +29,15 @@ class Workers(unittest.TestCase):
         self.assertEqual(owners.scope("demo", 10000).holder, "new")
         self.assertEqual(owners.scope("demo", 16000).start, 14000)
 
+    def test_lifecycle_ties(self):
+        for close in ("park", "close"):
+            with self.subTest(close=close):
+                owners = Ownership([event(1000), event(1000, close)], {}, 6000)
+                with self.assertRaisesRegex(Unknown, "incomplete"):
+                    owners.scope("demo", 5000)
+        owners = Ownership([event(1000), event(1000), event(3000)], {}, 6000)
+        self.assertEqual(owners.scope("demo", 5000).start, 2000)
+
     def test_ambiguous_links_and_intervening_hold(self):
         events = [event(1000), event(2500, task="other"), event(2700, "close", task="other")]
         for parents in [{"child": {"holder", "rival"}}, {"child": {"holder"}, "holder": {"child"}}]:
