@@ -598,7 +598,7 @@ def _readings(conn, task_id):
 def review_evidence(conn, task_id):
     """Read the two independent measures and dispositions for each claimed address."""
     rows = [{"artifact": artifact, "round": n, "revision": detail.get("revision", {"status": "unknown"}),
-             "review_evidence": detail.get("review_evidence", {"status": "unknown"})}
+             "review_evidence": _current_evidence(detail)}
             for (artifact, n), detail in _readings(conn, task_id).items()]
     return {"task": task_id, "rounds": rows}
 
@@ -612,3 +612,30 @@ def review_revisions(conn, task_id):
         counts[revision["status"]] += 1
         rounds.append({"artifact": artifact, "round": n, "revision": revision})
     return {"task": task_id, "counts": counts, "rounds": rounds}
+
+
+def _current_evidence(detail):
+    result = detail.get("review_evidence", {"status": "unknown"})
+    if result["status"] == "bound" and detail.get("attribution_version") != authorship.REVIEW_VERSION:
+        pending = {"status": "unknown", "reason": "incomplete"}
+        return dict(result, author=pending, model_estimate=pending)
+    return result
+
+
+def review_coverage(rounds):
+    """Count each address once in each independent measure, with their intersection."""
+    total = observed = inferred = overlap = unlinked = 0
+    for row in rounds:
+        total += 1
+        evidence = row["review_evidence"]
+        author = evidence.get("author", {})
+        estimate = evidence.get("model_estimate", {})
+        exact = author.get("status") == "observed"
+        known = estimate.get("status") == "inferred"
+        observed += exact
+        inferred += known
+        overlap += exact and known
+        unlinked += known and estimate["includes_unlinked_changes"]
+    return {"addresses": total, "overlap": overlap,
+            "Exact author": {"known": observed, "unknown": total-observed},
+            "Model estimate": {"known": inferred, "unknown": total-inferred, "includes_unlinked_changes": unlinked}}

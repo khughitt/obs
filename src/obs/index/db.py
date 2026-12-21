@@ -213,6 +213,10 @@ CREATE TABLE IF NOT EXISTS task_records (
   due_ms INTEGER, source TEXT, lane INTEGER NOT NULL DEFAULT 0,
   root_status TEXT, depends TEXT NOT NULL DEFAULT '[]', defer_ms INTEGER,
   decayed INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS review_attribution (
+  task_id TEXT NOT NULL, artifact TEXT NOT NULL, round INTEGER NOT NULL, digest TEXT NOT NULL,
+  version TEXT NOT NULL, dependency TEXT, attempted INTEGER, result TEXT NOT NULL,
+  PRIMARY KEY (task_id,artifact,round,digest));
 CREATE TABLE IF NOT EXISTS task_events (
   task_id TEXT NOT NULL REFERENCES task_records(task_id), note_index INTEGER NOT NULL,
   at_ms INTEGER NOT NULL, kind TEXT NOT NULL, session_key TEXT, state TEXT, detail TEXT,

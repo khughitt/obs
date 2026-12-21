@@ -8,7 +8,7 @@ import sys
 import time
 
 from obs import decoder
-from obs.collect import _codex_relink
+from obs.collect import _attribution, _codex_relink
 from obs.harness import stores
 from obs.harness.index import IndexAdapter
 from obs.decoder.index import IndexClient
@@ -246,7 +246,7 @@ def _index_record(conn, env, now_ms, task_id, found, root, homes, failed_checkou
     counts["reread"] += 1
 
 
-def _index_tasks(conn, env, now_ms, checkouts):
+def _index_tasks(conn, env, now_ms, checkouts, *, registered=None):
     """Index the newest copy of every task across registered roots and their worktrees.
 
     A detached or linked project's records live in one directory, read from its root;
@@ -270,6 +270,8 @@ def _index_tasks(conn, env, now_ms, checkouts):
         print(f"tasks index failed: {reason.strip()}", file=sys.stderr)
         counts["failed"] = 1
         return counts
+    if registered is not None:
+        registered.update(layouts)
     homes = {roots[prefix]: layouts[prefix][0] for prefix in roots}
     failed_checkouts = {str(roots[prefix]) for prefix in warned}
     failed_prefixes = set(warned)
@@ -442,7 +444,9 @@ def _run(state_dir, env, harnesses, project, full, now_ms, clock, pairs, *,
     with lock.hold(state_dir):
         conn = db.open_index(Path(state_dir))
         try:
-            db.begin_run(conn, now_ms)
+            with db.transaction(conn):
+                _attribution.invalidate(conn)
+                db.begin_run(conn, now_ms)
             roots = registry.registry(env)
             checkouts = stores.worktrees(roots)
             stats = names.Stats()
@@ -565,7 +569,8 @@ def _run(state_dir, env, harnesses, project, full, now_ms, clock, pairs, *,
                                     nonhuman[origin] = nonhuman.get(origin, 0) + count
                         counts["nonhuman_user_events"] = nonhuman
                     report["files"][harness] = counts
-                report["tasks"] = _index_tasks(conn, env, now_ms, checkouts)
+                layouts = {}
+                report["tasks"] = _index_tasks(conn, env, now_ms, checkouts, registered=layouts)
                 report['tt'] = tt_runs.ingest(conn, env, now_ms, full=full)
                 selected = harnesses[0] if len(harnesses) == 1 else None
                 report['tt'].update(tt_runs.root_coverage(conn, project, selected))
@@ -602,9 +607,20 @@ def _run(state_dir, env, harnesses, project, full, now_ms, clock, pairs, *,
             report["skills"] = {"coverage": {h: "native" if declarations[h]["features"]["native_skill_events"] else "inferred" for h in harnesses}}
             complete = (set(harnesses) == set(stores.HARNESSES) and project is None and not pairs
                         and report["names"]["status"] == "ok")
+            readings = None
+            if complete and not report["tasks"]["held"]:
+                sources = stores.store_roots(env, discovered=discovered, harnesses=("claude-code",))
+                readings = _attribution.prepare(conn, roots, layouts, checkouts, sources["claude-code"], now_ms)
             # Verify owned decoder shutdown under the writer lock before publishing success.
             close_client()
-            db.finish_run(conn, now_ms, clock(), complete)
+            _finish(conn, readings, now_ms, clock(), complete)
             return report
         finally:
             conn.close()
+
+
+def _finish(conn, readings, started, finished, complete):
+    with db.transaction(conn):
+        if readings is not None:
+            _attribution.publish(conn, readings)
+        db.finish_run(conn, started, finished, complete)

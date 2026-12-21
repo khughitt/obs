@@ -1,0 +1,219 @@
+"""Publication follows a successful collection, independent of task freshness."""
+from hashlib import sha256
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from obs.collect import _attribution as attribution
+from obs.index import db
+from obs.outcomes import report
+from support.dashboard_fixtures import add_event, add_turn
+from support.git_fixture import GitFixture
+from support.review_writes import AT, CLAUDE, SID, TASK, seed, write
+
+
+class Attribution(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        git = GitFixture(self.root)
+        (self.root / "file").write_bytes(b"new\n")
+        commit = git.commit("introduction", "1700000006 +0000")
+        ref = dict(repository="demo:code", repo="code", path="file", commit=commit,
+                   blob=git.run("rev-parse", "HEAD:file").strip(), sha256=sha256(b"new\n").hexdigest())
+        self.state = self.root / "state"
+        self.conn = db.open_index(self.state)
+        self.addCleanup(self.conn.close)
+        self.path, self.source = seed(self.conn, self.root)
+        self.detail = dict(artifact="spec", round=1, revision=dict(status="bound", ref=ref,
+                           source=dict(sha256="a"*64)), review_evidence=dict(status="bound",
+                           dispositions="readable", findings=[]))
+        add_event(self.conn, TASK, 1, AT+4000, "review", detail=json.dumps(self.detail))
+        self.inputs = ({"demo": self.root}, {"demo": (self.root, "in-tree")},
+                       {"demo": [self.root]}, [self.root], AT+7000)
+
+    def evidence(self):
+        raw, = self.conn.execute("SELECT detail FROM task_events WHERE kind='review'").fetchone()
+        detail = json.loads(raw)
+        self.assertEqual(detail["revision"], self.detail["revision"])
+        self.assertEqual(detail["review_evidence"]["dispositions"], "readable")
+        return detail["review_evidence"]
+
+    def refresh(self):
+        attribution.invalidate(self.conn)
+        result = attribution.prepare(self.conn, *self.inputs)
+        with db.transaction(self.conn):
+            attribution.publish(self.conn, result)
+        return self.evidence()
+
+    def test_late_write(self):
+        self.assertEqual(self.refresh()["author"]["reason"], "no-match")
+        write(self.conn, self.path, self.source)
+        both = self.refresh()
+        self.assertEqual(both["author"]["status"], "observed")
+        self.assertEqual(both["model_estimate"]["status"], "inferred")
+        with patch("obs.collect._proof.execute", side_effect=AssertionError):
+            self.assertEqual(self.refresh(), both)
+            add_turn(self.conn, 1, CLAUDE, SID, "next", 2, AT+500, model="other")
+            changed = self.refresh()
+            self.assertEqual(changed["author"], both["author"])
+            self.assertEqual(changed["model_estimate"]["reason"], "ambiguous")
+        self.conn.execute("INSERT INTO file_writes VALUES(1,?,'rival','second',0,?,?,'ok')",
+                          (CLAUDE, AT+600, self.path))
+        self.assertEqual(self.refresh()["author"]["reason"], "incomplete")
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM review_attribution").fetchone(), (1,))
+
+    def test_invalidated_boundaries(self):
+        write(self.conn, self.path, self.source)
+        both = self.refresh()
+        attribution.invalidate(self.conn)
+        self.assertEqual(self.evidence()["author"]["reason"], "incomplete")
+        result = attribution.prepare(self.conn, *self.inputs)
+        self.assertEqual(self.evidence()["model_estimate"]["reason"], "incomplete")
+        from obs.collect import pipeline
+        db.begin_run(self.conn, AT)
+        with patch.object(db, "finish_run", side_effect=InterruptedError), self.assertRaises(InterruptedError):
+            pipeline._finish(self.conn, result, AT, AT+200, True)
+        self.assertEqual(self.evidence()["author"]["status"], "unknown")
+        with patch("obs.collect._proof.execute", side_effect=AssertionError):
+            self.assertEqual(self.refresh(), both)
+        self.source.unlink()
+        self.assertEqual(self.refresh(), both)
+        self.conn.execute("UPDATE review_attribution SET version='stale'")
+        self.assertEqual(self.refresh()["author"]["reason"], "unavailable")
+        self.conn.execute("UPDATE task_records SET missing_since_ms=1")
+        attribution.invalidate(self.conn)
+        attribution.publish(self.conn, attribution.prepare(self.conn, *self.inputs))
+        self.assertFalse(self.conn.execute("SELECT * FROM review_attribution").fetchall())
+
+    def test_changed_prefix_and_recovery(self):
+        write(self.conn, self.path, self.source)
+        both = self.refresh()
+        data = self.source.read_bytes()
+        self.source.write_bytes(data.replace(b"new", b"now"))
+        self.assertEqual(self.refresh()["author"]["status"], "unknown")
+        self.source.write_bytes(data)
+        self.assertEqual(self.refresh(), both)
+        self.conn.execute("UPDATE task_events SET at_ms=? WHERE kind='start'", (AT+100,))
+        self.assertEqual(self.refresh()["model_estimate"]["status"], "unknown")
+        self.assertEqual(self.evidence()["author"]["status"], "unknown")
+
+    def test_existing_schema_without_cache(self):
+        for _ in range(2):
+            self.conn.execute("DROP TABLE review_attribution")
+            with db.open_index(self.state) as writable:
+                self.assertEqual(writable.execute("PRAGMA user_version").fetchone(), (22,))
+                self.assertFalse(writable.execute("SELECT * FROM review_attribution").fetchall())
+            writable.close()
+
+    def test_budget_and_fairness(self):
+        write(self.conn, self.path, self.source)
+        for n in range(2, 9):
+            detail = dict(self.detail, round=n)
+            add_event(self.conn, TASK, n, AT+4000, "review", detail=json.dumps(detail))
+        # The last subject needs no decoder. Simulate seven distinct expensive proofs.
+        from obs.collect import _proof
+        original = _proof.prepare
+        def run():
+            def distinct(*args):
+                proof = original(*args)
+                proof.key = str(next(keys))
+                return proof if proof.key != "8" else {"status": "unknown", "reason": "unsupported"}
+            keys = iter(range(1, 9))
+            ticks = iter(range(0, 61, 5))
+            with patch.object(_proof, "prepare", distinct), patch.object(
+                    _proof, "execute", return_value={"status": "unknown", "reason": "timeout"}):
+                attribution.invalidate(self.conn)
+                readings = attribution.prepare(self.conn, *self.inputs, clock=lambda: next(ticks))
+                attribution.publish(self.conn, readings)
+                return readings
+        results = run()
+        self.assertEqual([r.result["author"]["reason"] for r in results], ["timeout"]*6+["incomplete", "unsupported"])
+        self.assertTrue(all(r.result["model_estimate"]["status"] == "inferred" for r in results))
+        self.assertEqual(run()[6].result["author"]["reason"], "timeout")
+        self.conn.execute("INSERT INTO file_writes VALUES(1,?,'other','second',0,?,?,'ok')", (CLAUDE, AT+300, self.path))
+        self.assertEqual(self.refresh()["model_estimate"]["reason"], "incomplete")
+
+    def test_share_and_coverage(self):
+        write(self.conn, self.path, self.source)
+        add_event(self.conn, TASK, 2, AT+4000, "review", detail=json.dumps(dict(self.detail, round=2)))
+        from obs.collect import _proof
+        with patch.object(_proof, "execute", wraps=_proof.execute) as decode:
+            self.refresh()
+            self.assertEqual(decode.call_count, 1)
+        item = {"review_evidence": self.evidence()}
+        rows = [item, {"review_evidence": {"status": "unknown"}}]
+        self.assertEqual(report.review_coverage(rows), {
+            "addresses": 2, "overlap": 1, "Exact author": {"known": 1, "unknown": 1},
+            "Model estimate": {"known": 1, "unknown": 1, "includes_unlinked_changes": 0}})
+
+    def test_removed_branch_and_checkout(self):
+        git = GitFixture(self.root / "project")
+        (git.root / "file").write_bytes(b"old\n")
+        base = git.commit("base", "1700000000 +0000")
+        checkout = git.root / ".worktrees/finished"
+        git.run("worktree", "add", "-b", "task", str(checkout))
+        (checkout / "file").write_bytes(b"new\n")
+        git.run("-C", str(checkout), "commit", "-am", "edit",
+                env={**git.env, "GIT_AUTHOR_DATE": "1700000006 +0000", "GIT_COMMITTER_DATE": "1700000006 +0000"})
+        commit = git.run("rev-parse", "task").strip()
+        tree = git.run("rev-parse", "task^{tree}").strip()
+        git.run("merge", "--ff-only", "task")
+        git.run("worktree", "remove", str(checkout))
+        git.run("branch", "-d", "task")
+        comparison = dict(status="pinned", base=base, commit=commit,
+                          checkout_sha256=sha256(str(checkout).encode()).hexdigest())
+        self.detail.update(artifact="impl", comparison=comparison)
+        self.detail["revision"]["ref"] = {"tree": tree}
+        self.conn.execute("UPDATE task_events SET detail=? WHERE kind='review'", (json.dumps(self.detail),))
+        write(self.conn, str(checkout/"file"), self.source, tool="Edit")
+        self.inputs = ({"demo": git.root}, {"demo": (git.root, "in-tree")},
+                       {"demo": [git.root]}, [self.root], AT+7000)
+        self.assertEqual(self.refresh()["author"]["reason"], "incomplete")
+        name = dict(prefix="demo", status="resolved", root=str(git.root), worktree=str(checkout))
+        self.conn.execute("INSERT INTO names VALUES(?,?,?)", (str(checkout), json.dumps(name), "demo"))
+        self.assertEqual(self.refresh()["author"]["base"], base)
+        self.assertEqual(self.evidence()["model_estimate"]["status"], "inferred")
+
+    def test_late_codex_sibling_with_timeout(self):
+        from support.dashboard_fixtures import add_file, add_session, add_task, add_call
+        write(self.conn, self.path, self.source)
+        task = "demo-000002"
+        add_task(self.conn, task, "demo")
+        add_file(self.conn, 2, "codex")
+        add_session(self.conn, 2, "codex", "worker", "demo", AT-500, AT+500)
+        add_turn(self.conn, 2, "codex", "worker", "codex-response", 1, AT)
+        add_event(self.conn, task, 0, AT-2000, "start", "codex:worker")
+        other = self.root/"other"
+        git = GitFixture(other)
+        (other / "file").write_bytes(b"new\n")
+        commit = git.commit("other", "1700000006 +0000")
+        detail = json.loads(json.dumps(self.detail))
+        detail["revision"]["ref"].update(repository="demo:records", repo="records", commit=commit)
+        add_event(self.conn, task, 1, AT+4000, "review", detail=json.dumps(detail))
+        add_call(self.conn, 2, "codex", "worker", "codex-response", "patch", AT, "exec")
+        self.conn.execute("UPDATE tool_calls SET duration_ms=100 WHERE file_id=2")
+        for i, path in enumerate([other/"file", other/"sibling"]):
+            for call, at, status in [("patch", AT, "unknown"), ("exec-a", AT+50, "ok")]:
+                self.conn.execute("INSERT INTO file_writes VALUES(2,'codex','worker',?,?,?,?,?)",
+                                  (call, i, at, str(path), status))
+        self.inputs[1]["demo"] = (other, "detached")
+
+        def run():
+            attribution.invalidate(self.conn)
+            ticks = iter((0, 5))
+            rows = attribution.prepare(self.conn, *self.inputs, budget=5, clock=lambda: next(ticks))
+            attribution.publish(self.conn, rows)
+            self.assertEqual(rows[0].result["author"]["reason"], "timeout")
+            self.assertEqual(rows[0].result["model_estimate"]["status"], "inferred")
+            return rows[1].result["model_estimate"]
+
+        with patch("obs.decoder.proof.verify", return_value="timeout"):
+            self.assertTrue(run()["includes_unlinked_changes"])
+            self.assertTrue(run()["includes_unlinked_changes"])
+            self.conn.execute("INSERT INTO file_writes VALUES(2,'codex','worker','exec-extra',0,?,?,'ok')",
+                              (AT+55, str(other/"sibling")))
+            self.assertEqual(run()["reason"], "incomplete")
