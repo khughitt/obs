@@ -117,14 +117,6 @@ def _checkout_roots(repository, digest, checkouts):
     return root, aliases
 
 
-def _unmapped_checkout(relative, root):
-    """Could a lost .worktrees link have mapped this entire spelling to root?"""
-    if not relative.is_relative_to(".worktrees"):
-        return False
-    suffix = relative.relative_to(".worktrees").parts
-    return bool(suffix) and root.parts[-len(suffix):] == suffix
-
-
 class _Aliases:
     """Recover the checkout prefix of a recorded path, without resolving its relative part."""
 
@@ -155,30 +147,46 @@ class _Aliases:
         recorded = self.recorded.get(candidate, set())
         if candidate in placements:
             return True if not recorded or recorded == {root} else None
-        # Stop even at a different checkout. A resolver refresh can report a
-        # link inside it as the target root, losing part of the relative path.
-        for prefix in (*reversed(candidate.parents), candidate):
+        storage = None
+        for prefix in reversed(candidate.parents):
+            if prefix == storage:
+                continue
             actual = self._resolve(prefix)
             known = self.recorded.get(prefix, set())
-            if actual == root or root in known:
-                if prefix != candidate:
-                    return False
-                return True if actual == root and recorded == {root} else None
-            if actual == repository or repository in known:
-                relative = candidate.relative_to(prefix)
-                if repository / relative not in placements:
-                    # Once storage is unlinked, even a fresh resolver answer
-                    # can identify only the project. Keep possible competitors.
-                    if _unmapped_checkout(relative, root):
+            # Project the storage link alone. Resolving the rest would let a
+            # link inside a sibling shorten the original relative path.
+            anchor = prefix
+            if storage is not None and (physical := self._resolve(storage)) is not None:
+                anchor = physical / prefix.relative_to(storage)
+            if anchor not in boundaries and actual not in boundaries and not known:
+                continue
+            relative = candidate.relative_to(prefix)
+            if storage is None and root != repository and (actual == repository or repository in known):
+                if repository / relative in placements:
+                    if actual != repository or (known and known != {repository}):
                         return None
-                    return False
-                if actual != repository or (known and known != {repository}):
+                    if recorded:
+                        return True if recorded == {root} else None
+                    return True if known == {repository} else None
+                if relative.is_relative_to(".worktrees"):
+                    storage = prefix / ".worktrees"
+                    continue
+            # A lexical boundary fixes the entire relative path. An alias,
+            # however, can move independently of a recorded file placement.
+            if anchor not in boundaries and root in recorded:
+                if ".worktrees" in relative.parts or self._resolve(candidate) != root:
                     return None
-                if recorded:
-                    return True if recorded == {root} else None
-                return True if known == {repository} else None
-            if prefix in boundaries or actual in boundaries or known:
-                return False
+            return False
+        actual = self._resolve(candidate)
+        if storage is not None:
+            # A missing mapping or an alternate name is evidence of a
+            # possible competitor, insufficient to credit a sole writer.
+            suffix = candidate.relative_to(storage).parts
+            if suffix and root.parts[-len(suffix):] == suffix:
+                return None
+            return None if root in recorded or actual == root else False
+        if actual == root or root in recorded:
+            return True if actual == root and recorded == {root} else None
         return False
 
 
@@ -259,8 +267,8 @@ class Index:
 
     def select(self, task, root, targets, digest=None, checkouts=()):
         repository = root
-        boundaries = self.boundaries.union(checkouts)
         root, placements = _checkout_roots(repository, digest, checkouts)
+        boundaries = self.boundaries.union(checkouts, {repository, root})
         result = []
         for target in targets:
             scope = self.owners.scope(task, target.cutoff)

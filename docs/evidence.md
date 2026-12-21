@@ -50,6 +50,9 @@ to verify each alias. Compare the exact relative path from the first
 known project or checkout boundary, even for a sibling checkout. Links
 inside it cannot shorten the relative path. If a storage link disappears,
 a matching logical checkout path under the project remains uncertain.
+Keep a recorded competing checkout when a project alias moves, even if
+only the directory entry was refreshed. An alternate checkout name
+under storage can block credit without proving authorship.
 A competing write with uncertain placement in the window prevents both
 kinds of credit.
 A historical implementation without a base stays unsupported.

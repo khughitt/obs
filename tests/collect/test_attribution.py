@@ -328,6 +328,92 @@ class Attribution(unittest.TestCase):
         self.conn.execute("UPDATE file_writes SET status='failed' WHERE call_id='rival'")
         self.assertEqual(self.refresh(), valid)
 
+    def competing_alias(self, checkout, alias, *directories):
+        physical = checkout / "file"
+        path = alias / "file"
+        self.assertTrue(path.samefile(physical))
+        found = self.resolve_paths(checkout, physical, path, *directories)
+        self.assertEqual(found[str(path)]["worktree"], str(checkout))
+        self.assertEqual(found[str(path)]["relpath"], "file")
+        write(self.conn, str(physical), self.source)
+        valid = self.refresh()
+        self.assertEqual(valid["author"]["status"], "observed")
+        self.assertEqual(valid["model_estimate"]["status"], "inferred")
+        self.rival(path)
+        return valid
+
+    def assert_unresolved(self):
+        result = self.refresh()
+        for key in ("author", "model_estimate"):
+            self.assertEqual(result[key], {"status": "unknown", "reason": "incomplete"})
+
+    def test_recorded_competitor_survives_moved_project_alias(self):
+        project, checkout, _ = self.linked_checkout()
+        sibling = checkout.parent / "sibling"
+        self.project_git.run("worktree", "add", "--detach", str(sibling), "HEAD")
+        self.inputs[2]["demo"].append(sibling)
+        link = self.root / "alias"
+        link.symlink_to(project)
+        alias = link / ".worktrees" / checkout.name
+        valid = self.competing_alias(checkout, alias)
+        self.assert_unresolved()
+        link.unlink()
+        self.assert_unresolved()
+        for target in (sibling, checkout, project):
+            with self.subTest(target=target):
+                link.symlink_to(target)
+                # The resolver cache still contains the original checkout,
+                # without a separate row for the project alias.
+                self.assert_unresolved()
+                self.resolve_paths(link)
+                self.assert_unresolved()
+                self.conn.execute("DELETE FROM names WHERE input=?", (str(link),))
+            link.unlink()
+        # A sibling can have the same storage link. Both the cached file
+        # placement and its current destination still name the reviewed tree.
+        (sibling / ".worktrees").symlink_to(checkout.parent)
+        link.symlink_to(sibling)
+        self.assertTrue((alias / "file").samefile(checkout / "file"))
+        self.assert_unresolved()
+        self.conn.execute("UPDATE file_writes SET status='failed' WHERE call_id='rival'")
+        self.assertEqual(self.refresh(), valid)
+
+    def test_recorded_checkout_alias_with_another_name(self):
+        _, checkout, logical = self.linked_checkout()
+        alias = logical.parent / "other-name"
+        alias.symlink_to(checkout)
+        valid = self.competing_alias(checkout, alias, alias)
+        with self.subTest("linked"):
+            self.assert_unresolved()
+        alias.unlink()
+        with self.subTest("removed"):
+            self.assert_unresolved()
+        alias.symlink_to(checkout)
+        self.conn.execute("UPDATE file_writes SET status='failed' WHERE call_id='rival'")
+        self.assertEqual(self.refresh(), valid)
+
+    def test_checkout_alias_under_a_storage_directory(self):
+        _, checkout, logical = self.linked_checkout()
+        group = logical.parent / "group"
+        group.mkdir()
+        alias = group / "renamed"
+        alias.symlink_to(checkout)
+        self.competing_alias(checkout, alias, alias)
+        self.assert_unresolved()
+        group.rename(group.with_name("saved"))
+        group.symlink_to(checkout)
+        self.assert_unresolved()
+
+    def test_recorded_competitor_survives_moved_parent_alias(self):
+        project, checkout, _ = self.linked_checkout()
+        link = self.root / "parent"
+        link.symlink_to(project.parent)
+        self.competing_alias(checkout, link / project.name / ".worktrees" / checkout.name)
+        self.assert_unresolved()
+        link.unlink()
+        link.symlink_to(project)
+        self.assert_unresolved()
+
     def test_competitor_via_verified_project_alias(self):
         project, checkout, logical = self.linked_checkout()
         home = self.root / "home"
