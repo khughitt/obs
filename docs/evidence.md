@@ -378,7 +378,7 @@ documentation does not establish any of those outcomes.
 
 `obs env show` reports one session's execution environment in four sections:
 `harness`, `instructions`, `tools` and `declared`. `obs env diff` groups a window's
-sessions by one component. [Operations](operations.md#execution-environment) covers
+sessions by one component. [Execution environment](environment.md) covers
 the commands, configuration and ledger. Every value is a leaf
 `{value, class, basis, at_ms, reason}`. A known value has the class `observed`,
 `claimed` or `inferred` and a null `reason`. An unknown value has class `unknown`, a
