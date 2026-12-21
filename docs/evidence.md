@@ -137,7 +137,6 @@ the decoder places elsewhere. The calibration roots an external Codex input at i
 parent directory so the decoder can place it. Spend reads normalized Codex index
 events and historical meters. The inventory in `tests/fixtures/codex_test_inventory.json`
 maps the original native parser cases to frozen mapper assertions and meter tests.
-The offline context-exposure study retired after it deferred live adoption.
 Codex keeps its own session-role rule: a later subagent fact turns a known
 top-level role into a subagent role, as Claude's does, rather than failing as a
 conflict.
