@@ -153,7 +153,7 @@ null too. `resolved_at` is when the resolution was published. The other values a
 
 | `resolution` | Meaning | `resolved_day` | `superseded_by` |
 | --- | --- | --- | --- |
-| `recovered` | The series had two evaluable days in a row back in range. For `zero-collapse`, any two nonzero days count. | The second of those days. | null |
+| `recovered` | The series had two evaluable days in a row back in range. For `zero-collapse`, any nonzero day counts as in range. | The second of those days. | null |
 | `acknowledged` | A configured break accounts for the change. | The break's day, or the detection day when the break came before the change was confirmed. | null |
 | `revised` | The evaluation no longer yields this episode, because the indexed evidence or the drift configuration changed. | null | The `id` of an open episode with the same series and detector, or null when there is none. |
 
