@@ -49,8 +49,8 @@ wrapper = "~/opt/wrapper/lib"
 
 Each directory and runtime path must be absolute after expanding a leading `~` or
 `~/` from `HOME`; `~user` is refused. An unknown key, a missing directory key, or a
-value of the wrong type is an error. A directory that does not exist at sampling time
-is an error. Without the table, `obs env sample` and `obs env stamp` fail with
+value of the wrong type is an error. A missing `bin_dirs` or `skill_dirs` directory
+errors. Without the table, `obs env sample` and `obs env stamp` fail with
 `not_configured` and `obs index` reports `environment: not_configured`. Each record
 carries `config_sha256`, the sha256 of the table as written.
 
@@ -121,13 +121,13 @@ Each line is one JSON record with `schema` 1, `kind` (`host_sample` or
 `session_stamp`), `host`, `observed_at_ms`, `sampler` (the obs checkout's `revision`
 and `dirty`), `config_sha256`, `declarations`, and either `results` (`tools`,
 `skills`, `declared`) or `same_as`. A host sample adds `reflog`; a stamp adds
-`session_key`, `path` and `cwd`. A line is invalid when any of these is missing or
-mistyped, down to each `results` entry (a tool or declared entry's `name`, `status`,
-`skipped`, `shadowed` and a found entry's winner with its `dir` and identity fields; a
-skill's `namespace`, `dir`, `name` and identity) and each reflog event (`checkout`,
-`new`, `at_s`, `message`). Readers skip an invalid line and report it as
-`damaged_line` with its offset, never truncating or repairing the file. Bytes after
-the last newline wait for a later read. A gap is the time between valid records.
+`session_key`, `path` and `cwd`. A line is invalid if any field above except
+`declarations` is missing or mistyped, down to each `results` entry (a tool or declared
+entry's `name`, `status`, `skipped`, `shadowed`, a found winner's `dir` and identity
+fields; a skill's `namespace`, `dir`, `name` and identity) and each reflog event
+(`checkout`, `new`, `at_s`, `message`). Readers skip invalid lines and report
+`damaged_line` with its offset, never truncating or repairing the file. Bytes after the
+last newline wait for a later read. A gap is the time between valid records.
 
 ## Index step
 

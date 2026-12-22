@@ -179,10 +179,10 @@ newer records cannot supply activity before the source clock.
 
 The resolver-map format records schema, registry fingerprint, home, per-input results
 and warnings; classification uses only that exact checked map, not live registry
-results. The pilot takes one median-size available activity file per harness and
-reports parity, coverage, size and timings. Run a small end-to-end check before a
-full study. The study compares H=2/4/8/12/16 over 60 complete UTC days and checkpoints
-verified per-threshold simulations; resumption keeps the study/resolver/baseline
+results. The pilot takes one median-size available activity file per study harness
+(`claude-code`, `codex`, `agy`), reporting parity, coverage, size and timings. Run a
+small check before a full study. The study compares H=2/4/8/12/16 over 60 UTC days and
+checkpoints verified per-threshold simulations; resumption keeps study/resolver/baseline
 bindings. Revision comparisons distinguish retained, dropped, added and unknown
 candidates, and report eligible residual hours rather than duplicating child time.
 

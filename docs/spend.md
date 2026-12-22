@@ -66,8 +66,7 @@ took 1.55 seconds. Payload mix and decoder startup affect individual reads.
   5 cycles) is stale, and so is an entry whose `measured_at` is older than that. A consumer
   reports both as stale and opens no new pause from them. A missing file or an unknown
   schema is likewise never a pause (spec E).
-- `harness` uses obs names (`claude-code`, `codex`); turn-pause maps `claude-code` to its
-  `claude`.
+- `harness` uses obs names (`claude-code`, `codex`), the same ids turn-pause uses.
 - `root_session` is the native root session id.
 - `measured_at` is when the producer last evaluated the tree, with expiry applied at that
   time. `value` is then a true lower bound of the tree's trailing `window_hours` (72 h) spend
@@ -76,7 +75,7 @@ took 1.55 seconds. Payload mix and decoder startup affect individual reads.
 - Only `value` against `threshold` trips: the trailing 72 h sum over the baseline's metric.
   `value_info` is the trailing `info_window_hours` (24 h) sum, published as context only. The
   threshold is the harness's K (5 for Claude Code, 3.5 for Codex) times the p99 of the 72 h
-  peaks; the baseline harness entry carries its `k`, `p99` and `p99_info`.
+  peaks; `spend-baseline.json`'s harness entry carries `k`, `p99` and `p99_info`.
 - `last_context_tokens` is the context tokens of the root session's latest counted response
   (0 when it has none), and `responses_last_hour` the root session's counted responses in the
   last hour. Both count only responses owned from files of the root session itself, not its
