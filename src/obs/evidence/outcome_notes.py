@@ -19,7 +19,8 @@ CONCERNS_RE = re.compile(r"concerns:\s*([a-z0-9]+-[0-9a-f]{6})\s+(defect|change|
 DISPOSITION_RE = re.compile(r"(important|minor)\s+(addressed|deferred)\s+\S[^,;]*")
 DISPOSITIONS = ("important_addressed", "important_deferred", "minor_addressed", "minor_deferred")
 # curate-docs notes (lore skills/curate-docs): a pass's review note, its resolution note
-# on the review task, and a confirmation on each reused owner task.
+# and the notes of the human's rulings on the review task, and a confirmation on each
+# reused owner task.
 TASK = r"[a-z0-9]+-[0-9a-f]{6}"
 DOC_REVIEW_RE = re.compile(r"curate-docs: rubric (v\d+); (.*); unresolved: (\d+)", re.S)
 DOC_COMMIT_RE = re.compile(r"(?:^|; )commit ([0-9a-f]{7,40})(?=[ ;]|$)")
@@ -30,6 +31,8 @@ DOC_POINTER_RE = re.compile(rf"->\s*{TASK}")
 DOC_POINTED_RE = re.compile(rf"(?:(?:stale|proposed|refined|mechanical): )?(.+?) -> ({TASK})", re.S)
 DOC_RESOLVED_RE = re.compile(rf"(.+?) -> ({TASK}) \((reused|filed)\)", re.S)
 DOC_DECISIONS_RE = re.compile(r"decision: (\d+) awaiting the human")
+DOC_RULING_RE = re.compile(rf"curate-docs: ruling ({TASK}) at ([0-9a-f]{{7,40}}); (.+)", re.S)
+DOC_UNTASKED_RE = re.compile(r"(.+?) -> (declined|answered)", re.S)
 DOC_CONFIRMS_RE = re.compile(rf"curate-docs: ({TASK}) at ([0-9a-f]{{7,40}}) confirms: \S.*", re.S)
 # A planned step child's verified gate whose review its parent's whole-branch review covers
 # (flows flow/gate-notes.md, "A deferred review"): no review, so no dispositions. Read by
@@ -206,11 +209,14 @@ def parse_dispositions(detail: str | None) -> dict | None:
 
 
 def parse_doc_review(text: str) -> dict | None:
-    """A curate-docs note as `{"form": "review" | "resolution" | "confirmation", ...}`.
+    """A curate-docs note as `{"form": "review" | "resolution" | "ruling" | "confirmation", ...}`.
     A finding's owner is the task that resolves it; the resolution note names one per
     finding, and a rubric v1 review note may too (the pilot backfills, the only review
-    notes that do). A finding whose text holds another pointer, a v1 segment that points
-    at a task but does not parse, or any unrecognized resolution item makes the note None."""
+    notes that do). A ruling note counts its items by what the human's ruling led to
+    (`tasked`, `declined`, `answered`), and its `findings` are the tasked ones. A finding
+    whose text holds another pointer, a v1 segment that points at a task but does not
+    parse, a ruling item whose text holds an arrow, or any unrecognized resolution or
+    ruling item makes the note None."""
     text = text.strip()
     if text.startswith("curate-docs: resolution;"):
         findings, decisions = [], None
@@ -227,6 +233,21 @@ def parse_doc_review(text: str) -> dict | None:
             else:
                 return None
         return {"form": "resolution", "decisions": decisions, "findings": findings}
+    ruling = DOC_RULING_RE.fullmatch(text)
+    if ruling is not None:
+        findings, untasked = [], {"declined": 0, "answered": 0}
+        for item in ruling.group(3).split("; "):
+            item = item.strip()
+            tasked, closed = DOC_RESOLVED_RE.fullmatch(item), DOC_UNTASKED_RE.fullmatch(item)
+            parsed = tasked or closed
+            if parsed is None or "->" in parsed.group(1):
+                return None
+            if tasked is not None:
+                findings.append({"text": tasked.group(1), "owner": tasked.group(2), "action": tasked.group(3)})
+            else:
+                untasked[closed.group(2)] += 1
+        return {"form": "ruling", "review": ruling.group(1), "commit": ruling.group(2),
+                "tasked": len(findings), **untasked, "findings": findings}
     confirms = DOC_CONFIRMS_RE.fullmatch(text)
     if confirms is not None:
         return {"form": "confirmation", "review": confirms.group(1), "commit": confirms.group(2)}
