@@ -32,6 +32,33 @@ producer leaves the file visibly aging. Field names are obs's choice within spec
 
 Other files in the state directory: `spend-baseline.json`, `spend-state.json` and `spend.lock`.
 
+Times are UTC milliseconds. The fields below are those the shape does not explain; the
+[reader rules](#reader-rules) cover the rest.
+
+| Field | Meaning |
+| --- | --- |
+| `baseline.id`, `baseline.computed_at` | The baseline file in use. Both are null when there is none. |
+| `baseline.harnesses.*.state` | `ok`: usable. `insufficient`: too few trees to set a threshold. `stale`: older than the configured `baseline_max_age_days`. `missing`: no entry for the harness. |
+| `baseline.harnesses.*.threshold` | The trip value in tokens. Null when `missing` or `insufficient`; a `stale` entry keeps the value it had. |
+| `baseline.harnesses.*.trees` | Trees the baseline was computed from; null when `missing`. |
+| `credits` | One entry per Codex home with a credit sample in the last 25 hours, so it can be empty. |
+| `credits.*.balance` | The lowest balance at the latest moment with a balance sample, which can be before `sampled_at`; null without balance samples. |
+| `credits.*.drawn_24h` | Credits drawn in 24 hours; null without a balance sample in the hour before that window, such as after a quiet day. |
+| `credits.*.weekly_used_percent` | Share of the weekly allowance used; null without weekly samples. |
+| `credits.*.sampled_at` | Time of the latest sample. |
+| `credits.*.coverage` | `unknown` exactly when `drawn_24h` is null, otherwise `ok`. |
+| `coverage.files_seen` | Files discovery listed this cycle. |
+| `coverage.files_unfinished` | Listed files not read to their end this cycle, never-read ones included. |
+| `coverage.trees_unfinished` | Sorted roots of the trees whose measurement is not complete. |
+| `trees[].metric` | Always `tokens`. |
+| `trees[].ratio` | `value` divided by `threshold`. |
+| `trees[].children` | Distinct sessions in the tree other than the root. |
+| `trees[].observed_at` | Null while one of the tree's files has never been read. |
+| `trees[].credits_drawn_24h` | The `drawn_24h` of the tree's `codex_home` as of `measured_at`: the whole home's draw, not the tree's. Null when `codex_home` is null, the home had no `credits` entry or its `drawn_24h` was null. An entry not measured this cycle keeps its last value. |
+
+obs's own reader adds a `stale` flag to the file and to each entry in `trees`. For a missing or unreadable file it returns the
+same keys with `baseline` and `coverage` null, `credits` empty and `trees` empty.
+
 ## Live reader budget
 
 The producer discovers Claude Code and Codex files modified in the last 72 hours in one
@@ -43,9 +70,7 @@ spend. The ordinary index still verifies the prefix. Replay requests historical
 credit samples through the decoder's meters profile.
 
 The default `codex_s_per_mb` is 0.155 seconds per MiB before the admission factor of
-2. On 2026-11-24, fresh reads of 12 recent rollouts totalling 16.03 MiB took 2.49
-seconds through one live reader on the calibration host. Discovery of 670 files
-took 1.55 seconds. Payload mix and decoder startup affect individual reads.
+2. Payload mix and decoder startup affect individual reads.
 
 ## Reader rules
 

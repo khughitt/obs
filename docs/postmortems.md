@@ -1,8 +1,10 @@
 # Task activity and post-mortem profiles
 
-Type: guide, data model; document types 1. This covers profile schema 1, activity
-method 2, filing configuration schema 1 and obs-postmortem/1 trigger metadata.
-Private study procedures use the same activity method. Related:
+Type: guide, data model; document types 1. This covers profile schema 1,
+`obs postmortem` output schema 1, activity method 2, filing configuration schema 1 and
+obs-postmortem/1 trigger metadata. It also covers three private files, each schema 1:
+postmortem-results records, `resolver-map.json` and `audit.json`. Private study
+procedures use the same activity method. Related:
 [evidence](evidence.md), [reports](reports.md) and [operations](operations.md).
 
 ## Read one task profile
@@ -31,6 +33,29 @@ borrow the identity of an older complete run.
 | registry_fingerprint, source_anchors | Resolver basis and bounded file-offset source references. |
 | responses, tests, rounds, tool_leads | Existing response ownership; distinct tt invocations; recorded/inferred reviews and global unplaced counts; bounded timing leads. |
 | optional_studies | Unavailable fast/full comparison, repetition by round, revision-linked runtime and model/tool-time studies. Static private tracker links are omitted. |
+
+`metrics` has `activity_estimate_hours`, `agent_hours`, `ordinary_activity_hours`,
+`off_task_hours`, `continuation_only_hours` and `eligible_activity_hours`. The
+[activity clock](#activity-clock-and-method-2) defines them. It also has `per_session`
+(`{session_key, activity_estimate_hours, eligible_activity_hours}` for each session),
+`shared_outside_scope_hours` (time shared with tasks outside the subtree) and
+`global_unassigned_hours` (time in the whole snapshot that belongs to no task).
+
+Each entry in `windows` has:
+
+| Field | Meaning |
+| --- | --- |
+| `task_id`, `session_key` | The task and the session that held it. |
+| `open_ms`, `close_ms`, `evaluation_bound_ms` | When the window opened and closed (null while open), and where this reading of it stops. |
+| `open_note`, `close_note`, `basis` | The task notes that bound the window, and how it was derived. |
+| `attributed_hours`, `off_task_hours` | Activity credited to the window, and the part of it in off-task stretches. |
+| `longest_without_own_call_hours` | The longest credited time between calls about this task. |
+| `unknown_target_share` | Share of calls whose target is unknown; null without calls. |
+| `empty` | True when the window has neither activity nor source records. |
+| `last_task_event` | `{at_ms, kind, note_index, session_key}` of the task's last event before the bound, or null. |
+| `hours_since_last_task_event`, `missing_event_evidence` | Time from that event to the bound (null without one), and whether there is none. |
+| `longest_gap` | `{start_ms, end_ms, duration_ms, attributed_hours}` of the longest time between task events. |
+| `source_anchors` | Example source records, as described below. |
 
 Source examples show rows/shown/total/truncated (ordinarily up to 20); IDs and
 metrics remain exhaustive. No raw prompts, commands, outputs or source paths enter
@@ -104,6 +129,62 @@ hours, with no future completion. Global preflight failures have no task effects
 result exits 1 with retained earlier effects. Projects resolve/deduplicate aliases.
 No hook runs these commands, and file mode does not refresh the index or write config.
 
+### Command output (schema 1)
+
+Both modes print one object. Exit 0 means `complete` is true. File mode without
+configuration fails with `postmortem_failed` and prints no such object.
+
+| Field | Meaning |
+| --- | --- |
+| `schema`, `method_version` | Integers 1 and 2. |
+| `complete` | True when every project was evaluated in full. |
+| `mode` | `file` or `read_only`. |
+| `filing_enabled` | Whether filing configuration exists; `mode` says whether this run could file. |
+| `index_run`, `as_of_ms` | `{started_ms, finished_ms}` of the index run read, and the observation time. |
+| `diagnostics` | Holds `filing_disabled` when a read-only run finds no filing configuration; otherwise empty. |
+| `projects` | One entry per project, below. |
+
+A project entry has `project` (`<invalid-project>` for a selector that is not a valid
+prefix), its own `complete`, `diagnostics`, `index_run` and `as_of_ms`, then
+`activation_cutoff_ms`, `threshold_hours`, `simulated_cutoff` (true when no configured
+cutoff applied), `decisions` and `effects`. A project that fails early leaves out the
+cutoff, threshold and simulation fields, and one whose selector did not resolve also
+leaves out `as_of_ms`.
+
+Each entry in `decisions` covers one task:
+
+| Field | Meaning |
+| --- | --- |
+| `task_id`, `project`, `task_ids` | The task, its project and its whole subtree. |
+| `state` | See the next table. |
+| `ineligible_reason` | `lane`, `decayed`, `dropped`, `moved`, `generated_investigation`, `recurring`, `idea_without_windows`, `non_planned_parent`, or null. |
+| `as_of_ms`, `activation_cutoff_ms`, `threshold_hours`, `method_version` | The bounds and method used. |
+| the six `metrics` hours | The same measures as the profile, with `eligible_activity_hours` counted after the cutoff and earlier investigations. |
+| `per_session` | `{session_key, activity_estimate_hours, eligible_activity_hours}` per session. |
+| `initial_eligible_activity_hours` | Eligible hours before earlier investigations are taken off. |
+| `eligible_off_task_hours` | Hours that off-task stretches removed from the eligible time. |
+| `coverage_deductions` | Earlier investigations taken off, each `{investigation_id, source_task_id, activation_cutoff_ms, as_of_ms, deducted_activity_hours}`. |
+| `existing_investigation_ids` | Investigations this task already has. |
+| `threshold_crossed_ms`, `first_eligible_hour_ms`, `observation_hour_ms`, `catch_up_candidate` | When the threshold was crossed and seen; [below](#eligibility-and-coverage). |
+| `eligible_source_anchors`, `profile` | Only on `would_file`: example source records and the task's profile. |
+
+The first state that applies is the one reported:
+
+| `state` | Meaning |
+| --- | --- |
+| `unknown` | Evidence is missing or conflicting, or an earlier filing in this run stopped the project. Eligible hours are then null. |
+| `ineligible` | The task's kind or status rules it out; see `ineligible_reason`. |
+| `already_investigated` | The task has an investigation. |
+| `would_file` | Eligible activity is above the threshold. |
+| `covered` | It had eligible activity, all of it covered by earlier investigations. |
+| `below_limit` | Eligible activity is at or below the threshold. |
+
+Only file mode fills `effects`, with one entry per attempted task: `task_id`, `outcome`
+(`created`, `reused`, `unknown` or `error`) and `investigation_id` (null when there is
+none). `metadata` holds the investigation's trigger metadata when it is known,
+`fresh_updated` maps each rechecked task to its live `updated` time, once the add is
+confirmed. `error` explains `unknown` and `error`.
+
 ## Eligibility and coverage
 
 The trigger is ordinary-window activity after C, off-task exclusions and earlier
@@ -147,6 +228,12 @@ fails before creation. The single obs-postmortem/1 JSON fence requires exactly:
 | threshold_hours | Positive finite number, not Boolean. |
 | method_version | Integer 2. |
 
+A postmortem-results record (schema 1, one `<source-task-id>.json` per source task)
+holds `source`, `title`, `metadata`, `initial_body`, `initial_body_sha256`, `index_run`,
+`add_result` (null, or the `{id, source}` that `tasks add` returned) and `outcome`:
+`prepared` before the add, then `created`, `unknown` or `error`. `reused` is accepted
+when a record is read but never written. `error` is null or absent when there is none.
+
 Malformed/duplicate fields, unsupported methods and ambiguous/missing blocks leave
 coverage unknown. Before add, a private postmortem-results record preserves the
 original body/hash/metadata. After add, the filer checks the task returned by
@@ -177,8 +264,9 @@ changed code, copied state, hashes or resolver map on reuse. Older-schema full
 studies can refresh topology through live task reads and label that retrospectivity;
 newer records cannot supply activity before the source clock.
 
-The resolver-map format records schema, registry fingerprint, home, per-input results
-and warnings; classification uses only that exact checked map, not live registry
+`resolver-map.json` has exactly `schema` (1), `registry_fingerprint`, `home`, `results`
+(each input mapped to its resolver answer) and `warnings`. Its SHA-256 is kept in the
+study's `.postmortem-calibration.json`; classification uses only that exact checked map, not live registry
 results. The pilot takes one median-size available activity file per study harness
 (`claude-code`, `codex`, `agy`), reporting parity, coverage, size and timings. Run a
 small check before a full study. The study compares H=2/4/8/12/16 over 60 UTC days and
@@ -186,11 +274,13 @@ checkpoints verified per-threshold simulations; resumption keeps study/resolver/
 bindings. Revision comparisons distinguish retained, dropped, added and unknown
 candidates, and report eligible residual hours rather than duplicating child time.
 
-An audit selects one candidate H and binds its study hash, recommendation, records
-and named checks in schema-1 audit.json. Each analyst row repeats the exact candidate
-key, task, as-of and residual source anchors, then records attribution
-(confirmed/leakage/unresolved), investigation judgment (warranted/normal/uncertain)
-and evidence. Missing or mismatched judgments stay unresolved. Sampling is reproducible;
+An audit selects one candidate H. `audit.json` has `schema` (1), `study_sha256`,
+`threshold_hours` (2, 4, 8, 12 or 16), `records` and `named_checks` (a list). Each
+record repeats the candidate's exact `candidate_key`, `task_id`, `as_of_ms` and
+`source_anchors`, then gives `attribution` (`confirmed`, `leakage` or `unresolved`),
+`investigation` (`warranted`, `normal` or `uncertain`) and nonblank `evidence`. The
+resulting verdict is `unvalidated`, `blocked_attribution` or `ready_for_human_review`.
+Missing or mismatched judgments stay unresolved. Sampling is reproducible;
 small populations are covered fully, larger ones retain longest open windows and
 available strata with explicit gaps. Named historical/synthetic checks supplement it.
 

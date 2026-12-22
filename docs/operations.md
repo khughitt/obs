@@ -117,6 +117,20 @@ count it twice. A stale file schema or extractor stamp triggers a reparse of a
 present file. Each file's stamp combines shared versions with versions for its
 harness. Archive replay uses the same stamp for the original file's harness.
 
+A schema or decoder upgrade that reparses every transcript can outlast the hourly
+unit's 45-minute limit on a host that runs `obs-index.timer`. There, run
+`just obs-index-upgrade` from the ops checkout instead of waiting for the timer. It
+stops the timer, raises the limit to 90 minutes a pass (or `--timeout DURATION`) while
+it runs, then runs the index, drift and dashboard steps in order. A pass that times out
+is followed by another, up to six in all (`-n N`), only while `obs index-state --json`
+shows progress. Every exit path removes the raised limit and
+restores a timer that was active or enabled. To spread the work over separate slices,
+pass `-n 1 --keep-timer-stopped` to every slice but the last, so the timer does not
+fire between them, and finish with a plain run. The plain run restores the timer only
+when it is enabled; otherwise start it with `systemctl --user start obs-index.timer`.
+Follow a run with `journalctl --user -u obs-index.service -f`. The ops checkout's
+`docs/operations.md` holds the full procedure.
+
 Default transcript roots come from `hq homes --json` schema 1 on `PATH`, including
 declared work homes and Codex archives. A missing command, invalid registry, or missing
 declaration for a selected default harness fails discovery. The pinned decoder enumerates
@@ -135,8 +149,10 @@ An unchanged rollout keeps its existing rows. An extending rollout is decoded
 at its new location and keeps its file ID. For overrides, select both sibling
 roots named `sessions` and `archived_sessions`. Unproved moves and copies
 already indexed separately stay visible in the duplicate-thread count. The
-index summary also reports overlapping live responses. Session-ID lookup can find the archive path. Saved direct record references
-keep their original paths and can report them missing.
+index summary's `overlapping_live_sessions` counts pairs of live sessions that share at
+least one response ID; a pair sharing several responses counts once. Session-ID
+lookup can find the archive path. Saved direct record references keep their original
+paths and can report them missing.
 
 Repeatable replay pairs read an archive mirror using original logical paths,
 keeping file identity and missing marks. A live original wins and is skipped.

@@ -1,8 +1,9 @@
 # Eval records
 
-Type: guide, data model; document types 1. This describes obs's eval case format,
-verdict format, `eval-run` capture format, private verdict ledger, CLI commands
-and interpretive limits. Related: [Evidence ownership and limits](evidence.md)
+Type: guide, data model; document types 1. This describes three formats, `eval-case` 1,
+`eval-verdict` 1 and `eval-run` 1, with the private verdict ledger, the CLI commands
+and their interpretive limits. The JSON output of `obs eval check`, `record` and `list`
+is currently unversioned. Related: [Evidence ownership and limits](evidence.md)
 and [Operating obs](operations.md).
 
 ## Purpose
@@ -31,6 +32,20 @@ validated.
 | `expected` | Table. `type` is `boolean`, `choice` or `score`; `claim` is a nonempty string. `value` matches `type`: a boolean; one of `choices`; or a finite number (never a boolean, `nan` or `inf`). `choices` is required for `choice` (at least two distinct nonempty strings, never `"insufficient"`) and forbidden otherwise. `rubric` is required for `score` and optional otherwise. `reason` is an optional string. Score `value` is matched by equality. |
 | `judge` | Table. `kind` is `check`, `question` or `human`. `check` requires `command` and `pass` with optional `cwd`. `question` and `human` require `question`. |
 | `source` | Optional list of nonempty strings. |
+
+obs checks that the optional input keys and a check's `pass` and `cwd` are nonempty
+strings and does not interpret them. They tell whoever runs or reads the case what to
+use:
+
+| Key | Meaning |
+| --- | --- |
+| `inputs[].window` | The time span the input covers, such as `2026-09-30..2026-10-02` for a `query`. |
+| `inputs[].value` | The content or value the input supplies, when `ref` only names where it comes from. |
+| `inputs[].role` | The part this input plays in the case, when several inputs need telling apart. |
+| `inputs[].agent` | The agent within a `session` input that the case is about, such as one subagent. |
+| `inputs[].session_cwd` | The working directory that session ran in. |
+| `judge.pass` | What the command must do for the check to pass, in words, such as `prints "1 passed"`. |
+| `judge.cwd` | Where to run the command, in words, such as `flows checkout`. |
 
 Any unknown key at any level is an error. For a valid file, `obs eval check --json`
 computes:
@@ -78,8 +93,10 @@ promoted:
 
 ### Evidence references
 
-Each entry in `evidence.refs` carries `role` (`run`, `target` or `context`),
-`kind`, `ref`, and `sha256` (required for `file`, forbidden for all other kinds):
+Each entry in `evidence.refs` carries `role`, `kind`, `ref`, and `sha256` (required for
+`file`, forbidden for all other kinds). `role` is `run` for the judge's own execution,
+`target` for what was judged, or `context` for anything else the judgment used, such as
+a rubric, findings or the source of a recorded result. The kinds are:
 
 - `session`: qualified `<harness>:<id>` from the allowed harness set;
 - `file`: normalized absolute path to a regular, non-symlinked file with matching
@@ -155,6 +172,22 @@ take part in no comparison.
   version that had an answer.
 - `regression`: a `changed` ordered version where the previous answered version
   matched `expected.value` and this version does not.
+
+With `--json`, `lines` counts the ledger's verdicts before the filters apply. Each
+entry in `series` has `project`, `case` (the case ID), `digest`, `subject` (its name),
+`class` (the evidence class), `versions`, and `case_changed`, which is present (and
+true) only on a series marked `case changed`. Ordered versions come first, by date, then unordered
+ones, then the unknown version. Each has:
+
+| Field | Meaning |
+| --- | --- |
+| `version` | Sorted list of the version's strings, or null when unknown. |
+| `date` | The `version_at` its verdicts agree on, or null. A version that shares its date with another keeps it here but is unordered. |
+| `ordered` | Whether the version takes part in comparisons. |
+| `answer` | The latest answered value, or null when there is none. |
+| `matches` | Whether `answer` equals `expected.value`; null without an answer. |
+| `flags` | List of the flags above. |
+| `rows` | One entry per verdict: `answer` (`{"value": …}` or `{"insufficient": …}`), `matches`, `judge` (its identity), `judged_at` (or null) and `targets` (the `ref` of each reference with role `target`). |
 
 ## Limits
 

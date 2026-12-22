@@ -48,6 +48,44 @@ Evidence entries carry `class`, `source`, `at_ms` and `value`.
 Removal preconditions include ignored entries with unknown disposition, rather
 than treating caches as automatically disposable.
 
+### Project fields
+
+| `projects[]` field | Meaning |
+| --- | --- |
+| `prefix`, `code_root`, `records_root` | The project and its two checkouts. |
+| `comparison_ref`, `comparison_head` | The branch and commit resources are compared with. `comparison_ref` is null for a detached HEAD; both are null when Git could not be read. |
+| `first_parent_heads` | The commits on that branch's first-parent history. |
+| `coverage` | Booleans `git`, `tasks` and `claims`. False means at least one gap in that source was not tied to a single resource, such as one unreadable task record or a local branch that changed during collection; `diagnostics` names it. A gap tied to one worktree or branch leaves it true, except when the comparison checkout itself changes. |
+| `collection` | Counts `task_ids`, `task_copies`, `full_reads` and `failed_full_reads`, and milliseconds `full_read_ms` and `elapsed_ms`. |
+
+### Resource flags and status
+
+`resource.flags` has booleans `comparison`, `bare` and `detached`. `prunable` and
+`lock_reason` hold Git's own text, which can be empty, or null when the worktree is not
+prunable or not locked.
+
+`resource.status.state` is `known`, `unknown` or `not_applicable` (branches, bare
+worktrees and anything that is not a worktree). When it is known, `tracked`,
+`untracked` and `ignored` are sorted lists of paths and an empty list means none were
+seen; a rename lists both paths. Otherwise all three are null.
+
+### Open integrated tasks
+
+`open_integrated_tasks` lists a `doing` task with no children that is not a lane, that
+nobody claims, that has no worktree or branch left, and whose work is already in the
+comparison history. It needs full project coverage and stable, agreeing task copies, so
+a missing row is not proof when coverage is partial.
+
+| Field | Meaning |
+| --- | --- |
+| `project`, `task_id`, `status` | The task; `status` is `doing`. |
+| `assessment`, `confidence`, `finding`, `reasons` | Always `review`, `medium`, true and `["merged_work_task_open"]`. |
+| `witnesses` | Sorted full commit IDs that show it: commits with implementation files, made at or after the task's start and integrated after `last_lifecycle_ms`. |
+| `last_lifecycle_ms` | Time of the task's latest start, resume or park, in UTC milliseconds. A task without a clear one is not listed. |
+| `next_owner`, `next_action` | `task:<id>` and the suggested step. |
+
+### Assessments
+
 | Assessment | Meaning |
 | --- | --- |
 | active | Associated open work or a verified live claim uses the resource. |

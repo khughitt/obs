@@ -129,6 +129,37 @@ fields; a skill's `namespace`, `dir`, `name` and identity) and each reflog event
 `damaged_line` with its offset, never truncating or repairing the file. Bytes after the
 last newline wait for a later read. A gap is the time between valid records.
 
+`declarations` is `indexed` when the tool declarations could be read and `unavailable`
+when they could not. A tool or declared entry's `status` is `found` or `not_found`. A
+found entry's `winner` is an identity plus `dir`, the searched directory it was found
+in as written, and `resolved_dir`, the absolute directory, when that entry was empty or
+relative. Otherwise `winner` is null. `shadowed` lists later matches that could run.
+`skipped` lists every candidate that could not run, before or after the winner, each
+with a `reason`:
+
+| `reason` | Candidate |
+| --- | --- |
+| `dangling` | A link or path that leads nowhere. |
+| `unreadable` | It could not be examined, or is executable but not readable. |
+| `directory` | A directory. |
+| `not_executable` | Not a regular file, or without execute permission. |
+
+An identity's `kind` sets its other fields. The compared fields decide whether two
+records show the same thing. A record whose `kind` is not in this table, or that lacks a
+compared field, is damaged.
+
+| `kind` | Compared fields | Shown, never compared |
+| --- | --- | --- |
+| `checkout` | `project`, `location` (`main`, `worktree:<name>` or `submodule:<path>`), `head`, `dirty`, `diff_sha256` (null unless a tracked path changed) | `realpath`, `untracked_only` |
+| `file` | `realpath`, `sha256`, `size`, `mtime_ns`, `inode` | none |
+| `dir` | `realpath`, `content` (always `unfingerprinted`) | none |
+| `unknown` | `realpath`, `reason` | none |
+
+An unknown identity's `reason` is `dangling`, `missing`, `unreadable`, `no_head`,
+`unregistered_checkout`, `not_regular_file` or `wrapper_runtime_not_configured` (with a
+null `realpath`). A wrapper's winner can carry `runtime`, the identity of the program
+the wrapper starts.
+
 ## Index step
 
 Each `obs index` run, replay and filtered runs included, takes one host sample after

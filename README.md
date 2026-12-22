@@ -82,6 +82,7 @@ Shared extractor changes, including pinned decoder updates, reparse all harnesse
 | Index, replay, check readiness, inspect a session or reconcile findings | [Operating obs](docs/operations.md) |
 | Compare context, usage, task costs or test runs | [Reports](docs/reports.md) |
 | Measure outcomes, inspect review records or import follow-up judgments | [Outcome measures and review records](docs/outcomes.md) |
+| Read outcome report, override or candidate export JSON | [Outcome report data](docs/outcomes-data.md) |
 | Diagnose changes in measured values or extractor coverage | [Metric drift](docs/drift.md) |
 | Inspect worktrees, recorded custody and integration evidence | [Cleanup evidence](docs/cleanup.md) |
 | Build the static page or read CLI health | [Dashboard](docs/dashboard.md) |
@@ -92,6 +93,7 @@ Shared extractor changes, including pinned decoder updates, reparse all harnesse
 | Detect runaway agent spend or read the live spend signals | [Spend signals](docs/spend.md) and [operations](docs/operations.md#live-spend-signals) |
 | Investigate one task's recorded activity | [Task profiles and post-mortems](docs/postmortems.md) |
 | Validate or report a private Hyper/Pi trial snapshot | [Hyper/Pi trial evidence](docs/hyper-pi-trial.md) |
+| Write or check a trial snapshot, or read the trial report's JSON | [Hyper/Pi trial data](docs/hyper-pi-trial-data.md) |
 | Judge exported follow-up pairs | [Follow-up link rubric](docs/rubrics/followup-links-v4.md) |
 | Record and compare eval verdicts | [Eval records](docs/evals.md) |
 
