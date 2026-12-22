@@ -1,8 +1,10 @@
 # Dashboard use and evidence limits
 
-Type: guide; document types 1. This describes the schema-2 snapshot, static page,
-CLI health and attention views, and how to investigate their coverage. Related:
-[operations](operations.md), [reports](reports.md) and [findings](findings.md).
+Type: guide; document types 1. Build and read the static page, use the CLI
+health and attention views, and investigate coverage. See the
+[dashboard data model](dashboard-data.md) for snapshot packing and build reuse,
+[operations](operations.md) for state, [evidence](evidence.md) for failure labels,
+[reports](reports.md) for metrics and [findings](findings.md) for live and drift data.
 
 ## Build once, read in several ways
 
@@ -93,17 +95,9 @@ change), no store, or an empty file is written anew from a full resolution. An i
 holding `index.lock` when the build starts makes the build resolve from scratch without
 opening the store, so the store only ever records a state of the index read outside a run.
 
-The JSON result carries a `reuse` object:
-
-| Field | Meaning |
-| --- | --- |
-| `mode` | `warm` (owners updated in the store) or `from_scratch` |
-| `reason` | `null` when warm; else `no_store`, `key_changed`, `verification_due`, `index_run_active` or `defect` |
-| `dirty_sessions`, `recomputed_owner_rows`, `largest_group` | counts of the sessions recomputed, the owner rows rewritten and the size of the largest partner group among the sessions the changed files carry; `null` when the build did not diff |
-| `verification` | `null`, or the daily self-check's `outcome` (`equal` or `different`), the counts of differing owner rows and bookkeeping entries, and up to ten sessions and tasks that differ |
-| `error` | `null`, or the original error's type and message when `reason` is `defect` |
-
-A `defect` report adds `removal_error`: `null` when the store was removed, else why not.
+To see which work the build reused, read the
+[reuse report](dashboard-data.md#reuse-report) in the build’s JSON output.
+Save that output alongside the page if you need to investigate a build later.
 
 The self-check runs on the first build at least 24 hours after the store's rows were last
 rebuilt from scratch or checked. A due build runs the warm path, resolves owners from
@@ -116,11 +110,13 @@ are late or missed the check is late with them. A difference is a defect in a re
 the snapshot written is still correct, the counts and the first differing sessions and
 tasks go to the result and stderr, and the build exits 1.
 
-When the store cannot be read, or any step between attaching it and its commit fails, the
-build closes its connection, removes the store, builds the complete snapshot again from
-scratch with the same clock, publishes it, reports the original error (reason `defect`) and
-exits 1. The next build writes a new store. No snapshot is published from rows the build
-could not account for.
+If the store cannot be read or a step fails between attachment and commit,
+the build closes its connection and attempts to remove the store and its
+journal. It then rebuilds from scratch with the same clock. Even if the new
+page is published, the command reports the original error (`defect`) and
+exits 1. Check stderr or the [reuse report](dashboard-data.md#reuse-report)
+before retrying. If cleanup failed, the next build may hit the same defect.
+After successful removal, the next build with access to the store initializes it.
 
 To force a from-scratch build, remove `dashboard-reuse.sqlite` from the state directory (see
 [operations](operations.md)); the build has no option for it. `scripts/snapshot_bench.py`
@@ -150,25 +146,10 @@ An unknown harness keeps its label and uses the browser's neutral series colour.
 See [usage-trend reporting](reports.md#task-session-usage-trends) for metrics, maximum task ratings,
 size/complexity adjustment, field-presence completeness and coverage rules.
 
-The additive snapshot tables are usage_trends, usage_trend_composition,
-usage_trend_skills, usage_trend_skill_summary, usage_trend_versions and
-usage_trend_diagnostics. In-memory fact rows retain their existing contracts.
-The 16 MiB cap still applies without truncating any selection, and old snapshots
-need rebuilding for the new panel.
+Rebuild an older snapshot if this panel is missing. The build keeps every
+selection. If the snapshot exceeds 16 MiB, the error names the three largest
+[packed tables](dashboard-data.md#packed-tables) and their sizes in bytes.
 
-`snapshot.js` carries each table as `columns`, a row `count` and `data`, one packed
-column per name, beside the table's own fields; it has no `rows`. A column is written
-in the shortest of three lossless forms: its cells as a list; an object of its distinct
-cells (`values`) and one code per row (`codes`); or `values` and `runs`, pairs of a code
-and the number of consecutive rows that take it. Cells are told apart by their JSON
-text, so an object cell keeps its own key order. A table's own fields may not be named
-`count` or `data`; the writer refuses one. Python's snapshot reader and the page's row
-reader rebuild the rows and refuse a table whose columns are not these forms with one
-cell per row: a code outside its values, a run that is not a pair, or runs that do not
-add up to the row count. Snapshot schema 2 names this packing: a
-reader of another schema says so and asks for a rebuild, and any other program that
-reads the file decodes the same three forms. A build over the cap is refused with the
-three largest tables and the bytes each takes as packed.
 A session's failed calls show each call's stored mode and kind; a dash for both
 means unlabelled, and for kind alone that the mode does not settle it
 (see [evidence](evidence.md)), and `failure_labels` is unavailable for Antigravity.
