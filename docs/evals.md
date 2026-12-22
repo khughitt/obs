@@ -41,8 +41,8 @@ computes:
 
 ## Verdict record (`eval-verdict` 1)
 
-Verdicts are JSONL objects, one per line, at most 16,384 UTF-8 bytes when
-serialized canonically (sorted keys, compact separators, `ensure_ascii=False`).
+Verdicts are JSONL objects, one per line, at most 16,384 UTF-8 bytes both as
+written and in canonical form (sorted keys, compact separators, `ensure_ascii=False`).
 Unknown keys at any level are refused.
 
 | Key | Rule |
@@ -122,9 +122,9 @@ runs from a harness hook, and cleanup never prunes the ledger.
   prints `{"files": [...]}` including `revision` and `digest` for valid files.
 - `obs eval record --input <file.jsonl> [--json|--pretty]`: validates the entire
   batch before appending. On refusal, appends nothing, exits `1`, and names the
-  offending line without echoing input values. On success, exits `0` and prints
-  `appended=<n> duplicates=<n>` (or JSON with those counts). Identical retries
-  and duplicates within one batch count as duplicates.
+  offending line, quoting input keys or identifiers where relevant. On success,
+  exits `0` and prints `appended=<n> duplicates=<n>` (or JSON with those counts).
+  Identical retries and duplicates within one batch count as duplicates.
 - `obs eval list [--project <prefix>] [--case <id>] [--subject <name>] [--json|--pretty]`:
   folds the ledger on read using exact filters and prints one table block per
   series (default) or one JSON object (`{"lines", "series"}`). Exits `0` on

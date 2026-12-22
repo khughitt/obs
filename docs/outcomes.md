@@ -34,7 +34,7 @@ obs outcomes overrides --since 2026-12-06 --until 2026-12-12 --json
 | M3 | Findings by review round and rank. |
 | M4 | Tasks with post-close defects and their linked defect counts, without task-to-commit exposure adjustment. The defect count is defect follow-up links, so several reports of one fault each count; the task count takes a task once. |
 | M5 | Post-close changes and extensions, kept separate. |
-| M6 | Reopened tasks and reopen counts in the observation window. |
+| M6 | Reopened tasks and excluded commit-recovery reopens, over complete 30-day windows. |
 | M7 | Claimed important/minor addressed/deferred dispositions at flow closure, with missing/unparsed verdict coverage and `review_deferred` planned children, whose verified gate defers their review to the parent's whole-branch review (counted apart: no review, so no dispositions). A gate counts as `review_deferred` only when flows' parser reads it as a deferral (exactly `review: deferred to <task-id>`, `reviewer: none`, fields `checks`, `review` and `reviewer` once each); any other deferral attempt is `unparsed`. `review_covered` likewise counts apart a consumer project's task whose gate relies on the combined review its primary task holds (exactly `review: covered by <task-id> impl <n> sha256:<hex>`, `reviewer: none`, the same fields, and a leading `tree:` token); the dispositions stay with the primary, so one combined review is counted once, and the primary is not read. Any other coverage attempt is `unparsed`. |
 
 Claim attribution is an inferred execution proxy, cross-checked against write
@@ -60,9 +60,9 @@ Historical validation evidence is private; removing it changes neither identifie
 nor suppression map. These observational comparisons establish no causal effect.
 
 `outcomes report --since DATE --until DATE --cohort --units` selects a frozen
-cohort when both bounds are supplied; until includes the entire UTC day. It reports
-per-unit evidence and incomplete observation windows rather than treating them as
-finished. A stale derivation fails and requests `obs index`.
+cohort when both bounds are supplied; until includes the entire UTC day. M4–M6 and
+the `--units` rows (JSON only) leave out tasks whose 30-day window is incomplete.
+A stale derivation fails and requests `obs index`.
 
 `outcomes overrides [--project PREFIX] [--since WHEN] [--until WHEN]` counts
 eligible `done` closes per UTC Monday week and project (linked projects included),
@@ -78,9 +78,8 @@ reading the index read-only:
   not `verified`, excluding valid document closes (`closeout: document <ref> —
   revision: <40 hex>` after `designed`) and closes covered by a non-lane parent's
   combined review (`gate: verified` or accepted `review: impl` at or after the
-  child's last gate). Unverified closes carrying only a non-`flow-default` override
-  increment `coverage.other_trial_overrides` and remain visible by task id under
-  `ungated`.
+  child's last gate). Closes carrying a non-`flow-default` override increment
+  `coverage.other_trial_overrides`, which excuses no unverified close from `ungated`.
 
 Multiple eligible `done` closes of one task in the same UTC week collapse to its
 latest in-window close in that week, preserving all override reasons in order.
