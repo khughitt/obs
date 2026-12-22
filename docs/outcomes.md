@@ -2,7 +2,8 @@
 
 Type: guide, data model; document types 1. Use `obs outcomes` to measure
 review rounds, follow-up work and reopens. Report payloads and note grammars
-are currently unversioned. Attribution uses `authorship-v4` and `claims-v4`.
+are currently unversioned; [outcome report data](outcomes-data.md) gives their
+fields. Attribution uses `authorship-v4` and `claims-v4`.
 Stored reviews use review-record v1 or v2, decisions use schema 1 and new
 judgments use [followup-rubric-v4](rubrics/followup-links-v4.md). See
 [evidence](evidence.md#reviewed-bytes) for authorship limits and
@@ -32,8 +33,8 @@ obs outcomes overrides --since 2026-12-06 --until 2026-12-12 --json
 | M1 | Revisions before acceptance of a complete review series; unaccepted series are censored. |
 | M2 | First-round findings by severity rank, with unknown labels separate. |
 | M3 | Findings by review round and rank. |
-| M4 | Tasks with post-close defects and their linked defect counts, without task-to-commit exposure adjustment. The defect count is defect follow-up links, so several reports of one fault each count; the task count takes a task once. |
-| M5 | Post-close changes and extensions, kept separate. |
+| M4 | Tasks with post-close defects and their linked defect counts, from follow-ups created within 30 days after the task's first eligible close, without task-to-commit exposure adjustment. The defect count is defect follow-up links, so several reports of one fault each count; the task count takes a task once. |
+| M5 | Post-close changes and extensions, kept separate, over the same 30 days as M4. |
 | M6 | Reopened tasks and excluded commit-recovery reopens, over complete 30-day windows. |
 | M7 | Claimed important/minor addressed/deferred dispositions at flow closure, with missing/unparsed verdict coverage and `review_deferred` planned children, whose verified gate defers their review to the parent's whole-branch review (counted apart: no review, so no dispositions). A gate counts as `review_deferred` only when flows' parser reads it as a deferral (exactly `review: deferred to <task-id>`, `reviewer: none`, fields `checks`, `review` and `reviewer` once each); any other deferral attempt is `unparsed`. `review_covered` likewise counts apart a consumer project's task whose gate relies on the combined review its primary task holds (exactly `review: covered by <task-id> impl <n> sha256:<hex>`, `reviewer: none`, the same fields, and a leading `tree:` token); the dispositions stay with the primary, so one combined review is counted once, and the primary is not read. Any other coverage attempt is `unparsed`. |
 

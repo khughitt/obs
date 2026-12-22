@@ -1,5 +1,10 @@
 # Hyper/Pi trial evidence
-Type: guide, data model; document types 1.
+
+Type: guide; document types 1. This covers running the offline trial report, preparing
+its evidence, and interpreting quota and yield. It uses the v2 snapshot, the v2 case
+manifest and the `schema_version` 2 report, whose fields and validation rules are in
+[Hyper/Pi trial data](hyper-pi-trial-data.md). Related: [evidence](evidence.md) and
+[operations](operations.md).
 
 The offline report reads a private, immutable v2 snapshot and one obs index
 snapshot. The operator captures evidence with the native harnesses under the

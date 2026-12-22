@@ -2,8 +2,8 @@
 
 Type: guide; document types 1. This describes what obs observes, how it joins
 sources and which conclusions those sources support. Related: the published
-[findings contract](findings.md), [operations](operations.md) and
-[task profiles](postmortems.md).
+[findings contract](findings.md), [operations](operations.md),
+[environment](environment.md) and [task profiles](postmortems.md).
 
 ## Purpose
 
@@ -106,6 +106,13 @@ interrupted run leaves both answers unknown until a complete refresh.
 | claimed | A task note, park, gate or attributed statement | What was recorded; its speaker and source do not independently prove delivery. |
 | inferred | A relationship, cost allocation, classification or episode derived from evidence | Depends on the named method, joins and available coverage. |
 | expected | An obligation or next action under the applicable rules | What should happen, rather than proof that it happened. |
+
+These words follow ops's
+[statement vocabulary](https://github.com/khughitt/ops/blob/main/docs/statement-vocabulary.md),
+where observed, claimed and inferred are bases (how a statement is known) and expected
+is a directive (what is asked of the work). An expected statement therefore also has a
+basis of its own: observed when the rule was read at its source, claimed when a note
+reports what a plan requires.
 
 A matching tree fingerprint identifies a tree; it does not itself prove tests
 ran or a reviewer was independent. A live process can accompany progress but is

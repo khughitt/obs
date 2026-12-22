@@ -144,6 +144,19 @@ and counts, with optional watched-input coverage; `baseline` carries the range a
 optional window and sample count. Coverage findings can add `unrecognized` or
 `input_held`; context explanations are descriptive records, not causal proof.
 
+`derived_id` is a SHA-256 over the series (name, category, harness and model), detector
+and `first_day`, so it is the same for the same episode on every run, reopened or not. The first time an episode is published its `id` equals its `derived_id`; each
+reopening gets a fresh `id`.
+
+`resolution` is null while the finding is open, with `resolved_at` and `resolved_day`
+null too. `resolved_at` is when the resolution was published. The other values are:
+
+| `resolution` | Meaning | `resolved_day` | `superseded_by` |
+| --- | --- | --- | --- |
+| `recovered` | The series had two evaluable days in a row back in range. For `zero-collapse`, any two nonzero days count. | The second of those days. | null |
+| `acknowledged` | A configured break accounts for the change. | The break's day, or the detection day when the break came before the change was confirmed. | null |
+| `revised` | The evaluation no longer yields this episode, because the indexed evidence or the drift configuration changed. | null | The `id` of an open episode with the same series and detector, or null when there is none. |
+
 `first_seen` is the start of `first_day`; `evidence_class` is `inferred` (the values are
 observed, that they form a shift is the detector's inference); `owner` and `next_action`
 are always `null` — obs never assigns the decision. `id` is the published id: a

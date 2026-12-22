@@ -45,9 +45,10 @@ under `~/.local/bin`.
 
 `bin/obs` runs the CLI (`src/obs/cli.py`) and `bin/session-logs` the session-logs
 reader. Both put `src/` on the path. The `src/obs/` package has one directory per
-subsystem (evidence, index, harness, work, environment, observer, timing, views, spend, evals, outcomes, drift,
-cleanup, session_logs, pilots, reports, collect, postmortem, dashboard) beside the
-command modules in `src/obs/commands/`; each subsystem's `__init__.py` opens with its
+subsystem (evidence, decoder, index, harness, work, environment, observer, timing, views,
+spend, evals, outcomes, drift, cleanup, session_logs, pilots, reports, collect,
+postmortem, dashboard) beside the command modules in `src/obs/commands/`; each
+subsystem's `__init__.py` opens with its
 purpose and lists in `__all__` the modules outside callers may import. A module no
 outside caller imports takes a leading underscore. SQL views live in
 `src/obs/views/sql/` and `src/obs/dashboard/sql/`. The dashboard page in

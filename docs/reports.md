@@ -271,13 +271,13 @@ tasks: explicit `always` or `never` wins. With no flag, nonempty `NO_COLOR`
 suppresses `OBS_COLOR`. Usage-trend defaults to `never`. Explicit or configured
 `auto` requires terminal stdout and unset or empty `NO_COLOR`. JSON output
 and errors carry no ANSI decoration.
-Styles reuse tasks' roles: bold titles and harness headings, dim column headers,
-`-`/`n/a` and legends, yellow diagnostic reasons. Harness labels reuse the
-dashboard's copied hq hues (truecolor when COLORTERM is truecolor/24bit, else
-256-color); models stay neutral until shared palette adoption. A
-selected project takes its identity color from `tasks projects --json`; a project
-without one stays unstyled, and a failed lookup fails the colored report. Color is
-painted after padding and wrapping, so stripping it yields the uncolored text.
+Styles reuse tasks' roles: bold titles and harness headings, and muted column headers,
+`-`/`n/a` and legends. Harness labels use HQ palette v1 from `tools/palette.toml`, with
+truecolor when COLORTERM is truecolor/24bit and 256-color otherwise. Diagnostic
+reasons use the palette's caution role. The report has no model column. A selected
+project takes its identity color from `tasks projects --json`; a project without one
+stays unstyled, and a failed lookup fails the colored report. Color is painted after
+padding and wrapping, so stripping it yields the uncolored text.
 
 The cohort is main sessions starting in the window with a qualified task
 start/resume naming that main session. It includes implementation, design,
@@ -378,6 +378,50 @@ rated) and its exposure: `static` before its home's first cutover, `selected` or
 `reverted` after one, `mixed` when a cutover falls inside the session. A before window
 cannot contain a cutover; an after capture must name its cutovers and repeat the
 sealed routes and threshold.
+
+The capture input is one JSON object. `schema`, `role`, `routes`, `projection` and
+`threshold` are required, and unknown keys are refused.
+
+| Key | Rule |
+| --- | --- |
+| `schema` | `"lore-context-input/1"`. |
+| `role` | `"before"` or `"after"`. |
+| `routes` | List of the route names in the compared set, or `"unknown"`. |
+| `sources` | Your own note of where the inputs came from. Kept as given, not checked. |
+| `cutovers` | List of `{harness, home, kind, at_ms, evidence}`. `home` is a home directory name without a slash, `kind` is `selected` or `reverted` and `at_ms` is UTC milliseconds. `evidence` is what shows the change, and cannot be empty. |
+| `band_root` | Path of the Band attempt root, or null. |
+| `projection` | `{status}` with `unknown`, `supported`, `unsupported` or `inconclusive`. `unknown` also needs a `reason`. |
+| `threshold` | `{bytes}`, a positive integer. |
+| `corrects` | The SHA-256 of the receipt this capture corrects, or null. |
+
+```json
+{"schema": "lore-context-input/1", "role": "before", "routes": ["global-file", "hook"],
+ "projection": {"status": "supported"}, "threshold": {"bytes": 60000}}
+```
+
+A before window cannot contain a cutover. An after capture needs at least one, needs
+`routes` and `threshold.bytes` equal to the sealed values, and needs both
+`--before-receipt` and `--seal`; its window starts after the last day of the before
+window.
+
+The seal input has `projection`, `routes` (a nonempty list) and `threshold_bytes` (a
+positive integer). It can name the routes for a before receipt that left them
+`"unknown"`. Its projection is `supported`, or `unsupported` with a nonblank `decision`
+and `reason`:
+
+```json
+{"projection": {"status": "supported"}, "routes": ["global-file", "hook"],
+ "threshold_bytes": 60000}
+```
+
+The seal (`lore-context-seal/1`) holds `receipt_sha256`, `measure`, `revision`,
+`routes`, `projection`, `threshold_bytes` and `sealed_at_ms`. Input files may use any
+JSON formatting. Receipts and seals must keep their exact bytes: sorted keys, compact
+separators and a final newline.
+
+Capture needs exactly one registered project with the prefix `lore` in
+`tasks projects --paths --json`. It counts session reads of files under that checkout,
+or under `~/.agents/skills`, `~/.claude/skills` and `~/.codex/skills`, as Lore reads.
 
 Replay reads only the receipt. Receipts and seals are canonical JSON published
 atomically to a new path; a different document at that path is refused, an edited

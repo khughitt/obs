@@ -147,6 +147,40 @@ and reopens points to the previous one. Resolved findings remain displayed for
 can resolve an old finding as revised and link its replacement through superseded_by.
 These transitions retain their evidence class as inferred.
 
+### Publication state
+
+`drift_state.json` (schema 1) is private state that `obs drift` keeps between runs so a
+published ID stays stable. Consumers read `drift.json`, never this file. It is one
+object, `{"schema": 1, "records": {…}}`, with one record per derived ID:
+
+| Record field | Meaning |
+| --- | --- |
+| `derived_id` | The record's own key. |
+| `published_id` | The ID in the published view: the derived ID at generation 0, then the SHA-256 of `<derived id>:<generation>`. |
+| `generation` | 0 when first published, one more at each reopening. |
+| `status` | `open` or `resolved`. |
+| `first_day` | The episode's first UTC day. |
+| `first_published_ms` | When this generation was first published. |
+| `resolved_at` | When this generation was published as resolved; null while open. |
+| `display_until` | When the resolved finding leaves the view (24 hours after `resolved_at`); null while open and after it has left. |
+| `reopens` | The previous generation's published ID, or null. |
+| `finding` | The finding as last published; removed once its display ends. |
+| `previous` | Resolved findings of earlier generations still on display, each `{finding, display_until}`. |
+
+Times are UTC milliseconds. Only an episode that is open when first seen creates a
+record. A resolved record outlives its display, so a later reopening still gets a new
+generation. Reopening sets the record to `open`, restarts `first_published_ms` and moves
+a resolution still on display into `previous` unchanged. Records whose `first_day` is
+before the configured `evaluate_from` are deleted. An incomplete evaluation leaves the
+file as it was.
+
+A missing file means no earlier publication: the run starts empty and reports
+`cold_start` true under `coverage`. Invalid JSON fails with `unreadable
+drift_state.json`, and anything but an object with schema 1 fails with `unsupported
+drift_state.json schema`. The fields of a record are not checked. Deleting the file
+restarts every generation at 0, so an episode that had reopened returns under its
+derived ID.
+
 Malformed or unsupported drift_state.json fails visibly. Publication is local
 state, not a new task workflow or a repair of source evidence. To investigate,
 compare the affected cell's denominator and coverage, its watched raw/effective
