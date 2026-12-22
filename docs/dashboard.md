@@ -217,9 +217,8 @@ Non-color output uses arrows. Missing inputs, including words per reply and
 unrecorded Codex hook measures, remain unavailable. The snapshot's measure list
 says which harnesses record hook runs (`hook_runs`) and cache-write tokens
 (`cache_write_tokens`); the usage tables carry null where a harness does not record
-them. Failure classification, loops,
-page test runs and CI sections are pending; collected tt report rows are a distinct
-surface from the pending dashboard test panel.
+them. The page shows failure labels where available. Loops, test runs and CI
+remain pending. `obs report tests` shows collected test timings.
 
 Pretty summary uses four full-width panels in one vertical column: sessions,
 hooks, 30-day trend with recent changes, and elsewhere/freshness. Rounded borders
@@ -237,8 +236,8 @@ An unavailable reading stays `–`; an unavailable comparison has no parentheses
 `low n`, `no normal` and `partial` qualify sample size and historical support.
 Nonzero changes smaller than display precision use signed less-than values.
 Turns differences round half-even to at most one decimal, without trailing `.0`;
-`+<0.1` and `−<0.1` distinguish small changes from exact `0`. Active time below
-one minute shows whole seconds (`9s`, `+6s`, `+<1s`). The pretty `words` column
+`+<0.1` and `−<0.1` distinguish small changes from exact `0`. Active time shows
+seconds until it rounds to a minute (`9s`, `+6s`, `+<1s`). The pretty `words` column
 appears only when a displayed, unfolded cohort has a reading; JSON retains it.
 
 Hook tables apply the same rules to their shared turn-end sample cohort, not

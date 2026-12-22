@@ -44,7 +44,7 @@ Resource identifies kind/path/ref/head and present/absent/unknown observations,
 comparison/status flags and integration reachability. Tasks/claims/parks retain
 source facts or claims; retention carries parsed histories. Finding is a reporting
 flag. Reasons/unknowns qualify the assessment; next owner/action are recommendations.
-Evidence entries explicitly carry class, source, time and value.
+Evidence entries carry `class`, `source`, `at_ms` and `value`.
 Removal preconditions include ignored entries with unknown disposition, rather
 than treating caches as automatically disposable.
 
@@ -60,16 +60,16 @@ than treating caches as automatically disposable.
 | no_current_resource | Observed absence without a supported blocker/resolution sequence. |
 | unknown | Insufficient proof, including record-only scratch/evidence or missing integration evidence. |
 
-Confidence labels keep observed, claimed, inferred low/medium confidence and unknown
-judgments distinguishable. Integration_evidence_missing and comparison_not_reachable
-are actionable unknowns, not suspected omissions.
+Confidence is `observed`, `claimed`, `unknown` or, for inferences, `low` or `medium`.
+`integration_evidence_missing` and `comparison_not_reachable` flag unknowns
+that need investigation.
 
 ## Integration evidence and source failures
 
-Ancestry alone is insufficient. A task-associated implementation witness must be
-common to resource/comparison history, at or after an exact started note, with an
-explicit integration claim. A no-ff carrier can identify the witness; record-only
-tips need a named implementation commit or bounded span. Squash/rebase equivalence,
+`suspected_omission` requires an explicit integration claim and a task-linked
+implementation commit in both resource and comparison histories at or after the
+exact `started` note. A no-ff merge can identify the commit. Record-only tips need
+a named implementation commit or bounded span. Squash/rebase equivalence,
 missing starts and insufficient timestamp precision remain unknown.
 
 Effective comparison can use the matching origin-tracking branch when it is a

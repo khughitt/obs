@@ -19,7 +19,7 @@ cadence and delivery belong to the deployment, separate from this data contract.
   file. A consumer treats a view older than **120 seconds** as stale and says so; it
   never clears or invents findings from a stale view. `findings` adds `stale: true` and a
   `stale` diagnostic with `age_ms`, and exits 1, when it reads one; a missing or
-  undecodable view (not UTF-8 JSON) is reported the same way, exit 1 included, with a
+  undecodable JSON view is reported the same way, exit 1 included, with a
   `no_view` / `unreadable_view` diagnostic and no findings. Any other read failure (an
   `OSError` such as a permission error, or a view without an integer `generated_at`)
   prints a `findings_failed` error instead of a view, and also exits 1.
@@ -54,19 +54,19 @@ Every entry in `findings` and `resolved` is one episode:
 
 - `id` is stable across runs: it hashes the task, session key, kind and the originating
   transition (`origin`: the captured stop event, the park entry, the wait and its start
-  time), never the latest heartbeat. An observation continues an open episode only
-  when it rests on the same transition: a second stop after a resume, or a park written
-  while a harness wait is open, is a new episode and resolves the old one. A stop already
+  time), never the latest heartbeat. Stalls and waits continue only for the same
+  transition. A second stop after a resume or a user park during a harness wait
+  starts a new episode and resolves the old one. A stop already
   overtaken by a resume never anchors a later episode, a resolved episode is never
   reopened under its old id, and a historical stop is attributed to a task only when the
   task's record shows the stopping session owned unparked work at that time. **One alert per episode**: a consumer keys its notification on
   `id`, updates it while `last_seen` advances, and clears it when the episode appears in
   `resolved` or disappears from a fresh complete view.
-- `first_seen` is when the condition began according to the evidence (the stop event's
-  receipt time, the park's time, the wait's start); `last_seen` is the latest run that
-  still observed it; `resolved_at` is set once on resolution.
-- `session_key` is the qualified harness session (`claude-code:<id>`, `codex:<id>`) or
-  `null` when identity could not be joined.
+- `first_seen` records when the condition began. `last_seen` marks the latest
+  observation and `resolved_at` the resolution. For a reconstructed stop,
+  `last_seen` and `resolved_at` both record the resume time.
+- `session_key` is `harness:id` (`claude-code`, `codex`, `opencode`, `agy`, `pi`)
+  or `null` if the join failed.
 - `owner` and `next_action` are the next owner and action, or explicit `null`. obs never
   invents review ownership: a declared park carries the park's `next_step`; a harness wait
   names the harness state to answer; a stall has no known next action.
@@ -95,12 +95,12 @@ unknown kinds by ignoring them.
 
 ### Corroboration
 
-A `stalled` finding with a joined session carries `corroboration` from a bounded read of
-the transcript explicit indexing already mapped for that session (at most 256 KiB from
-the tail, partial first line skipped, `complete: false` when truncated). `status` is
-`corroborated`, `contradicted` (activity more than five seconds after the captured stop,
-which downgrades the finding to `unknown`), or `unknown` (no mapped path). Nothing on the
-timer discovers transcripts; run `obs index` to map them.
+When time permits, obs checks a current stall against the indexed transcript's
+last 256 KiB, skipping a partial first line (`complete: false` if truncated).
+`corroboration.status` is `unknown` without timed activity or a stop time.
+Activity over five seconds after the stop gives `contradicted` and changes the
+finding to `unknown`. Otherwise the status is `corroborated`. Run `obs index` to
+map transcripts. The timer never discovers them.
 
 ## Drift findings
 
@@ -189,20 +189,19 @@ published as `unknown`; a skipped recheck also marks the view incomplete),
 per-task kinds (`missing_provenance`, `unstamped_transition`, `session_conflict`,
 `unrecognized_gate`, `worktree_missing`).
 
-`coverage.provenance` has one row per harness plus `all`:
+`coverage.provenance` has one row per populated bucket plus `all`.
 
 ```json
 {"harness": "codex", "unresolved": 1, "population": 3,
  "window": {"from": 1789700000000, "to": 1789753202475}}
 ```
 
-`population` counts candidate tasks with outstanding work; `unresolved` those whose
-session identity could not be joined. Missing provenance stays in the denominator. A
-task without a qualified key is attributed to a harness only when exactly one live relay
-row runs in its worktree; otherwise it falls in the `unknown` bucket. The window runs
-from the first recorded evidence (or the first run) to this run. A regression in the
-native session variables shows as the `unknown` row growing while `all.population`
-holds, never as a shrinking population.
+`population` counts candidates with outstanding work, including the `unresolved`
+tasks whose session identity could not be joined. For a missing key, obs uses
+the sole distinct harness among relay rows matching the worktree. No matches
+or multiple harnesses put the task in `unknown`. The window runs from the first
+recorded evidence (or the first run) to this run. Lost session variables can
+raise `all.unresolved` without changing `all.population`.
 
 ## Consumer requirements
 
