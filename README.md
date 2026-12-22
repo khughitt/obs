@@ -80,7 +80,8 @@ Shared extractor changes, including pinned decoder updates, reparse all harnesse
 | --- | --- |
 | Understand source ownership, attribution or unknown evidence | [Evidence ownership and limits](docs/evidence.md) |
 | Index, replay, check readiness, inspect a session or reconcile findings | [Operating obs](docs/operations.md) |
-| Compare context, usage, task costs, test runs or outcome measures | [Reports and outcome evidence](docs/reports.md) |
+| Compare context, usage, task costs or test runs | [Reports](docs/reports.md) |
+| Measure outcomes, inspect review records or import follow-up judgments | [Outcome measures and review records](docs/outcomes.md) |
 | Diagnose changes in measured values or extractor coverage | [Metric drift](docs/drift.md) |
 | Inspect worktrees, recorded custody and integration evidence | [Cleanup evidence](docs/cleanup.md) |
 | Build the static page or read CLI health | [Dashboard](docs/dashboard.md) |

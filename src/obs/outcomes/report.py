@@ -25,7 +25,7 @@ METHODS = ("claims", "writes")
 CROSS = ("agree", "write_unavailable", "contradicted", "claim_unavailable")
 MIN_CELL = 5
 MIN_RETAINED = 0.5
-# Series below their validation target stay off; see docs/reports.md for current limits.
+# Series below their validation target stay off; see docs/outcomes.md for current limits.
 # Relayed review detection (E1) missed its precision and recall targets in the 2026-09-29
 # validation, so M1–M3 and their comparisons are unvalidated. The map below names the failed
 # evidence class for each measure.

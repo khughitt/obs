@@ -2,7 +2,7 @@
 
 Type: guide; document types 1. Apply this rubric to a candidate follow-up and
 an earlier closed task. The serialized judgment label is `followup-rubric-v4`.
-See [reports and outcome evidence](../reports.md) for export, import and record fields.
+See [follow-up judgments](../outcomes.md#follow-up-judgments-and-failures) for export, import and record fields.
 
 ## Judge one pair
 
