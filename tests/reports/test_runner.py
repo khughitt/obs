@@ -1120,12 +1120,13 @@ class ReportTests(unittest.TestCase):
         # A held or failed re-read keeps a record at the evidence version it was last read
         # under; one older than the report's evidence cannot appear in it.
         for task_id, project, version, missing in (("demo-v3", "demo", 3, None), ("demo-v4", "demo", 4, None),
-                                                   ("demo-v8", "demo", 8, None), ("demo-gone", "demo", 0, 1),
+                                                   ("demo-v13", "demo", 13, None), ("demo-v14", "demo", 14, None),
+                                                   ("demo-gone", "demo", 0, 1),
                                                    ("other-v0", "other", 0, None)):
             self.conn.execute("INSERT INTO task_records (project, task_id, status, title, child_count, "
                               "indexed_at_ms, evidence_version, missing_since_ms) VALUES (?, ?, 'todo', 't', 0, 1, ?, ?)",
                               (project, task_id, version, missing))
-        for name, everywhere, demo in (("recurrences", 2, 1), ("doc_findings", 3, 2)):
+        for name, everywhere, demo in (("recurrences", 2, 1), ("doc_findings", 4, 3)):
             with self.subTest(name=name):
                 result = runner.run_view(self.conn, name, now_ms=self.NOW, declarations=DECLARATIONS)
                 self.assertEqual(result["diagnostics"], {"stale_records": everywhere})
@@ -1238,6 +1239,48 @@ class ReportTests(unittest.TestCase):
         self.assertEqual([(r["review_task"], r["state"], r["findings"]) for r in rows],
                          [("demo-aaaaaa", "unfiled", 3), ("demo-bbbbbb", "unfiled", 2)])
 
+    def test_doc_findings_ages_a_decision_from_the_ruling_that_gave_it_an_owner(self):
+        review = {"rubric": "v2", "commit": "abc1234"}
+        for task_id in ("demo-aaaaaa", "demo-bbbbbb"):
+            self.add_record(task_id, "todo", title="Documentation review")
+        self.add_record("demo-000001", "done")
+        self.add_record("demo-000002", "todo")
+        self.add_record("demo-000003", "done")
+        self.add_record("demo-000004", "todo")
+        ruling = {"commit": "abc1234", "declined": 1, "answered": 0}
+        self.add_doc_note("demo-aaaaaa", 0, 40, "review", [], **review, unresolved=1)
+        self.add_doc_note("demo-aaaaaa", 1, 40, "resolution", [("README.md: x", "demo-000001")], decisions=4)
+        self.add_doc_note("demo-aaaaaa", 2, 20, "ruling", [("AGENTS.md: split it", "demo-000002"),
+                                                          ("docs/a.md: move it", "demo-000003")], **ruling, tasked=2)
+        self.add_doc_note("demo-aaaaaa", 3, 5, "ruling", [("docs/b.md: drop it", "demo-000004")], **ruling, tasked=1)
+        # A ruling answers a decision, which `unresolved` leaves out: it files none of the shortfall.
+        self.add_doc_note("demo-bbbbbb", 0, 30, "review", [], **review, unresolved=2)
+        self.add_doc_note("demo-bbbbbb", 1, 30, "resolution", [("README.md: x", "demo-000001")], decisions=1)
+        self.add_doc_note("demo-bbbbbb", 2, 25, "ruling", [("README.md: y", "demo-000003")], **ruling, tasked=1)
+        rows = runner.run_view(self.conn, "doc_findings", now_ms=self.NOW)["rows"]
+        self.assertEqual([(r["review_task"], r["owner"], r["state"], r["days_unresolved"], r["findings"], r["finding"])
+                          for r in rows],
+                         [("demo-bbbbbb", None, "unfiled", 30.0, 1,
+                           "counted by the review note; no resolution note names their owners"),
+                          ("demo-aaaaaa", "demo-000002", "open", 20.0, 1, "AGENTS.md: split it")])
+
+    def test_a_ruling_adds_to_its_owners_findings_until_the_next_resolution(self):
+        for task_id in ("demo-aaaaaa", "demo-bbbbbb"):
+            self.add_record(task_id, "todo", title="Documentation review")
+        self.add_record("demo-000001", "todo")
+        ruling = {"commit": "abc1234", "tasked": 1, "declined": 0, "answered": 0}
+        for task_id in ("demo-aaaaaa", "demo-bbbbbb"):
+            self.add_doc_note(task_id, 0, 40, "ruling", [("a.md: z", "demo-000001")], **ruling)
+            self.add_doc_note(task_id, 1, 30, "resolution", [("a.md: v", "demo-000001"), ("a.md: w", "demo-000001")])
+            self.add_doc_note(task_id, 2, 20, "ruling", [("a.md: x", "demo-000001")], **ruling)
+            self.add_doc_note(task_id, 3, 15, "ruling", [("a.md: y", "demo-000001")], **ruling)
+        # A resolution lists its findings afresh, so it replaces what came before it.
+        self.add_doc_note("demo-bbbbbb", 4, 10, "resolution", [("a.md: v", "demo-000001")])
+        rows = runner.run_view(self.conn, "doc_findings", now_ms=self.NOW)["rows"]
+        self.assertEqual([(r["review_task"], r["days_unresolved"], r["findings"], r["finding"]) for r in rows],
+                         [("demo-aaaaaa", 40.0, 4, "a.md: v; a.md: w; a.md: x; a.md: y"),
+                          ("demo-bbbbbb", 40.0, 1, "a.md: v")])
+
     def test_unfiled_findings_age_from_the_first_pass_since_the_last_resolution(self):
         review = {"rubric": "v2", "commit": "abc1234"}
         for task_id in ("demo-aaaaaa", "demo-bbbbbb", "demo-cccccc", "demo-dddddd"):
@@ -1250,7 +1293,8 @@ class ReportTests(unittest.TestCase):
         self.add_doc_note("demo-cccccc", 0, 50, "review", [], **review, unresolved=2)
         self.add_doc_note("demo-cccccc", 1, 35, "resolution", [("README.md: x", "demo-000001")])   # partial
         self.add_doc_note("demo-aaaaaa", 0, 40, "review", [], **review, unresolved=2)
-        self.add_doc_note("demo-aaaaaa", 1, 10, "review", [], **review, unresolved=2)     # a re-review
+        self.add_doc_note("demo-aaaaaa", 1, 25, "ruling", [], commit="abc1234", tasked=0, declined=1, answered=0)
+        self.add_doc_note("demo-aaaaaa", 2, 10, "review", [], **review, unresolved=2)     # a re-review
         self.add_doc_note("demo-bbbbbb", 0, 60, "review", [], **review, unresolved=1)
         self.add_doc_note("demo-bbbbbb", 1, 60, "resolution", [("README.md: x", "demo-000001")])
         self.add_doc_note("demo-bbbbbb", 2, 30, "review", [], **review, unresolved=2)

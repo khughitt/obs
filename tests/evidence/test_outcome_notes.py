@@ -216,6 +216,56 @@ class DocReview(unittest.TestCase):
         self.assertEqual(parse_doc_review("curate-docs: dots-245e25 at f68131c confirms: AGENTS.md:3-4 repeats a rule"),
                          {"form": "confirmation", "review": "dots-245e25", "commit": "f68131c"})
 
+    def test_ruling_note_counts_its_items_by_disposition(self):
+        text = ("curate-docs: ruling dots-245e25 at f68131c0; README.md: move the setup steps -> dots-aaaaaa (filed); "
+                "AGENTS.md: split the layout section -> declined; docs/a.md: keep both forms -> dots-bbbbbb (reused); "
+                "docs/b.md: the timer is optional -> answered; docs/c.md: drop the table -> declined")
+        self.assertEqual(parse_doc_review(text), {
+            "form": "ruling", "review": "dots-245e25", "commit": "f68131c0",
+            "tasked": 2, "declined": 2, "answered": 1,
+            "findings": [
+                {"text": "README.md: move the setup steps", "owner": "dots-aaaaaa", "action": "filed"},
+                {"text": "docs/a.md: keep both forms", "owner": "dots-bbbbbb", "action": "reused"}]})
+
+    def test_ruling_note_of_one_kind(self):
+        head = "curate-docs: ruling dots-245e25 at f68131c; "
+        for item, counts in (("a.md: x -> dots-aaaaaa (filed)", (1, 0, 0)), ("a.md: x -> declined", (0, 1, 0)),
+                             ("a.md: x -> answered", (0, 0, 1))):
+            with self.subTest(item=item):
+                parsed = parse_doc_review(head + item)
+                self.assertEqual((parsed["tasked"], parsed["declined"], parsed["answered"]), counts)
+                self.assertEqual(len(parsed["findings"]), counts[0])
+
+    def test_malformed_ruling_notes_are_none(self):
+        head = "curate-docs: ruling dots-245e25 at f68131c"
+        for text in (
+            head,                                                       # no items
+            head + ";",
+            head + "; ",
+            head + "; a.md: x -> declined;",                            # a trailing separator
+            head + "; a.md: x",                                         # no disposition
+            head + "; a.md: x -> dots-aaaaaa",                          # no action
+            head + "; a.md: x -> rejected",                             # unknown disposition
+            head + "; a.md: x -> declined for now",
+            head + "; -> declined",                                     # no text
+            head + ";   -> declined",
+            head + ";   -> dots-aaaaaa (filed)",
+            head + "; a.md: old -> new -> declined",                    # an arrow inside the text
+            head + "; a.md: old -> new -> answered",
+            head + "; a.md: old -> new -> dots-aaaaaa (filed)",
+            head + "; a.md: x -> dots-aaaaaa (filed), b.md: y -> dots-bbbbbb (filed)",
+            head + "; a.md: x -> declined, b.md: y -> answered",
+            head + "; decision: 1 awaiting the human",                  # a resolution item
+            "curate-docs: ruling dots-245e25; a.md: x -> declined",     # no commit
+            "curate-docs: ruling dots-245e25 at f68131; a.md: x -> declined",      # six digits
+            "curate-docs: ruling dots-245e25 at F68131C; a.md: x -> declined",
+            f"curate-docs: ruling dots-245e25 at {'a' * 41}; a.md: x -> declined",
+            "curate-docs: ruling dots at f68131c; a.md: x -> declined",            # no task id
+            "curate-docs: resolution; a.md: x -> declined",             # a ruling item in a resolution
+        ):
+            with self.subTest(text=text):
+                self.assertIsNone(parse_doc_review(text))
+
     def test_malformed_notes_are_none(self):
         for text in (
             "curate-docs: rubric v2; covered: README.md; unresolved: 3",          # no commit

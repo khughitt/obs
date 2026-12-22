@@ -4,34 +4,38 @@
 -- (work/join.py's doc_review events; lore's curate-docs skill §5 defines the notes). Two kinds
 -- of row, told apart by `state`:
 -- * one per review task and owner task the review task's notes point a finding at (its
---   resolution notes, and for the pilot backfills its rubric v1 review notes) while that
---   owner is not done or dropped: `open`, or `not indexed` when the owner is absent from
---   the index or gone from its store, since its resolution cannot be seen. Its age runs
---   from the first note naming that owner; `findings` and `finding` are the latest such
---   note's.
+--   resolution notes, its ruling notes for the decisions the human turned into tasks, and
+--   for the pilot backfills its rubric v1 review notes) while that owner is not done or
+--   dropped: `open`, or `not indexed` when the owner is absent from the index or gone from
+--   its store, since its resolution cannot be seen. Its age runs from the first note naming
+--   that owner. `findings` and `finding` are those of the latest review or resolution
+--   note naming it, which lists its findings afresh, and of the rulings after that note,
+--   each of which adds its own.
 -- * `unfiled`: the review task's latest review note counts more unresolved findings than
 --   the resolution notes after it name owners for (the skill writes one resolution item
---   per counted finding, and a decision gets none until the human rules; the check
---   assumes a ruling is not recorded as a resolution note, which would add to the filed
---   count). The shortfall is a count, not identified findings, so a pass that skips some
---   re-listed findings can show them here and under their earlier owners. It ages from the first review note since the
---   last resolution note before the latest review, so a re-review does not restart the
---   clock but a resolution, partial or not, does. v1 notes are left out of the check and
---   its age: their counts are per finding, not per pointer, and the pilot recorded no
---   resolution notes.
+--   per counted finding; that count leaves decisions out, so the ruling notes that later
+--   settle them are left out of the filed count too). The shortfall is a count, not
+--   identified findings, so a pass that skips some re-listed findings can show them here
+--   and under their earlier owners. It ages from the first review note since the last
+--   resolution note before the latest review, so a re-review does not restart the clock but
+--   a resolution, partial or not, does. v1 notes are left out of the check and its age:
+--   their counts are per finding, not per pointer, and the pilot recorded no resolution
+--   notes.
 -- The age threshold is views.apply.DOC_FINDINGS_DAYS (14, ops's doc-review overdue_days
 -- default), read from report_params: a selected review not run in that long is overdue,
 -- and a finding left that long is aging rather than being resolved. Everything is claimed:
 -- notes and task records as the tasks CLI gives them.
 CREATE TEMP VIEW doc_findings AS
 WITH pointers AS (
-  SELECT e.task_id AS review_task, e.note_index, e.at_ms,
-         json_extract(f.value, '$.owner') AS owner, json_extract(f.value, '$.text') AS finding
+  SELECT e.task_id AS review_task, e.note_index, e.at_ms, e.state,
+         json_extract(f.value, '$.owner') AS owner, json_extract(f.value, '$.text') AS finding,
+         f.key AS item
   FROM task_events e, json_each(e.detail, '$.findings') f
-  WHERE e.kind = 'doc_review' AND e.state IN ('review', 'resolution')
+  WHERE e.kind = 'doc_review' AND e.state IN ('review', 'resolution', 'ruling')
 ),
 owners AS (
-  SELECT review_task, owner, MIN(at_ms) AS first_ms, MAX(note_index) AS last_note
+  SELECT review_task, owner, MIN(at_ms) AS first_ms,
+         COALESCE(MAX(CASE WHEN state != 'ruling' THEN note_index END), -1) AS listed
   FROM pointers GROUP BY review_task, owner
 ),
 latest_review AS (
@@ -60,9 +64,11 @@ rows AS (
   SELECT o.review_task, o.owner, CASE WHEN t.status IS NULL THEN 'not indexed' ELSE 'open' END AS state,
          t.status AS owner_status, t.title AS owner_title, o.first_ms,
          (SELECT COUNT(*) FROM pointers p WHERE p.review_task = o.review_task
-            AND p.owner = o.owner AND p.note_index = o.last_note) AS findings,
-         (SELECT group_concat(p.finding, '; ') FROM pointers p WHERE p.review_task = o.review_task
-            AND p.owner = o.owner AND p.note_index = o.last_note) AS finding
+            AND p.owner = o.owner AND p.note_index >= o.listed) AS findings,
+         (SELECT group_concat(finding, '; ')
+          FROM (SELECT p.finding FROM pointers p WHERE p.review_task = o.review_task
+                  AND p.owner = o.owner AND p.note_index >= o.listed
+                ORDER BY p.note_index, p.item)) AS finding
   FROM owners o
   LEFT JOIN task_records t ON t.task_id = o.owner AND t.missing_since_ms IS NULL
   WHERE t.status IS NULL OR t.status NOT IN ('done', 'dropped')

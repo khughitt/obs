@@ -434,13 +434,19 @@ class OutcomeNotes(unittest.TestCase):
                                          "decision: 1 awaiting the human"),
             note("2026-10-24T13:51:00Z", "curate-docs: demo-000001 at bfea33f0 confirms: README.md:3 is wrong"),
             note("2026-10-24T13:52:00Z", "curate-docs: resolution; README.md: fix"),
+            note("2026-10-25T09:00:00Z", "curate-docs: ruling demo-000001 at bfea33f0; AGENTS.md: split it "
+                                         "-> demo-00000b (filed); docs/a.md: keep it -> declined"),
         ]), 1, "/checkout")
         self.assertEqual([(e["kind"], e["state"], e["evidence_class"]) for e in events],
                          [("doc_review", "review", "claimed"), ("doc_review", "resolution", "claimed"),
                           ("doc_review", "confirmation", "claimed"),
-                          ("note", "unrecognized_doc_review", "claimed")])
+                          ("note", "unrecognized_doc_review", "claimed"),
+                          ("doc_review", "ruling", "claimed")])
         self.assertEqual(json.loads(events[1]["detail"])["findings"],
                          [{"text": "README.md: fix", "owner": "demo-00000a", "action": "filed"}])
+        self.assertEqual(json.loads(events[4]["detail"]), {
+            "review": "demo-000001", "commit": "bfea33f0", "tasked": 1, "declined": 1, "answered": 0,
+            "findings": [{"text": "AGENTS.md: split it", "owner": "demo-00000b", "action": "filed"}]})
         self.assertEqual(diagnostics, [{"kind": "unrecognized_doc_review", "source": "task:demo-000001:note:3"}])
 
     def test_tools_note_indexed_and_malformed_keeps_previous(self):
@@ -458,7 +464,7 @@ class OutcomeNotes(unittest.TestCase):
         self.assertEqual(events[0]["session_key"], "codex:t1")
         # The malformed note is its own event and diagnostic; the declaration before it is unchanged.
         self.assertEqual(diagnostics, [{"kind": "tools_malformed", "source": "task:demo-000001:note:1"}])
-        self.assertEqual(join.EVIDENCE_VERSION, 13)
+        self.assertEqual(join.EVIDENCE_VERSION, 14)
 
     def test_spec_plan_links_and_evidence_version_are_recorded(self):
         data = show()
