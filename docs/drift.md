@@ -181,10 +181,9 @@ drift_state.json schema`. The fields of a record are not checked. Deleting the f
 restarts every generation at 0, so an episode that had reopened returns under its
 derived ID.
 
-Malformed or unsupported drift_state.json fails visibly. Publication is local
-state, not a new task workflow or a repair of source evidence. To investigate,
-compare the affected cell's denominator and coverage, its watched raw/effective
-inputs, the baseline dates and applicable breaks, then co-occurring changes.
-Refresh the index explicitly when collection is stale; replay before drawing
+Publication is local state, not a new task workflow or a repair of source evidence. To
+investigate, compare the affected cell's denominator and coverage, its watched
+raw/effective inputs, the baseline dates and applicable breaks, then co-occurring
+changes. Refresh the index explicitly when collection is stale; replay before drawing
 conclusions from a changed catalog. Do not call acknowledged or unavailable data
 performance-verified.

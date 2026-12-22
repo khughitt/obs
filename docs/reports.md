@@ -375,9 +375,8 @@ It cannot declare a verdict; completeness comes from the index's latest complete
 read leaves its harness incomplete rather than ending the capture. Each row carries
 its harness home, task size and complexity (when every task the session started is
 rated) and its exposure: `static` before its home's first cutover, `selected` or
-`reverted` after one, `mixed` when a cutover falls inside the session. A before window
-cannot contain a cutover; an after capture must name its cutovers and repeat the
-sealed routes and threshold.
+`reverted` after one, `mixed` when a cutover falls inside the session, `unverified`
+when the session's end is unknown.
 
 The capture input is one JSON object. `schema`, `role`, `routes`, `projection` and
 `threshold` are required, and unknown keys are refused.
