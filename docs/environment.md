@@ -132,10 +132,10 @@ last newline wait for a later read. A gap is the time between valid records.
 `declarations` is `indexed` when the tool declarations could be read and `unavailable`
 when they could not. A tool or declared entry's `status` is `found` or `not_found`. A
 found entry's `winner` is an identity plus `dir`, the searched directory it was found
-in as written, and `resolved_dir`, the absolute directory, when that entry was empty or
-relative. Otherwise `winner` is null. `shadowed` lists later matches that could run.
-`skipped` lists every candidate that could not run, before or after the winner, each
-with a `reason`:
+in as written, and `resolved_dir`, the absolute directory, when it differs from that
+entry (for example an empty or relative entry, or one with a trailing slash). Otherwise
+`winner` is null. `shadowed` lists later matches that could run. `skipped` lists every
+candidate that could not run, before or after the winner, each with a `reason`:
 
 | `reason` | Candidate |
 | --- | --- |
@@ -145,8 +145,8 @@ with a `reason`:
 | `not_executable` | Not a regular file, or without execute permission. |
 
 An identity's `kind` sets its other fields. The compared fields decide whether two
-records show the same thing. A record whose `kind` is not in this table, or that lacks a
-compared field, is damaged.
+records show the same thing. A line is damaged when one of its identities has a `kind`
+that is not in this table or lacks a compared field.
 
 | `kind` | Compared fields | Shown, never compared |
 | --- | --- | --- |

@@ -344,7 +344,7 @@ configuration, category and route under `rows`, where null means all of them. Th
 | List | Fields |
 | --- | --- |
 | `rows` | `category`, `configuration_id`, `cohort` (or `correction`), `worker_route`; counts `attempted`, `judgeable`, `eligible_pairs`, `complete_pairs`, `agreements`, `raw_material_disagreements`, `material_disagreements`; and `reviewers`, each seat's `assigned`, `completed`, `accepted`, `rejected`, `unverified`, `conflicting` and `missing`. |
-| `common_pair_cases` | Cases where one pair of seats judged several workers: `case_id`, `category`, `cohort`, `seats`, `configurations`, `outcomes` (decision by worker), `attempted` and `discordant` (whether the decisions differ). |
+| `common_pair_cases` | Cases where one pair of seats was assigned to several workers whose route is `as_assigned`, reviewed or not: `case_id`, `category`, `cohort`, `seats`, `configurations`, `outcomes` (decision by worker), `attempted` and `discordant` (whether the decisions differ). |
 | `hyper_pairs` | Hyper attempts by pair: `seats`, `attempted`, `eligible_pairs`, `complete_pairs`, `raw_material_disagreements`, `material_disagreements` and `accepted_by_seat`. |
 
 ### Worker rows
