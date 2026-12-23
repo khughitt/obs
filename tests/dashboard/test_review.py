@@ -40,6 +40,7 @@ class ReviewTests(unittest.TestCase):
         self.dir, self.out = Path(temp.name) / "obs", Path(temp.name) / "page"
         self.out.mkdir()
         self.timers = {unit: NOW - 20 * MINUTE for unit in UNITS}
+        self.listing = None
         self.journal = subprocess.CompletedProcess([], 0, FINISHED + "\n", "")
         self.drift([], {})
         self.markers([])
@@ -63,17 +64,18 @@ class ReviewTests(unittest.TestCase):
 
     def run_command(self, command, **kwargs):
         if command[0] == "journalctl":
-            self.assertIn("2026-09-10", command)
+            self.assertIn(self.since.isoformat(), command)
             if isinstance(self.journal, Exception):
                 raise self.journal
             return self.journal
         if self.timers is None:
-            return subprocess.CompletedProcess(command, 1, "", "Failed to connect to bus")
+            return subprocess.CompletedProcess(command, int(self.listing is None), self.listing or "", "")
         return subprocess.CompletedProcess(command, 0, json.dumps(
             [{"unit": f"{unit}.timer", "last": at * 1000} for unit, at in self.timers.items()]), "")
 
-    def review(self):
-        return review.review(self.dir, self.out, NOW, SINCE, {"PATH": "/usr/bin"},
+    def review(self, since=SINCE):
+        self.since = since
+        return review.review(self.dir, self.out, NOW, since, {"PATH": "/usr/bin"},
                              run=self.run_command, tz=UTC)
 
     def text(self):
@@ -107,13 +109,21 @@ class ReviewTests(unittest.TestCase):
                 self.assertIn("open ?, new ?, resolved ?", self.text())
 
     def test_lost_history_keeps_the_open_count(self):
-        for name, breaks in {"missing": lambda p: p.unlink(), "unreadable": lambda p: p.write_text("{")}.items():
+        for name, breaks in {"missing": lambda p: p.unlink(), "unreadable": lambda p: p.write_text("{"),
+                             "no records": lambda p: p.write_text('{"schema": 1}')}.items():
             with self.subTest(name):
                 self.drift([finding()], {})
                 breaks(self.dir / "drift_state.json")
                 drift = self.review()["drift"]
                 self.assertEqual([drift[k] for k in ("open", "new", "resolved", "groups")], [1, None, None, None])
                 self.assertIn("open 1, new ?, resolved ?", self.text())
+
+    def test_a_window_before_the_history_says_where_it_starts(self):
+        self.drift([], {"a": record("open", SINCE_MS + HOUR), "b": record("open", NOW)})
+        self.assertEqual(self.review()["drift"]["history_from_ms"], SINCE_MS + HOUR)
+        self.assertIn("new 2, resolved 0 (publication history starts 2026-09-10 UTC)", self.text())
+        self.drift([], {"a": record("open", SINCE_MS)})
+        self.assertNotIn("history starts", self.text())
 
     def test_groups_separate_lost_input_and_keep_counts(self):
         self.drift([], {
@@ -147,7 +157,16 @@ class ReviewTests(unittest.TestCase):
                          ["codex m first seen", "claude-code 3 → 4"])
         # codex markers on two adjacent days lie within a day of four; claude-code's one, of three
         self.assertEqual(result["changes"]["marker_days"], {"claude-code": 3, "codex": 4})
-        self.assertIn("codex markers are this near on 4 of 30 days", self.text())
+        text = self.text()
+        self.assertIn("markers: codex m first seen\n", text)
+        # every harness's density prints with the changes, so a mark needs no drift group
+        self.assertIn("  days within a day of a marker, of the last 30: claude-code 3, codex 4", text)
+
+    def test_markers_reach_back_to_yesterday_for_marks(self):
+        self.markers([["2026-09-15", "model", "codex", "codex too old"],
+                      ["2026-09-16", "model", "codex", "codex yesterday"]])
+        changes = self.review(datetime.date(2026, 9, 17))["changes"]
+        self.assertEqual([m["text"] for m in changes["markers"]], ["codex yesterday"])
 
     def test_missing_marker_input_is_unknown(self):
         self.drift([], {"a": record("open", NOW)})
@@ -159,11 +178,13 @@ class ReviewTests(unittest.TestCase):
 
     def test_an_absent_or_unreadable_snapshot_leaves_the_rest(self):
         self.drift([finding()], {"a": record("open", NOW)})
-        for status, text in (("missing", None), ("unreadable", "nope")):
+        page = self.out / "snapshot.js"
+        bare = snapshot.encode({"schema": snapshot.SCHEMA, "tables": {}})
+        for status, breaks in (("missing", lambda: None), ("unreadable", lambda: page.write_text("nope")),
+                               ("unreadable", lambda: page.write_text(bare)), ("unreadable", page.mkdir)):
             with self.subTest(status):
-                (self.out / "snapshot.js").unlink(missing_ok=True)
-                if text:
-                    (self.out / "snapshot.js").write_text(text)
+                page.unlink(missing_ok=True)
+                breaks()
                 result = self.review()
                 self.assertEqual((result["index"]["status"], result["index"]["index_age_ms"]), (status, None))
                 self.assertEqual(result["changes"]["missing"], ["health_markers", "health_commits"])
@@ -174,6 +195,11 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual((index["status"], index["index_age_ms"], index["build_age_ms"]),
                          ("ok", 40 * MINUTE, 30 * MINUTE))
         self.assertIn("index 40 min old, build 30 min old", self.text())
+
+    def test_ages_keep_their_minutes_past_the_stale_limit(self):
+        self.timers["obs-index"] = NOW - 181 * MINUTE
+        self.timers["obs-spend"] = NOW - 180 * MINUTE
+        self.assertIn("obs-index 3 h 01 min ago, obs-spend 3 h 00 min ago", self.text())
 
     # units
 
@@ -212,9 +238,11 @@ class ReviewTests(unittest.TestCase):
                          [("obs-index", True, NOW - 20 * MINUTE), ("obs-spend", False, None),
                           ("obs-spend-baseline", True, None)])
         self.assertIn("obs-index 20 min ago, obs-spend absent, obs-spend-baseline never ran", self.text())
-        self.timers = None
-        self.assertIsNone(self.review()["timers"])
-        self.assertIn("timers: unknown", self.text())
+        for listing in (None, "", "[{}]"):
+            with self.subTest(listing=listing):
+                self.timers, self.listing = None, listing
+                self.assertIsNone(self.review()["timers"])
+                self.assertIn("timers: unknown", self.text())
 
     # spend
 
@@ -235,6 +263,10 @@ class ReviewTests(unittest.TestCase):
         text = self.text()
         self.assertIn("credits .c 81% (24 h change ?)", text)
         self.assertIn("codex:abc 900 tokens, threshold 400", text)
+
+    def test_no_weekly_sample_is_not_an_unread_number(self):
+        self.assertIsNone(self.review()["spend"]["credits"])
+        self.assertIn("spend: ok, fresh, trees 0, credits none sampled", self.text())
 
     def test_missing_spend_view_is_unknown(self):
         (self.dir / signals.SIGNALS).unlink()

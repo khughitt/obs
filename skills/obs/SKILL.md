@@ -55,15 +55,19 @@ doing, use the inferred shape and the claimed waiting actor and reason.
 It prints the index age, the failed runs, the three timers, drift, spend, credits and the
 harness markers. `--json` holds the same numbers in full. `?`, `unknown` and `null` mean the
 number could not be read: write `?` for it in the log line and the stats line, never 0, and
-do not raise the signal that needs it.
+raise one `Unread number` signal for it. The `?` inside a finding's own values, a `?` 24 h
+change and `none sampled` credits are not that: obs has no such value.
 
 - `drift`: `open` is now; `new` and `resolved` are what obs published since `<from>`, `new`
-  including findings that have already resolved. The groups are the new ones still open.
+  including findings that have already resolved and ones that reopened, whose earlier
+  resolution is not counted. When the line says the publication history starts inside the
+  window, the counts cover only the time after that: say so. The groups are the new ones still open.
   When you call out a change, give its numerator and denominator as well as the value: a
   share that fell is not a record that disappeared.
 - `index runs`: a streak is failed runs with no finished run between them.
-- Each group's `markers` line says which harness version and model markers fall within a day
-  of it, and on how many of the last 30 days one would by chance.
+- Each group's `markers` line names the version and model markers of its harness within a
+  day of it. The last line under `changes` says, for each harness, on how many of the last
+  30 days a marker is that near; a harness it does not name has none.
 - Take the values once; the spend file is rewritten every two minutes.
 
 ## 3. Sort each signal
@@ -83,15 +87,16 @@ The signals, and the term to search obs's open tasks with:
 | Failed runs | longest streak is 3 or more | `hourly` |
 | Drift loss | each `loss` group (harness and day) | each category in the group (in brackets), then each series name |
 | Drift shifts | all `shift` groups together, as one signal | none: it gets no task |
-| Mark | each `↑↑` or `↓↓`, in any panel | the panel's subject (`compaction`, `hooks`), then the column name |
+| Mark | each `↑↑` or `↓↓`, in any panel | the column's subject in words (`compaction`, `interruption`, `tool errors`, `hooks`) |
 | Task health | a count more than a fifth above the last review's; never on a first review | none: its rows already are tasks |
-| Failed command | a collection command failed, or `index runs` or `timers` is `unknown` | the command name |
+| Failed command | a collection command failed | the command name |
+| Unread number | the `index`, `index runs`, `timers`, `drift`, `spend` or `changes` line has a `?`, `unknown`, `missing` or `unreadable`, and no signal above already reports that view | the command or view it names |
 
 Give each signal one verdict, testing in this order:
 
 | Verdict | Test |
 | --- | --- |
-| `explained` | a `shift` group or a mark, and both hold: a version or model marker of the same harness falls within a day of it (for a mark, of today), and that harness's markers are this near on at most 6 of the last 30 days. On more days than that a nearby marker is expected by chance, so it explains nothing. A `loss` group is never `explained`: a harness change that removes input is the finding. |
+| `explained` | a `shift` group or a mark, and both hold: a version or model marker of the same harness falls within a day of it (for a mark, of today), and the last `changes` line gives that harness at most 6 of 30 days. On more days than that a nearby marker is expected by chance, so it explains nothing. A `loss` group is never `explained`: a harness change that removes input is the finding. |
 | `known` | the search returns an open task whose title or tldr names this signal. A task that triages a backlog of many entries does not cover a new one. |
 | `new` | neither |
 
@@ -112,6 +117,9 @@ Drift published before the window is backlog: it appears only in the open total.
   `tasks note <id> "<date>: <signal> now <value>, was <value>"`. Otherwise write
   nothing.
 - **Drift shifts and task health**: reported, never filed.
+- **A mark on a share of sessions** (interruptions, compactions) that rests on fewer than
+  five of them, its percentage times the row's session count: reported as `unfiled` with
+  that count, such as "3 of 15 sessions".
 
 File at most three ideas in one review, the most consequential first: lost input, then
 stale views, then spend, then marks. The rest are reported as `unfiled`.

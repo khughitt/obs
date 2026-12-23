@@ -1,6 +1,7 @@
 """Terminal health and detail views, rendered from snapshot payloads."""
 
 from collections import defaultdict
+import datetime as dt
 import os
 
 from obs.dashboard import _cohorts, _terminal
@@ -318,7 +319,7 @@ def _age(ms):
     minutes = ms // 60_000
     if minutes < 120:
         return f'{minutes} min'
-    return f'{minutes // 60} h' if minutes < 48 * 60 else f'{minutes // 1440} d'
+    return f'{minutes // 60} h {minutes % 60:02} min' if minutes < 48 * 60 else f'{minutes // 1440} d'
 
 
 def _known(value):
@@ -335,17 +336,21 @@ def _finding(found):
             f"was {_known(found['baseline_min'])}–{_known(found['baseline_max'])})")
 
 
-def _review_group(group, marker_days):
+def _review_group(group):
     lines = [f"  {group['kind']} {group['harness']} {group['first_day']} ({len(group['findings'])}):"]
     lines += [f'    {_finding(found)}' for found in group['findings'][:4]]
     if len(group['findings']) > 4:
         lines.append(f"    {len(group['findings']) - 4} more in --json")
-    if group['markers'] is None:
-        lines.append('    markers: unknown')
-    else:
-        lines.append(f"    markers: {'; '.join(group['markers']) or 'none within a day'} ({group['harness']} "
-                     f"markers are this near on {marker_days.get(group['harness'], 0)} of 30 days)")
-    return lines
+    return [*lines, '    markers: ' + ('unknown' if group['markers'] is None else
+                                       '; '.join(group['markers']) or 'none within a day')]
+
+
+def _history(payload):
+    """Where the publication history starts, when that is inside the window."""
+    start = payload['drift']['history_from_ms']
+    if start is None or start <= payload['since_ms']:
+        return ''
+    return f" (publication history starts {dt.datetime.fromtimestamp(start / 1000, dt.timezone.utc).date()} UTC)"
 
 
 def render_review(payload, *, width=100):
@@ -364,13 +369,13 @@ def render_review(payload, *, width=100):
                            f"{_age(payload['generated_at_ms'] - t['last_ms'])} ago") for t in payload['timers']))
     lines.append(f"drift: {drift['status']}, {'complete' if drift['complete'] else 'incomplete'}, "
                  f"{'stale' if drift['stale'] else 'fresh'}, open {_known(drift['open'])}, "
-                 f"new {_known(drift['new'])}, resolved {_known(drift['resolved'])}")
+                 f"new {_known(drift['new'])}, resolved {_known(drift['resolved'])}" + _history(payload))
     for group in drift['groups'] or ():
-        lines += _review_group(group, changes['marker_days'] or {})
+        lines += _review_group(group)
     lines.append('spend: ' + spend['status'] + (f" ({', '.join(spend['diagnostics'])})" if spend['diagnostics'] else
                  ', stale' if spend['stale'] else ', fresh') +
                  f", trees {'?' if spend['trees'] is None else len(spend['trees'])}, credits " +
-                 ('?' if spend['credits'] is None else
+                 ('?' if spend['trees'] is None else 'none sampled' if spend['credits'] is None else
                   f"{spend['credits']['account']} {_known(spend['credits']['weekly_used_percent'])}% "
                   f"(24 h change {_known(spend['credits']['weekly_used_change_24h'])})"))
     lines += [f"  {tree['root']} {tree['value']} tokens, threshold {tree['threshold']}"
@@ -380,5 +385,7 @@ def render_review(payload, *, width=100):
     else:
         lines.append(f"changes: {len(changes['markers'])} harness version and model markers")
         lines += [f"  {m['day']} {m['kind']} {m['text']}" for m in changes['markers']]
+        lines.append('  days within a day of a marker, of the last 30: ' +
+                     (', '.join(f'{harness} {days}' for harness, days in changes['marker_days'].items()) or 'none'))
     lines.extend(_missing(changes['missing']))
     return '\n'.join(wrap_lines(lines, width))

@@ -111,13 +111,15 @@ def published_since(state_dir, since_ms):
     """Counts of the findings first published and of those resolved at or after `since_ms`,
     with the new ones still open, from the publication state; None when there is none yet.
     drift.json lists a resolution for 24 hours only. A finding resolved and then reopened in
-    the window counts as new; its earlier resolution is not kept."""
+    the window counts as new; its earlier resolution is not kept. `history_from_ms` is the
+    earliest publication the state holds: the counts say nothing about time before it."""
     state, absent = _publish.load_state(state_dir)
     if absent:
         return None
     records = state["records"].values()
     new = [record for record in records if record["first_published_ms"] >= since_ms]
     return {"new": len(new),
+            "history_from_ms": min((record["first_published_ms"] for record in records), default=None),
             "resolved": sum(record["resolved_at"] is not None and record["resolved_at"] >= since_ms
                             for record in records),
             "findings": [record["finding"] for record in new if record["status"] == "open"]}

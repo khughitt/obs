@@ -23,12 +23,12 @@ def _index(out_dir, now_ms):
     index = {"status": "ok", "index_age_ms": None, "build_age_ms": None}
     try:
         snap = snapshot.read_snapshot(out_dir)
+        built, indexed = snap["built_at_ms"], snap["index"]["last_complete_run_ms"]
     except FileNotFoundError:
         return None, {**index, "status": "missing"}
-    except ValueError:
+    except (OSError, ValueError, KeyError):
         return None, {**index, "status": "unreadable"}
-    indexed = snap["index"]["last_complete_run_ms"]
-    return snap, {**index, "build_age_ms": now_ms - snap["built_at_ms"],
+    return snap, {**index, "build_age_ms": now_ms - built,
                   "index_age_ms": None if indexed is None else now_ms - indexed}
 
 
@@ -77,16 +77,17 @@ def _groups(findings, markers):
 def _drift(state_dir, now_ms, since_ms, markers):
     view = snapshot.attention_view(state_dir, now_ms)["drift"]
     drift = {**{key: view[key] for key in ("status", "complete", "stale", "age_ms", "diagnostics")},
-             "open": None, "new": None, "resolved": None, "groups": None}
+             "open": None, "new": None, "resolved": None, "history_from_ms": None, "groups": None}
     if view["status"] != "ok" or not view["complete"]:
         return drift
     drift["open"] = len(view["entries"])
     try:
         history = evaluate.published_since(state_dir, since_ms)
-    except (OSError, ValueError):
+    except (OSError, ValueError, KeyError):
         return drift
     if history is not None:
         drift.update(new=history["new"], resolved=history["resolved"],
+                     history_from_ms=history["history_from_ms"],
                      groups=_groups(history["findings"], markers))
     return drift
 
@@ -122,11 +123,14 @@ def _ask(command, env, run):
 
 def _timers(env, run):
     """Each expected timer: whether the user manager lists it, and its last trigger (None when
-    it has not run). None when the manager did not answer."""
+    it has not run). None when the manager did not answer with a timer list."""
     answer, _ = _ask(["systemctl", "--user", "list-timers", "obs-*", "--output=json"], env, run)
     if answer is None:
         return None
-    last = {row["unit"]: row["last"] for row in json.loads(answer)}
+    try:
+        last = {row["unit"]: row["last"] for row in json.loads(answer)}
+    except (ValueError, KeyError):
+        return None
     return [{"unit": unit, "listed": f"{unit}.timer" in last,
              "last_ms": (last.get(f"{unit}.timer") or 0) // 1000 or None} for unit in TIMERS]
 
@@ -156,16 +160,19 @@ def _runs(since, since_ms, timers, env, run):
 
 
 def review(state_dir, out_dir, now_ms, since, env, *, run=subprocess.run, tz=None):
-    """The review payload since local midnight of `since`; `tz` None is the host's zone."""
+    """The review payload since local midnight of `since`; `tz` None is the host's zone.
+    Markers are listed from yesterday at the latest, since a dashboard mark describes today."""
+    today = dt.datetime.fromtimestamp(now_ms / 1000, tz).date()
+    markers_from = min(since, today - dt.timedelta(days=1)).isoformat()
     since_ms = int(dt.datetime.combine(since, dt.time.min, tzinfo=tz).timestamp() * 1000)
     snap, index = _index(out_dir, now_ms)
     markers, missing = _markers(snap)
     timers = _timers(env, run)
-    return {"host": socket.gethostname(), "since": since.isoformat(), "generated_at_ms": now_ms,
+    return {"host": socket.gethostname(), "since": since.isoformat(), "since_ms": since_ms, "generated_at_ms": now_ms,
             "index": index, "timers": timers, "runs": _runs(since, since_ms, timers, env, run),
             "drift": _drift(state_dir, now_ms, since_ms, markers),
             "changes": {"missing": missing, "markers": None if markers is None else
-                        [m for m in markers if m["day"] >= since.isoformat()],
+                        [m for m in markers if m["day"] >= markers_from],
                         "marker_days": None if markers is None else
-                        _marker_days(markers, dt.datetime.fromtimestamp(now_ms / 1000, tz).date())},
+                        _marker_days(markers, today)},
             "spend": _spend(state_dir, now_ms)}

@@ -119,7 +119,8 @@ class PublishedSinceTests(PublishedState):
         self.assertEqual((found["new"], found["resolved"]), (3, 1))
         found = self.since(T0 + 1)
         self.assertEqual((found["new"], found["resolved"], [f["id"] for f in found["findings"]]), (1, 1, ["new"]))
-        self.assertEqual(self.since(late), {"new": 0, "resolved": 0, "findings": []})
+        self.assertEqual(self.since(late), {"new": 0, "resolved": 0, "findings": [],
+                                            "history_from_ms": T0})
 
     def test_a_reopened_finding_is_new_again(self):
         self.run_at(T0, derived())
