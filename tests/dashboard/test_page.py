@@ -103,8 +103,7 @@ const snapshot = {
   index: {last_complete_run_ms: 1758800000000},
   sections, measures: ["tokens", "tool_calls", "tool_errors", "failed_calls", "truncated_outputs"].map((measure) =>
     ({harness: "claude-code", measure, available: true, waiting_on: [], reason: null})),
-  attention: {live: {status: "ok", published_at_ms: 1758800000000, stale_after_ms: 120000, entries: []},
-              drift: {status: "ok", published_at_ms: 1758800000000, stale_after_ms: 120000, entries: []}},
+  attention: {drift: {status: "ok", published_at_ms: 1758800000000, stale_after_ms: 120000, entries: []}},
   tables: {
     usage: {columns: ["day", "project", "harness", "model", "turns", "context_tokens", "cached_tokens", "uncached_tokens", "output_tokens"],
             rows: [["2026-09-25", "demo", "claude-code", "m1", 2, 100, 20, 80, 20]]},

@@ -1,6 +1,5 @@
 """obs's parser surface equals its rows in tools/cli.toml; the binary follows the CLI vocabulary.
-Fixture: an empty --state-dir, which every read command accepts (reconcile publishes an
-empty view, findings reads it back, report opens an empty index)."""
+Fixture: an empty --state-dir; a command that needs an index gets an empty one."""
 import fcntl
 import importlib.util
 import json
@@ -76,16 +75,6 @@ class Surface(unittest.TestCase):
                        'GIT_CONFIG_NOSYSTEM': '1'}
         fixture_env.update(env or {})
         fixture_env['PATH'] = hq_path(fixture_env['PATH'])
-        if 'reconcile' in args:
-            relay = Path(self.state) / 'fixture-relay'
-            (relay / 'bin').mkdir(parents=True, exist_ok=True)
-            (relay / 'tasks').mkdir(exist_ok=True)
-            (relay / 'tasks' / '.config.toml').write_text('prefix = "relay"\n')
-            (relay / 'bin' / 'relay.js').write_text(
-                'console.log(JSON.stringify({snapshot:{generation:"fixture",revision:0,agents:{}},liveness:{}}));\n')
-            config = Path(fixture_env['XDG_CONFIG_HOME']) / 'tasks'
-            config.mkdir(parents=True, exist_ok=True)
-            (config / 'projects.toml').write_text('[projects]\nrelay = ' + json.dumps(str(relay)) + '\n')
         return subprocess.run([sys.executable, str(SCRIPT), *prefix, *args], capture_output=True, text=True,
                               env=fixture_env)
 
@@ -401,55 +390,31 @@ class Surface(unittest.TestCase):
             self.assertIn("__not_in_set__", out.stderr); self.assertIn(binding, out.stderr)
 
     def test_global_routing(self):
-        self.assertIsInstance(json.loads(self.run_obs("--json", "findings").stdout), dict)
-        self.assertIsInstance(json.loads(self.run_obs("findings", "--json").stdout), dict)
-        self.assertEqual(self.run_obs("findings", "--pretty").returncode, self.run_obs("--pretty", "findings").returncode)
-        self.assertEqual(self.run_obs("--json", "findings", "--pretty").returncode, 2)
+        attention = ("dashboard", "attention")
+        self.assertIsInstance(json.loads(self.run_obs("--json", *attention).stdout), dict)
+        self.assertIsInstance(json.loads(self.run_obs(*attention, "--json").stdout), dict)
+        self.assertEqual(self.run_obs(*attention, "--pretty").stdout, self.run_obs("--pretty", *attention).stdout)
+        self.assertEqual(self.run_obs("--json", *attention, "--pretty").returncode, 2)
 
     def test_output_default_and_precedence(self):
-        # findings: no output row → pretty by default, OBS_FORMAT=json flips it, --pretty wins
-        self.run_obs("reconcile")
+        # dashboard: no output row → pretty by default, OBS_FORMAT=json flips it, --pretty wins
+        attention = ("dashboard", "attention")
+        text = self.run_obs(*attention)
+        self.assertEqual((text.returncode, text.stdout), (0, "drift: missing, 0 open, stale\n"))
+        self.assertIsInstance(json.loads(self.run_obs(*attention, env={"OBS_FORMAT": "json"}).stdout), dict)
+        self.assertEqual(self.run_obs("--pretty", *attention, env={"OBS_FORMAT": "json"}).stdout, text.stdout)
+        # index-state: output = "json" → JSON unflagged, OBS_FORMAT=pretty gives text, --json under it JSON
+        db.open_index(Path(self.state)).close()
+        self.assertIsInstance(json.loads(self.run_obs("index-state").stdout), dict)
         with self.assertRaises(json.JSONDecodeError):
-            json.loads(self.run_obs("findings").stdout)
-        self.assertIsInstance(json.loads(self.run_obs("findings", env={"OBS_FORMAT": "json"}).stdout), dict)
-        with self.assertRaises(json.JSONDecodeError):
-            json.loads(self.run_obs("--pretty", "findings", env={"OBS_FORMAT": "json"}).stdout)
-        # reconcile: output = "json" → JSON unflagged, OBS_FORMAT=pretty gives text, --json under it JSON
-        self.assertIsInstance(json.loads(self.run_obs("reconcile").stdout), dict)
-        with self.assertRaises(json.JSONDecodeError):
-            json.loads(self.run_obs("reconcile", env={"OBS_FORMAT": "pretty"}).stdout)
-        self.assertIsInstance(json.loads(self.run_obs("--json", "reconcile", env={"OBS_FORMAT": "pretty"}).stdout), dict)
-
-    def test_findings_pretty_prints_drift_lines(self):
-        self.run_obs("reconcile")
-        path = Path(self.state) / "findings.json"
-        view = json.loads(path.read_text())
-        view["findings"] = [{"id": "d1", "kind": "drift", "first_seen": 1, "cause": "observed",
-                             "detector": "zero-collapse", "first_day": "2026-09-05",
-                             "series": {"name": "sessions.questions/human_turns", "category": None,
-                                        "harness": "codex", "model": None}}]
-        path.write_text(json.dumps(view))
-        out = self.run_obs("--pretty", "findings")
-        self.assertIn("drift", out.stdout)
-        self.assertIn("sessions.questions/human_turns", out.stdout)
-        self.assertNotIn("Traceback", out.stderr)
+            json.loads(self.run_obs("index-state", env={"OBS_FORMAT": "pretty"}).stdout)
+        self.assertIsInstance(json.loads(self.run_obs("--json", "index-state", env={"OBS_FORMAT": "pretty"}).stdout), dict)
 
     def test_json_failure_is_error_object(self):
         out = self.run_obs("--json", "join", "zz-000000", "--worktree", self.state)
         self.assertEqual((out.returncode, out.stdout), (1, ""))
         error = json.loads(out.stderr)["error"]
         self.assertIsInstance(error["kind"], str); self.assertIsInstance(error["detail"], str)
-
-    def test_busy_reconcile_is_the_error_object(self):
-        # Hold reconcile's lock here, so the subprocess's run is refused as Busy.
-        lock = os.open(os.path.join(self.state, "reconcile.lock"), os.O_WRONLY | os.O_CREAT, 0o600)
-        self.addCleanup(os.close, lock)
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        out = self.run_obs("reconcile")  # output = "json" by default
-        self.assertEqual((out.returncode, out.stdout), (1, ""))
-        self.assertEqual(json.loads(out.stderr), {"error": {"kind": "busy", "detail": "reconcile is already running"}})
-        out = self.run_obs("--pretty", "reconcile")
-        self.assertEqual((out.returncode, out.stdout, out.stderr), (1, "", "obs: reconcile is already running\n"))
 
     def test_busy_index_names_the_holder(self):
         # Stale metadata must not be mistaken for the process actually holding the lock.
@@ -503,11 +468,6 @@ class Surface(unittest.TestCase):
         self.assertTrue(out.stderr.startswith(UNCONFIGURED), out.stderr)
         self.assertTrue(out.stderr.splitlines()[-1].startswith("obs: "))
         self.assertNotIn("Traceback", out.stderr)
-
-    def test_stale_view_exits_one_not_two(self):
-        out = self.run_obs("--json", "findings")  # nothing reconciled yet: the view is missing, hence stale
-        self.assertEqual(out.returncode, 1)
-        self.assertIsInstance(json.loads(out.stdout), dict)
 
     def test_since_accepts_dates_and_ages(self):
         for value in ("7d", "2w", "2026-09-13"):

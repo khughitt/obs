@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from obs.index import db
-from obs.observer.reconcile import Deadline
+from obs.spend.deadline import Deadline
 from obs.spend import _measure as measure
 from obs.spend import readers
 from obs.spend.config import DEFAULTS

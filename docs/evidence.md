@@ -1,16 +1,16 @@
 # Evidence ownership and limits
 
 Type: guide; document types 1. This describes what obs observes, how it joins
-sources and which conclusions those sources support. Related: the published
-[findings contract](findings.md), [operations](operations.md),
+sources and which conclusions those sources support. Related:
+[metric drift](drift.md), [operations](operations.md),
 [environment](environment.md) and [task profiles](postmortems.md).
 
 ## Purpose
 
 Obs joins local agent execution evidence across registered projects. It helps a
 person find stopped work, understand costs and review the outstanding action and
-its owner. Its current tools record bounded observer events, index transcripts
-and task records, report historical evidence, publish findings and build a dashboard.
+its owner. Its current tools index transcripts and task records, report historical
+evidence, publish drift findings and spend signals, and build a dashboard.
 
 An observation is evidence for a decision. It does not authorize execution,
 transfer workflow responsibility or certify that an agent completed good work.
@@ -23,17 +23,16 @@ Obs reuses those records rather than creating another workflow.
 | --- | --- |
 | Harness transcripts | Harness-owned stores; obs reads them and keeps derived local index rows. |
 | Task records, claims and parks | Tasks owns their meaning and writes; obs reads their timestamps and provenance. |
-| Live sessions and normalized events | Relay owns adapters, liveness and the registry; obs records its reduced observer envelope. |
+| Live sessions and normalized events | Relay owns adapters, liveness and the registry; obs records none of its events and publishes no live view of stopped or waiting agents. |
 | Workflow expectations and gates | The applicable instructions and workflow own obligations; a claimed gate is recorded evidence. |
 | Permission enforcement | The execution policy owns authorization; obs supplies evidence rather than enforcing permissions. |
 | Installation, timers and host configuration | Operator-managed integration; this checkout installs none automatically. |
-| Presentation | Obs supplies CLI reports and a static dashboard; other consumers may read its published findings. |
+| Presentation | Obs supplies CLI reports and a static dashboard; other consumers may read its published drift findings and spend signals. |
 | Eval cases and verdicts | Projects own `eval-case` files beside code; obs validates them, appends verdicts to its private ledger and folds history ([Eval records](evals.md)). |
 | Installed tools and the environment ledger | Installs belong to their projects and the operator; obs observes them with git and file reads and appends the observations to its own ledger, which is primary evidence ([Execution environment](#execution-environment)). |
 
 Correlation, indexing, reporting and notification decisions run outside harness
-hooks. The observer does only one bounded append. Obs never deletes or modifies
-harness stores, repairs a producer transcript or infers permission to clean it up.
+hooks. Obs never deletes or modifies harness stores, repairs a producer transcript or infers permission to clean it up.
 
 ## Reviewed bytes
 
@@ -128,8 +127,7 @@ Historical `claude:` keys normalize to `claude-code:`. Antigravity task/session
 reads use `agy:`. The transcript index covers Claude Code, Codex, Antigravity
 and Pi CLI/RPC. Pi attempt bindings use `pi:<native-id>` and a timestamp span.
 The task tracker currently supplies no native Pi lifecycle-note stamp.
-The reduced observer also accepts OpenCode identities. Those are different coverage
-surfaces, rather than a promise that every harness has every extractor.
+Task notes and claims can also carry `opencode:` keys, which no extractor indexes.
 
 An unqualified native ID needs known harness provenance. A conflicting qualified
 key, arbitrary claim override or `sid:<pid>` alone does not establish a join.
@@ -173,9 +171,8 @@ parked (waiting on agent, dependency; open deps: aa-faedb2; on decision aa-faedb
 ## Transcripts, calls and responses
 
 `obs index --help` describes incremental indexing, replay and source selection.
-`obs join --help` describes the normalized task/session read. `obs ingest --help`
-describes the bounded recorder. All are available through `bin/obs` without an
-installed launcher.
+`obs join --help` describes the normalized task/session read. Both are available
+through `bin/obs` without an installed launcher.
 
 `bin/session-logs` reads native transcripts through the pinned harness evidence
 decoder. The reader applies its published role and turn policy to normalized

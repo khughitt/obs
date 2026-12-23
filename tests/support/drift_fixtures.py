@@ -8,7 +8,6 @@ import subprocess
 from pathlib import Path
 
 from obs.drift import evaluate
-from obs.observer import reconcile
 from obs.collect import pipeline
 from obs.harness import stores
 from support.tasks_stubs import tasks_stub
@@ -169,7 +168,6 @@ class Fixture:
     def replay(self, at, **extra):
         return evaluate.replay(self.state, self.env, None, overrides=self.overrides(extra), declarations=DECLARATIONS)
 
-    def findings(self, at):
-        sources = {"relay": lambda: {"snapshot": None, "liveness": {}}, "tasks": lambda: {},
-                   "task_detail": lambda task: task, "transcript_tail": lambda task: []}
-        return reconcile.reconcile(self.state, at_ms(at) + 3000, sources)
+    def published(self):
+        """drift.json as a consumer reads it."""
+        return json.loads((self.state / evaluate.VIEW).read_text())

@@ -18,7 +18,7 @@ from obs.commands import _output
 from obs.decoder import DecoderError, meters
 from obs.harness import metadata, stores
 from obs.index import db
-from obs.observer.reconcile import Deadline
+from obs.spend.deadline import Deadline
 from obs.spend import baseline, config, credits, readers, replay, signals, watch
 
 # Rollouts modified this long before a root's first crossing are scanned for its home's credits.

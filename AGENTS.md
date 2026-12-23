@@ -45,7 +45,7 @@ under `~/.local/bin`.
 
 `bin/obs` runs the CLI (`src/obs/cli.py`) and `bin/session-logs` the session-logs
 reader. Both put `src/` on the path. The `src/obs/` package has one directory per
-subsystem (evidence, decoder, index, harness, work, environment, observer, timing, views,
+subsystem (evidence, decoder, index, harness, work, environment, timing, views,
 spend, evals, outcomes, drift, cleanup, session_logs, pilots, reports, collect,
 postmortem, dashboard) beside the command modules in `src/obs/commands/`; each
 subsystem's `__init__.py` opens with its
@@ -66,7 +66,7 @@ evidence in the private records directory reported by `tasks where`.
 
 Subsystems sit in nine layers, and a module imports only its own layer or an earlier
 one, never in a cycle inside a layer: (1) state, intervals, quiet_hours, evidence, decoder;
-(2) index; (3) harness, work, environment; (4) observer, timing, views, spend, evals; (5) outcomes, drift, cleanup,
+(2) index; (3) harness, work, environment; (4) timing, views, spend, evals; (5) outcomes, drift, cleanup,
 session_logs, pilots; (6) reports, collect; (7) postmortem; (8) dashboard; (9) commands,
 cli. `tests/test_layout.py` holds the order (`LAYERS`) and checks it with the rest of
 this layout; a new subsystem gets a layer there.
@@ -77,9 +77,7 @@ this layout; a new subsystem gets a layer there.
   plan, before implementation; project registration approves neither.
 - Keep observed, claimed, inferred, and expected evidence distinct. Reuse task
   gates and parks; do not create a second workflow authority.
-- All correlation and reporting run outside harness hooks. The relay
-  observer is limited to recording one bounded event.
-- Indexing never runs from a harness hook.
+- All correlation, indexing and reporting run outside harness hooks.
 - Never delete or modify harness stores.
 - See [README.md](README.md) for the public reference index and
   [evidence](docs/evidence.md) for the source and workflow boundaries.

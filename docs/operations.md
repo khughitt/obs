@@ -1,17 +1,15 @@
 # Operating obs
 
 Type: guide, data model; document types 1. This covers local collection, indexing,
-readiness and investigation. Observer envelopes and readiness accept versions 1
-and 2 respectively; the current index storage schema is 22 (file schema 20). Other command reports
+readiness and investigation. Readiness is version 2; the current index storage schema is 22 (file schema 20). Other command reports
 are currently unversioned unless stated. Related: [evidence](evidence.md),
-[findings](findings.md) and [task profiles](postmortems.md).
+[metric drift](drift.md) and [task profiles](postmortems.md).
 
 ## Setup and state
 
 Use Linux with procfs mounted: the index writer opens SQLite through
 `/proc/self/fd`. Use Python 3.11+, Git, `just` and the tasks CLI; Node.js is
-needed for dashboard tests and the relay listing used by reconciliation. There
-are no third-party Python packages. From a checkout, run `just setup` to check
+needed only for the dashboard tests. There are no third-party Python packages. From a checkout, run `just setup` to check
 Python, configure Git hooks and extract the runtime decoder pinned in
 `harness-evidence.toml` from local hq Git objects. The [fixture quick start](../README.md#usage) shows how to
 supply an hq clone and use a temporary home and state directory.
@@ -56,45 +54,6 @@ scratch and the store removed) and when the store's daily self-check found a dif
 snapshot written is correct and the store was rewritten). A non-zero exit with a published
 snapshot therefore does not mean the snapshot is wrong: stderr and the result's `reuse`
 object say which case it was.
-
-## Bounded observer collection
-
-```sh
-obs ingest < reduced-envelope.json
-```
-
-The recorder reads one UTF-8 JSON envelope through EOF, within 100 ms and 16 KiB.
-The appended JSONL record is also capped at 16 KiB including its newline.
-It writes `<state dir>/events.jsonl` with one `O_APPEND` write, no writer lock, repair write
-or per-event fsync. This gives local append visibility, not power-loss durability.
-Success is silent with exit 0; failure is exit 1 with an `obs-ingest-failed` JSON
-stderr record naming exception category and errno, without echoing input.
-
-The envelope has exactly `schema`, `type`, `subscriber`, `event`, `registry`,
-`changed`, `reaped`. Unknown fields are rejected. Schema is integer 1; type is
-`event` or `reconcile`; subscriber is nonblank; changed is Boolean. Reaped is a
-list of qualified IDs for `claude-code`, `codex` or `opencode`.
-
-Registry has exactly `generation` and `revision`. A null generation requires a
-null revision; otherwise generation is a UUID and revision is a nonnegative safe
-integer. Reconcile envelopes require a null event. Event envelopes require:
-
-| Event field | Meaning and allowed values |
-| --- | --- |
-| schema | Integer 1. |
-| kind | session-start, prompt, before-tool, activity, idle, needs-input, needs-approval, turn-end, turn-error or session-end. |
-| harness | claude-code, codex or opencode. |
-| nativeEvent, sessionId | Nonblank producer event name and native session ID. |
-| agentId | Exactly harness + `:` + sessionId. |
-| cwd | Nonblank absolute directory path. |
-| tool | Before-tool: exactly an object with nonblank name; otherwise null. |
-| stopHookActive | Optional Boolean. |
-
-The log wrapper has `schema: 1`, `received_at` (receiver epoch milliseconds,
-nonnegative safe integer) and the validated `envelope`. The recorder rejects raw
-tool input, full guard envelopes, invalid identity and oversized output. A short
-write is an error and remains partial evidence for readers. No hooks or timers
-are installed by obs, and observer failure changes no guard decision.
 
 ## Index and replay
 
@@ -277,13 +236,6 @@ remain untouched by these scratch checks.
   join. `--claims FILE` overrides the shared claim store; missing stores are empty.
   It resolves canonical task aliases first; lookup/read failure is `join_failed`.
   A claimed gate or next step remains claimed evidence.
-- `obs reconcile --json` folds at most 1 MiB of new events, reads the registered
-  relay listing and task/claim evidence, and publishes derived state and findings.
-  A shared 10-second deadline yields incomplete coverage. A failure before view
-  publication leaves the previous findings visibly aging. It never runs index or
-  discovers a transcript store.
-- `obs findings --json` reads the published view, including its stale/error verdict.
-  See the linked findings contract for kinds, fields and consumer obligations.
 - `obs baseline --input episodes.jsonl --summary summary.json --window-minutes 10`
   counts the status-question proxy from explicit prepared episodes. It writes
   baseline.json and reads index population; it does not open transcripts or label

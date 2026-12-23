@@ -5,8 +5,8 @@ import os
 from pathlib import Path
 import sys
 
-from obs.commands import baseline, cleanup, dashboard, dates, drift, env, evals, findings
-from obs.commands import index, ingest, join, outcomes, postmortem, report, spend, sweep
+from obs.commands import baseline, cleanup, dashboard, dates, drift, env, evals
+from obs.commands import index, join, outcomes, postmortem, report, spend, sweep
 from obs.harness import stores
 from obs.postmortem import metadata
 from obs.views import style
@@ -15,7 +15,6 @@ from obs.reports import runner
 VERSION = "0.1.0"
 
 HANDLERS = {
-    "ingest": ingest.run,
     "cleanup": cleanup.run,
     "join": join.run,
     "index": index.run,
@@ -24,8 +23,6 @@ HANDLERS = {
     "report": report.run,
     "postmortem": postmortem.run,
     "baseline": baseline.run,
-    "reconcile": findings.run,
-    "findings": findings.run,
     "drift": drift.run,
     "dashboard": dashboard.run,
     "outcomes": outcomes.run,
@@ -49,14 +46,11 @@ def build_parser() -> argparse.ArgumentParser:
     globals_parser.add_argument("--pretty", action="store_true", default=argparse.SUPPRESS,
                                 help="emit text for a person")
 
-    parser = argparse.ArgumentParser(prog="obs", description="Collect bounded relay observer evidence",
+    parser = argparse.ArgumentParser(prog="obs", description="Index and report cross-project execution evidence",
                                      parents=[globals_parser], formatter_class=_WideFormatter)
     parser.add_argument("--state-dir", type=Path, help="private local state directory")
     parser.add_argument("-V", "--version", action="version", version=f"obs {VERSION}")
     commands = parser.add_subparsers(dest="command", required=True)
-
-    commands.add_parser("ingest", help="append one relay observer envelope from stdin",
-                        parents=[globals_parser], formatter_class=_WideFormatter)
 
     cleanup_command = commands.add_parser("cleanup", help="inventory worktrees and explain cleanup findings",
                                           parents=[globals_parser], formatter_class=_WideFormatter)
@@ -135,11 +129,6 @@ def build_parser() -> argparse.ArgumentParser:
     baseline_command.add_argument("--window-minutes", type=int, default=10, metavar="N",
                                   help="minutes after the turn ends within which a park or close is in time")
 
-    commands.add_parser("reconcile", help="consume new evidence and publish findings.json",
-                        parents=[globals_parser], formatter_class=_WideFormatter)
-    commands.add_parser("findings", help="print the published findings view",
-                        parents=[globals_parser], formatter_class=_WideFormatter)
-
     drift_command = commands.add_parser("drift", help="evaluate metric drift and publish drift.json",
                                         parents=[globals_parser], formatter_class=_WideFormatter)
     drift_actions = drift_command.add_subparsers(dest="drift_command")
@@ -177,7 +166,7 @@ def build_parser() -> argparse.ArgumentParser:
         "tasks",help="print missed recurrences, elapsed deferrals, aged doc findings and long-doing tasks",
         parents=[globals_parser],formatter_class=_WideFormatter)
     dashboard_attention = dashboard_actions.add_parser(
-        "attention",help="print live findings and grouped drift findings",
+        "attention",help="print grouped drift findings",
         parents=[globals_parser],formatter_class=_WideFormatter)
     dashboard_attention.add_argument("--all",action="store_true",
                                      help="print each drift finding with its category and model")
@@ -404,7 +393,7 @@ def main() -> int:
     elif env_format:
         mode = env_format
     else:
-        mode = "json" if args.command in ("join", "reconcile", "outcomes", "index-state", "spend") else "pretty"
+        mode = "json" if args.command in ("join", "outcomes", "index-state", "spend") else "pretty"
     if args.command == "report" and args.compact:
         if args.view != "usage-trend":
             parser.error("--compact is only valid for report usage-trend")

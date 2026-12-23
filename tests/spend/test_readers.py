@@ -13,7 +13,7 @@ from unittest import mock
 from obs import decoder
 from obs.decoder.index import DeadlineExceeded
 from obs.harness.index import IndexAdapter
-from obs.observer.reconcile import Deadline
+from obs.spend.deadline import Deadline
 from obs.spend import readers
 from obs.spend.config import DEFAULTS
 

@@ -21,13 +21,6 @@ from support.outcome_credit import credit
 
 GOLDEN = Path(__file__).with_name("golden_dashboard_tables.json")
 
-LIVE = {"schema": 1, "generated_at": NOW - 30_000, "complete": True, "diagnostics": [],
-        "findings": [{"id": "f1", "kind": "stalled", "task_id": "a-000001",
-                      "session_key": "claude-code:s1", "owner": "agent", "next_action": "resume",
-                      "first_seen": NOW - 600_000, "last_seen": NOW - 30_000,
-                      "evidence_class": "observed"},
-                     {"id": "d1", "kind": "drift", "first_seen": 1,
-                      "series": {"name": "x", "category": None, "harness": "codex", "model": None}}]}
 DRIFT = {"schema": 1, "evaluated_at": NOW - 60_000, "complete": True, "diagnostics": [],
          "episodes": [{"series": {"name": "sessions.questions/human_turns", "category": None,
                                   "harness": "codex", "model": None},
@@ -63,7 +56,6 @@ class Snapshot(unittest.TestCase):
         mixed(self.conn)
         self.conn.execute("INSERT INTO index_runs (started_ms, finished_ms, complete) VALUES (?, ?, 1)",
                           (NOW - 3_700_000, NOW - 3_600_000))
-        (self.state / "findings.json").write_text(json.dumps(LIVE))
         (self.state / "drift.json").write_text(json.dumps(DRIFT))
 
     def test_contract(self):
@@ -170,30 +162,26 @@ class Snapshot(unittest.TestCase):
         self.assertEqual([name for name, section in snap["sections"].items() if section["status"] == "error"],
                          ["attention"])
 
-    def test_attention_keeps_published_times_and_leaves_drift_to_drift_json(self):
+    def test_attention_keeps_drifts_published_time_and_entries(self):
         self.with_activity()
         attention = self.build()["attention"]
-        live, drift = attention["live"], attention["drift"]
-        self.assertEqual((live["status"], live["published_at_ms"], live["stale_after_ms"]),
-                         ("ok", NOW - 30_000, 120_000))
-        self.assertEqual([(e["kind"], e["task"], e["project"], e["harness"]) for e in live["entries"]],
-                         [("stalled", "a-000001", "a", "claude-code")])
+        self.assertEqual(set(attention), {"drift"})
+        drift = attention["drift"]
         self.assertEqual((drift["status"], drift["published_at_ms"], drift["stale_after_ms"]),
                          ("ok", NOW - 60_000, 10_800_000))
         self.assertEqual([(e["series"], e["harness"], e["project"]) for e in drift["entries"]],
                          [("sessions.questions/human_turns", "codex", None)])
-
-    def test_an_incomplete_source_says_so_apart_from_freshness(self):
-        self.with_activity()
-        partial = dict(LIVE, complete=False, findings=[],
-                       diagnostics=[{"kind": "deadline_exceeded"}, {"kind": "worktree_missing"},
-                                    {"kind": "worktree_missing"}])
-        (self.state / "findings.json").write_text(json.dumps(partial))
-        live = self.build()["attention"]["live"]
-        self.assertEqual((live["status"], live["complete"], live["entries"]), ("ok", False, []))
-        self.assertEqual(live["diagnostics"], {"deadline_exceeded": 1, "worktree_missing": 2})
-        drift = self.build()["attention"]["drift"]
         self.assertEqual((drift["complete"], drift["diagnostics"]), (True, {}))
+
+    def test_an_incomplete_drift_view_says_so_apart_from_freshness(self):
+        self.with_activity()
+        partial = dict(DRIFT, complete=False, episodes=[],
+                       diagnostics=[{"kind": "no_eligible_day"}, {"kind": "context_unavailable"},
+                                    {"kind": "context_unavailable"}])
+        (self.state / "drift.json").write_text(json.dumps(partial))
+        drift = self.build()["attention"]["drift"]
+        self.assertEqual((drift["status"], drift["complete"], drift["entries"]), ("ok", False, []))
+        self.assertEqual(drift["diagnostics"], {"no_eligible_day": 1, "context_unavailable": 2})
 
     def test_a_failing_table_marks_its_sections_and_keeps_the_rest(self):
         self.with_activity()
@@ -217,25 +205,26 @@ class Snapshot(unittest.TestCase):
                           ["contradicted", "rounds", 0]])
         self.assertEqual(len(snap["tables"]["outcomes_windows"]["rows"]), 3)
         self.assertEqual({s["status"] for s in snap["sections"].values()}, {"ok", "pending"})
-        self.assertEqual(snap["attention"]["live"]["status"], "missing")
+        self.assertEqual(snap["attention"]["drift"]["status"], "missing")
         self.assertIsNone(snap["index"]["last_complete_run_ms"])
 
-    def test_unreadable_findings_do_not_stop_the_build(self):
+    def test_an_unreadable_drift_view_does_not_stop_the_build(self):
         self.with_activity()
-        (self.state / "findings.json").write_text('{"schema": 1, "generated_')
-        snap = self.build()
-        self.assertEqual(snap["attention"]["live"]["status"], "unreadable")
-        self.assertEqual(snap["attention"]["drift"]["status"], "ok")
-        self.assertTrue(snap["tables"]["usage"]["rows"])
+        path = self.state / "drift.json"
 
-    def test_a_findings_path_that_cannot_be_read_is_unreadable(self):
-        self.with_activity()
-        (self.state / "findings.json").unlink()
-        (self.state / "findings.json").mkdir()
-        snap = self.build()
-        self.assertEqual(snap["attention"]["live"]["status"], "unreadable")
-        self.assertEqual(snap["attention"]["drift"]["status"], "ok")
-        self.assertTrue(snap["tables"]["usage"]["rows"])
+        def truncated():
+            path.write_text('{"schema": 1, "evaluated_')
+
+        def directory():
+            path.unlink()
+            path.mkdir()
+
+        for damage in (truncated, directory):
+            with self.subTest(damage=damage.__name__):
+                damage()
+                snap = self.build()
+                self.assertEqual(snap["attention"]["drift"]["status"], "unreadable")
+                self.assertTrue(snap["tables"]["usage"]["rows"])
 
     def test_no_transcript_text_reaches_the_snapshot(self):
         self.with_activity()

@@ -19,6 +19,7 @@ from obs.drift import _series
 
 SCHEMA = 1
 VIEW = "drift.json"
+STALE_MS = 10_800_000  # three hours: an hourly timer, a 45-minute run limit and margin
 
 
 class Busy(Exception):

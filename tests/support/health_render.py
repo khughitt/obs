@@ -34,7 +34,7 @@ def payload():
                       'trend_markers':markers,'markers':markers,
                       'commits':[],'missing':[],'diagnostics':[]},
             'elsewhere':{'recurrences':7,'revisits':2,'doc_findings':3,'doc_finding_count':14,'long_doing':64,
-                         'drift_open':84,'live':{'status':'missing','open':None,'stale':True}}}
+                         'drift_open':84}}
 
 
 def unboxed(text: str) -> list[str]:

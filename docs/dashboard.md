@@ -4,7 +4,7 @@ Type: guide; document types 1. Build and read the static page, use the CLI
 health and attention views, and investigate coverage. See the
 [dashboard data model](dashboard-data.md) for snapshot packing and build reuse,
 [operations](operations.md) for state, [evidence](evidence.md) for failure labels,
-[reports](reports.md) for metrics and [findings](findings.md) for live and drift data.
+[reports](reports.md) for metrics and [metric drift](drift.md) for the drift findings.
 
 ## Build once, read in several ways
 
@@ -30,10 +30,10 @@ HTML, JavaScript and CSS under the given directory, or under dashboard in obs st
 Open index.html from disk; it needs no server or network. The static page supports
 filtering and drill-down and freezes its attention source at build time. CLI
 tasks and changes read the snapshot. CLI summary combines its saved health and
-task rollups with current live and drift counts from the state directory.
-When those publications are complete, the counts are available without a snapshot
+task rollups with the current drift count from the state directory.
+When drift.json is complete, its count is available without a snapshot
 and can change without a rebuild.
-CLI attention also reads the current publications independently of the snapshot.
+CLI attention also reads the current drift.json independently of the snapshot.
 None of those read commands queries the live index. JSON and pretty output are
 both available.
 
@@ -69,8 +69,8 @@ The snapshot has build time, local zone/window, most recent complete index time,
 coverage/measure availability, section status and per-table columns/rows. Observed,
 claimed and inferred badges describe provenance. Unknown and pending measures are
 separate from zero; filters the evidence cannot honor are called out. A snapshot
-older than three hours is stale; the index age is measured at build time. Live and
-drift findings have their own freshness and completeness rules.
+older than three hours is stale; the index age is measured at build time. Drift
+findings have their own [freshness and completeness rules](drift.md#the-published-view).
 
 `build` defaults to 30 local calendar days ending today for the page's fact tables.
 Each response and call is assigned once to its earliest-starting live holder.

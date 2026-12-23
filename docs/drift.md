@@ -3,8 +3,7 @@
 Type: guide, data model; document types 1. This describes the metric catalog,
 daily cells, deterministic detectors and publication. Catalog and cell formats
 are currently unversioned; published drift and publication state use schema 1.
-Related: the [published findings model](findings.md), [reports](reports.md) and
-[collection procedures](operations.md).
+Related: [reports](reports.md) and [collection procedures](operations.md).
 
 ## Run and diagnose
 
@@ -139,13 +138,93 @@ Context commits and harness changes are co-occurring evidence, not causal proof.
 coverage can explain why a number changed; it cannot establish that agent behavior
 improved or worsened.
 
-The findings model defines each published series/detector/baseline/observed/cause
-field. Derived IDs depend on series identity, detector and first day. Publication
-keeps a separate generation and published ID: reopened episodes receive a fresh ID
-and reopens points to the previous one. Resolved findings remain displayed for
-24 hours; a visible prior resolution can coexist with a reopening. Recalculation
-can resolve an old finding as revised and link its replacement through superseded_by.
-These transitions retain their evidence class as inferred.
+### The published view
+
+`obs drift` writes drift.json (schema 1) in private obs state. Consumers read the file;
+reading never runs an evaluation.
+
+```json
+{"schema": 1, "evaluated_at": 1789760000000, "complete": true,
+ "window": {"from": "2026-08-01", "to": "2026-09-21"},
+ "episodes": [], "resolved": [], "diagnostics": [],
+ "coverage": {"series": 120, "evaluable_cells": 5400, "insufficient_cells": 300,
+              "history_without_coverage": 0, "cold_start": false}}
+```
+
+`complete` is `false`, `window.to` null and both lists empty when no day is eligible for
+evaluation yet. Each entry in `diagnostics` has a `kind`:
+
+- `no_eligible_day`: the reason the view is incomplete.
+- `context_unavailable`: a lookup behind `possible_explanations` failed. `source` is
+  `instruction_roots`, `instruction_paths` or `instruction_commit`, `project` the project
+  it concerns or null, and `error` the failure. It leaves `complete` as it is.
+
+`episodes` are the open findings and `resolved` the ones resolved within the last
+24 hours. A finding in either list looks like this:
+
+```json
+{"id": "…", "kind": "drift", "evidence_class": "inferred", "owner": null,
+ "next_action": null, "first_seen": 1788566400000, "last_seen": 1789760000000,
+ "resolved_at": null, "resolution": null, "resolved_day": null, "superseded_by": null,
+ "derived_id": "…", "reopens": null,
+ "series": {"name": "sessions.questions/human_turns", "category": null, "harness": "codex",
+            "model": null},
+ "detector": "zero-collapse", "direction": "down", "cause": "observed",
+ "first_day": "2026-09-05", "detected_day": "2026-09-05",
+ "observed": {"day": "2026-09-05", "value": 0.0, "numerator": 0, "denominator": 106,
+              "inputs": {"applied:text_block/input:text": 1.0,
+                         "applied:tool_call/input:name": 1.0}},
+ "baseline": {"from": "2026-08-08", "to": "2026-09-04", "days": 28, "min": 0.08, "max": 0.31},
+ "possible_explanations": [{"kind": "harness_version", "harness": "codex",
+                            "day": "2026-09-05", "text": "codex 0.153.2 → 0.153.4"}],
+ "explanations_complete": true,
+ "evidence": ["index:sessions.questions/human_turns:codex:2026-09-05"]}
+```
+
+- `series` names the family, optional category, harness and nullable model. `category` is
+  the categorical value (`"high"`, `"(other)"`, `"(unrecognized)"`, …) or `null`, and the
+  `index:` entry in `evidence` qualifies it the same way, as `name[category]`. A finding
+  on a pooled `"(other)"` cell also carries `members`, the frozen list of categories
+  folded into it.
+- `detector` is baseline, zero-collapse or expectation; `direction` is up/down for value
+  movement or loss/gain for coverage. `cause` is described above.
+- `first_day` is the triggering UTC day and `detected_day` when the detector confirmed it.
+  `first_seen` is the start of `first_day`. `last_seen` is the `evaluated_at` of the last
+  run that published the finding open, or of the run that resolved it. `observed` holds the trigger value and counts,
+  with optional watched-input coverage; `baseline` carries the range and optional window
+  and sample count. Coverage findings can add `unrecognized` or `input_held`.
+- `evidence_class` is always `inferred`: the values are observed, that they form a shift
+  is the detector's inference. `owner` and `next_action` are always `null`; obs never
+  assigns the decision.
+- `possible_explanations` are co-occurring records, not causal proof. Each has a `kind`
+  (`harness_version`, `model` or `instruction_commit`), the `harness` (null for an
+  instruction commit), a `day` and a `text`. `explanations_complete` is `false` on every
+  finding of an evaluation in which any context lookup (git log, the tasks registry)
+  failed, whichever finding it would have served; detection is unaffected.
+- `derived_id` is a SHA-256 over the series, detector and `first_day`, the same on every
+  run. The first time an episode is published its `id` equals its `derived_id`. A
+  published `id` is never reopened: a reopened episode gets a fresh `id`, with `reopens`
+  naming the one it reopens, and the earlier resolved entry stays as it was.
+
+`resolution`, `resolved_at` (when the resolution was published) and `resolved_day` are
+null while the finding is open.
+
+| `resolution` | Meaning | `resolved_day` | `superseded_by` |
+| --- | --- | --- | --- |
+| `recovered` | The series had two evaluable days in a row back in range. For `zero-collapse`, any nonzero day counts as in range. | The second of those days. | null |
+| `acknowledged` | A configured break accounts for the change. | The break's day, or the detection day when the break came before the change was confirmed. | null |
+| `revised` | The evaluation no longer yields this episode, because the indexed evidence or the drift configuration changed. | null | The `id` of an open episode with the same series and detector, or null when there is none. |
+
+A consumer follows these rules:
+
+- The view is stale three hours after `evaluated_at` (an hourly timer, a 45-minute run
+  limit and margin). A missing or unreadable file is reported as such, never as no drift.
+- Key state on `id`. Clear an item only when its `id` appears in `resolved`, or when it is
+  absent from a view that is fresh and `complete`. Otherwise keep the items already shown
+  and mark them stale.
+- When `coverage.cold_start` is `true`, publication history was lost: treat every `id` as
+  new rather than matching it against ones seen resolved before.
+- Drift is a notice about the measurements, never an alert about an agent.
 
 ### Publication state
 

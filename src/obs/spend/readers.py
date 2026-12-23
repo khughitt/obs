@@ -19,7 +19,7 @@ from obs.harness import stores
 from obs.decoder.index import DeadlineExceeded, IndexClient, SourceParseError
 from obs.harness.index import IndexAdapter
 from obs.index import db
-from obs.observer.reconcile import Deadline
+from obs.spend.deadline import Deadline
 
 MB = 1_048_576
 SCAN_CHUNK = 1 << 16

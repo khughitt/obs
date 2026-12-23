@@ -2,7 +2,7 @@
 from pathlib import Path
 import sqlite3
 
-PUBLISHED = ("findings.json", "drift.json", "spend-signals.json", "spend-baseline.json")
+PUBLISHED = ("drift.json", "spend-signals.json", "spend-baseline.json")
 
 
 def copy_index(state_dir: Path, target: Path) -> None:

@@ -1,7 +1,6 @@
 """Runs dashboard/aggregate.test.js against a fixture snapshot twice: under node --test,
 and through test.html's own harness in a vm context with a stand-in window (the browser
-path). Node is already required on the host by reconcile's relay listing; a missing node
-fails these tests."""
+path). Only these tests need Node; a missing node fails them."""
 
 from support.harness_metadata import DECLARATIONS
 import json
@@ -15,7 +14,7 @@ from obs.dashboard import snapshot
 from support.usage_snapshot_fixture import tables as usage_tables
 from support.dashboard_fixtures import (NOW, TZ, add_file, add_session, add_skill, add_turn, mixed, ms,
                                 open_fixture)
-from dashboard.test_snapshot import DRIFT, LIVE
+from dashboard.test_snapshot import DRIFT
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = ROOT / "src/obs/dashboard/page"
@@ -65,7 +64,6 @@ def fixture_snapshot(tmp):
         conn.execute("INSERT INTO task_events VALUES (?, 0, ?, 'doc_review', NULL, 'resolution', ?, 'claimed')",
                      (f"{project}-00000d", NOW - 20 * day,
                       json.dumps({"findings": [{"text": "README.md: x", "owner": f"{other}-0000o{project}"}]})))
-    (state / "findings.json").write_text(json.dumps(LIVE))
     (state / "drift.json").write_text(json.dumps(DRIFT))
     snap = snapshot.snapshot(conn, state, NOW, 30, TZ,
                               {"XDG_CONFIG_HOME": str(Path(tmp) / "config")}, "fixture", declarations=DECLARATIONS)

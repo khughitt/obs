@@ -12,13 +12,13 @@ import sqlite3
 import subprocess
 
 from obs.dashboard import _changes, _health, health_view
+from obs.drift import evaluate
 from obs.harness import usage
 from obs.harness.stores import HARNESSES, LABELS
 from obs.index import db, lock
 from obs.reports import lore_context, usage_trend
 from obs.outcomes import report
 from obs.outcomes import derive
-from obs.observer import reconcile
 from obs import quiet_hours
 from obs.state import state_directory
 from obs.views import apply, calendar, holders, reuse, style
@@ -480,7 +480,7 @@ SECTIONS = {
     "health": {"tables": HEALTH_TABLES,
                "evidence": {"sessions": "observed", "hooks": "observed", "changes": "observed"}},
     "attention": {"tables": ("attention", "recurrences", "revisits", "doc_findings", "long_doing"),
-                  "evidence": {"live": "per entry", "drift": "inferred", "spikes": "inferred",
+                  "evidence": {"drift": "inferred", "spikes": "inferred",
                                "recurrences": "claimed", "revisits": "per entry", "doc_findings": "claimed",
                                "long_doing": "per entry"}},
     "spend": {"tables": ("usage", "task_usage"),
@@ -516,14 +516,6 @@ def _read_json(path):
         return None, "unreadable"
 
 
-def _project(task_id):
-    return task_id.rsplit("-", 1)[0] if task_id else None
-
-
-def _harness(session_key):
-    return session_key.split(":", 1)[0] if session_key else None
-
-
 def _kinds(diagnostics):
     counts = {}
     for item in diagnostics:
@@ -532,31 +524,17 @@ def _kinds(diagnostics):
 
 
 def attention(state_dir):
-    """Live findings and drift episodes as published, with the times the page needs to
-    judge their freshness when it is viewed and each source's own completeness: an
-    incomplete source with no entries is not a clean bill. Drift comes from drift.json."""
-    live, status = _read_json(state_dir / "findings.json")
-    block = {"live": {"status": status, "published_at_ms": None, "complete": None,
-                      "diagnostics": {}, "stale_after_ms": reconcile.STALE_MS, "entries": []}}
-    if live is not None:
-        block["live"]["published_at_ms"] = live["generated_at"]
-        block["live"]["complete"] = live["complete"]
-        block["live"]["diagnostics"] = _kinds(live["diagnostics"])
-        block["live"]["entries"] = [
-            {"kind": f["kind"], "task": f.get("task_id"), "project": _project(f.get("task_id")),
-             "session": f.get("session_key"), "harness": _harness(f.get("session_key")),
-             "owner": f.get("owner"), "next_action": f.get("next_action"),
-             "first_seen_ms": f.get("first_seen"), "last_seen_ms": f.get("last_seen"),
-             "evidence": f.get("evidence_class")}
-            for f in live["findings"] if f["kind"] != "drift"]
+    """Drift episodes as published in drift.json, with the time the page needs to judge
+    their freshness when it is viewed and the source's own completeness: an incomplete
+    source with no entries is not a clean bill."""
     drift_view, status = _read_json(state_dir / "drift.json")
-    block["drift"] = {"status": status, "published_at_ms": None, "complete": None,
-                      "diagnostics": {}, "stale_after_ms": reconcile.DRIFT_STALE_MS, "entries": []}
+    drift = {"status": status, "published_at_ms": None, "complete": None,
+             "diagnostics": {}, "stale_after_ms": evaluate.STALE_MS, "entries": []}
     if drift_view is not None:
-        block["drift"]["published_at_ms"] = drift_view["evaluated_at"]
-        block["drift"]["complete"] = drift_view["complete"]
-        block["drift"]["diagnostics"] = _kinds(drift_view["diagnostics"])
-        block["drift"]["entries"] = [
+        drift["published_at_ms"] = drift_view["evaluated_at"]
+        drift["complete"] = drift_view["complete"]
+        drift["diagnostics"] = _kinds(drift_view["diagnostics"])
+        drift["entries"] = [
             {"kind": "drift", "series": e["series"]["name"], "category": e["series"].get("category"),
              "harness": e["series"].get("harness"), "model": e["series"].get("model"),
              "project": None, "detector": e.get("detector"), "direction": e.get("direction"),
@@ -564,7 +542,7 @@ def attention(state_dir):
              "detected_day": e.get("detected_day"), "first_seen_ms": e.get("first_seen"),
              "last_seen_ms": e.get("last_seen"), "evidence": e.get("evidence_class")}
             for e in drift_view["episodes"]]
-    return block
+    return {"drift": drift}
 
 
 def section_status(spec, failed):
@@ -940,12 +918,11 @@ def _rows(table):
 
 
 def attention_view(state_dir, now_ms):
-    live = attention(state_dir)
-    for block in live.values():
-        published = block["published_at_ms"]
-        block["age_ms"] = None if published is None else now_ms-published
-        block["stale"] = published is None or block["age_ms"] > block["stale_after_ms"]
-    return live
+    drift = attention(state_dir)["drift"]
+    published = drift["published_at_ms"]
+    drift["age_ms"] = None if published is None else now_ms-published
+    drift["stale"] = published is None or drift["age_ms"] > drift["stale_after_ms"]
+    return {"drift": drift}
 
 
 def task_records(out_dir):
@@ -957,14 +934,10 @@ def task_records(out_dir):
 
 
 def summary(state_dir, out_dir, now_ms, window="24h"):
-    live = attention_view(state_dir,now_ms)
-    live_complete = live["live"]["status"]=="ok" and live["live"]["complete"] is not False
-    drift_complete = live["drift"]["status"]=="ok" and live["drift"]["complete"] is not False
-    live_status = "incomplete" if live["live"]["status"]=="ok" and not live_complete else live["live"]["status"]
+    drift = attention_view(state_dir,now_ms)["drift"]
+    drift_complete = drift["status"]=="ok" and drift["complete"] is not False
     elsewhere = {**dict.fromkeys(TASK_RECORD_FIELDS), "doc_finding_count":None,
-                 "drift_open":len(live["drift"]["entries"]) if drift_complete else None,
-                 "live":{"status":live_status,"stale":live["live"]["stale"],
-                         "open":len(live["live"]["entries"]) if live_complete else None}}
+                 "drift_open":len(drift["entries"]) if drift_complete else None}
     try:
         snap = read_snapshot(out_dir)
     except FileNotFoundError:

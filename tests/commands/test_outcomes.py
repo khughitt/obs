@@ -173,7 +173,7 @@ class OutcomesCli(unittest.TestCase):
         self.assertEqual(evidence, {"recorded", "inferred"})
 
     def test_report_renders_text_under_pretty(self):
-        # as reconcile: JSON unflagged, text under OBS_FORMAT=pretty or --pretty, --json wins over the env
+        # JSON unflagged, text under OBS_FORMAT=pretty or --pretty, --json wins over the env
         self.assertIsInstance(json.loads(self.obs("outcomes", "report").stdout), dict)
         for result in (self.obs("--pretty", "outcomes", "report"),
                        self.obs("outcomes", "report", env={"OBS_FORMAT": "pretty"})):

@@ -9,7 +9,7 @@ from unittest import mock
 
 from support.codex_records import at
 from obs.index import db
-from obs.observer.reconcile import Deadline
+from obs.spend.deadline import Deadline
 from obs.spend import _measure as measure
 from obs.spend import readers, signals, watch
 from obs.spend.config import DEFAULTS

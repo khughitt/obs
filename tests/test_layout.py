@@ -21,7 +21,7 @@ LAUNCHERS = (ROOT / "bin" / "obs", ROOT / "bin" / "session-logs")
 # and the subsystems of one entry import each other only without a cycle. `obs.__main__`,
 # the `python -m obs` entry point, sits above every layer.
 LAYERS = [("state", "intervals", "quiet_hours", "evidence", "decoder"), ("index",), ("harness", "work", "environment"),
-          ("observer", "timing", "views", "spend", "evals"), ("outcomes", "drift", "cleanup", "session_logs", "pilots"),
+          ("timing", "views", "spend", "evals"), ("outcomes", "drift", "cleanup", "session_logs", "pilots"),
           ("reports", "collect"), ("postmortem",), ("dashboard",), ("commands", "cli")]
 ENTRY_POINT = "obs.__main__"
 # The order inside postmortem: a module imports only modules of an earlier rank.
