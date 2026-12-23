@@ -41,7 +41,7 @@ class Dashboard(unittest.TestCase):
 
     def test_each_view_runs_through_the_cli(self):
         for command, first in (('summary','╭─ obs · STALE · index age unknown · last 24h'),('tasks','recurrences:'),
-                               ('attention','live:'),('changes','changes:')):
+                               ('attention','drift:'),('changes','changes:')):
             with self.subTest(command=command):
                 status,out,err=self.run_obs(command,'--pretty')
                 self.assertEqual(status,0,err)
@@ -50,7 +50,7 @@ class Dashboard(unittest.TestCase):
 
     def test_each_view_emits_one_json_object(self):
         for command,key in (('summary','health'),('tasks','recurrences'),
-                             ('attention','live'),('changes','markers')):
+                             ('attention','drift'),('changes','markers')):
             with self.subTest(command=command):
                 status,out,err=self.run_obs(command,'--json')
                 self.assertEqual(status,0,err)
