@@ -54,8 +54,9 @@ doing, use the inferred shape and the claimed waiting actor and reason.
     obs dashboard attention --json | python3 -c '
     import collections, json, sys
     d, start = json.load(sys.stdin), sys.argv[1]
-    e = d["drift"]["entries"]
-    print("drift stale", d["drift"]["stale"], "| open", len(e))
+    v = d["drift"]; e = v["entries"]; known = v["status"] == "ok" and v["complete"]
+    print("drift status", v["status"], "| complete", v["complete"], "| stale", v["stale"],
+          "| open", len(e) if known else "?")
     g = collections.defaultdict(list)
     for x in e:
         if x["detected_day"] >= start:
@@ -63,7 +64,8 @@ doing, use the inferred shape and the claimed waiting actor and reason.
             g[(loss, x["harness"], x["first_day"])].append(x["series"] + ":" + str(x["category"]))
     for k, v in sorted(g.items()): print(*k, len(v), "; ".join(v[:4]))' <from>
 
-Resolved since the last review is `last open + new - open`.
+Resolved since the last review is `last open + new - open`. When `open` prints `?` the
+view was missing, unreadable or incomplete: write `?` for open, new and resolved, never 0.
 
 **Changes.** Markers only, without the commit list. Always use the 30-day window: the
 7-day view holds the build day and the six days before it, so a drift group six or
@@ -120,7 +122,7 @@ The signals, and the term to search obs's open tasks with:
 | --- | --- | --- |
 | Stale index | the summary reports the snapshot missing, or its footer shows the index or the build older than 3 hours | `hourly` |
 | Missing timer | an expected timer is absent from the list | `timer` |
-| Stale drift | `drift stale True` | `obs drift` |
+| Stale drift | drift `status` is not `ok`, `complete` is not `True`, or `stale` is `True` | `obs drift` |
 | Spend status | `status` is not `ok`, or the spend timer last ran more than 10 minutes ago | `spend` |
 | Spend tree | `trees` is not empty | the tree's session id |
 | Credits | highest `weekly_used_percent` is 80 or more, or it plus `weekly_used_change_24h` is 100 or more | `weekly usage` |

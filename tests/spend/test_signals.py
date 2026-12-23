@@ -4,6 +4,7 @@ import stat
 import tempfile
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from obs.spend import signals
 from obs.state import write_private
@@ -52,6 +53,16 @@ class SignalTests(unittest.TestCase):
             with self.subTest(threshold=threshold):
                 with self.assertRaisesRegex(ValueError, "threshold"):
                     entry(threshold=threshold)
+
+    def test_failed_replacement_keeps_the_published_file(self):
+        write_private(self.dir, signals.SIGNALS, {"run": 1})
+        for step in ("fsync", "rename"):
+            with self.subTest(step=step), \
+                 patch(f"obs.state.os.{step}", side_effect=OSError("simulated crash")), \
+                 self.assertRaisesRegex(OSError, "simulated crash"):
+                write_private(self.dir, signals.SIGNALS, {"run": 2})
+            self.assertEqual(json.loads((self.dir / signals.SIGNALS).read_text()), {"run": 1})
+            self.assertEqual([p.name for p in self.dir.iterdir()], [signals.SIGNALS])
 
     def test_view_round_trip(self):
         view = make_view([entry()])

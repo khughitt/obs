@@ -1,7 +1,6 @@
 """Runs dashboard/aggregate.test.js against a fixture snapshot twice: under node --test,
 and through test.html's own harness in a vm context with a stand-in window (the browser
-path). Node is already required on the host by reconcile's relay listing; a missing node
-fails these tests."""
+path). Only these tests need Node; a missing node fails them."""
 
 from support.harness_metadata import DECLARATIONS
 import json

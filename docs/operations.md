@@ -9,8 +9,7 @@ are currently unversioned unless stated. Related: [evidence](evidence.md),
 
 Use Linux with procfs mounted: the index writer opens SQLite through
 `/proc/self/fd`. Use Python 3.11+, Git, `just` and the tasks CLI; Node.js is
-needed for dashboard tests and the relay listing used by reconciliation. There
-are no third-party Python packages. From a checkout, run `just setup` to check
+needed only for the dashboard tests. There are no third-party Python packages. From a checkout, run `just setup` to check
 Python, configure Git hooks and extract the runtime decoder pinned in
 `harness-evidence.toml` from local hq Git objects. The [fixture quick start](../README.md#usage) shows how to
 supply an hq clone and use a temporary home and state directory.

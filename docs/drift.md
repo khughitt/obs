@@ -151,6 +151,14 @@ reading never runs an evaluation.
               "history_without_coverage": 0, "cold_start": false}}
 ```
 
+`complete` is `false`, `window.to` null and both lists empty when no day is eligible for
+evaluation yet. Each entry in `diagnostics` has a `kind`:
+
+- `no_eligible_day`: the reason the view is incomplete.
+- `context_unavailable`: a lookup behind `possible_explanations` failed. `source` is
+  `instruction_roots`, `instruction_paths` or `instruction_commit`, `project` the project
+  it concerns or null, and `error` the failure. It leaves `complete` as it is.
+
 `episodes` are the open findings and `resolved` the ones resolved within the last
 24 hours. A finding in either list looks like this:
 
@@ -167,8 +175,8 @@ reading never runs an evaluation.
               "inputs": {"applied:text_block/input:text": 1.0,
                          "applied:tool_call/input:name": 1.0}},
  "baseline": {"from": "2026-08-08", "to": "2026-09-04", "days": 28, "min": 0.08, "max": 0.31},
- "possible_explanations": [{"kind": "harness_version", "day": "2026-09-05",
-                            "text": "codex 0.153.2 → 0.153.4"}],
+ "possible_explanations": [{"kind": "harness_version", "harness": "codex",
+                            "day": "2026-09-05", "text": "codex 0.153.2 → 0.153.4"}],
  "explanations_complete": true,
  "evidence": ["index:sessions.questions/human_turns:codex:2026-09-05"]}
 ```
@@ -181,15 +189,18 @@ reading never runs an evaluation.
 - `detector` is baseline, zero-collapse or expectation; `direction` is up/down for value
   movement or loss/gain for coverage. `cause` is described above.
 - `first_day` is the triggering UTC day and `detected_day` when the detector confirmed it.
-  `first_seen` is the start of `first_day`. `observed` holds the trigger value and counts,
+  `first_seen` is the start of `first_day`. `last_seen` is the `evaluated_at` of the last
+  run that published the finding open, or of the run that resolved it. `observed` holds the trigger value and counts,
   with optional watched-input coverage; `baseline` carries the range and optional window
   and sample count. Coverage findings can add `unrecognized` or `input_held`.
 - `evidence_class` is always `inferred`: the values are observed, that they form a shift
   is the detector's inference. `owner` and `next_action` are always `null`; obs never
   assigns the decision.
-- `possible_explanations` are co-occurring records, not causal proof.
-  `explanations_complete` is `false` when a context lookup (git log, the tasks registry)
-  failed for this finding; detection is unaffected.
+- `possible_explanations` are co-occurring records, not causal proof. Each has a `kind`
+  (`harness_version`, `model` or `instruction_commit`), the `harness` (null for an
+  instruction commit), a `day` and a `text`. `explanations_complete` is `false` on every
+  finding of an evaluation in which any context lookup (git log, the tasks registry)
+  failed, whichever finding it would have served; detection is unaffected.
 - `derived_id` is a SHA-256 over the series, detector and `first_day`, the same on every
   run. The first time an episode is published its `id` equals its `derived_id`. A
   published `id` is never reopened: a reopened episode gets a fresh `id`, with `reopens`
