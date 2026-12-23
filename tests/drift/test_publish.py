@@ -3,7 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from obs.drift import _publish
+from obs.drift import _publish, evaluate
+from obs.state import write_private
 
 FROM = datetime.date(2026, 8, 1)
 T0 = 1_789_000_000_000
@@ -24,13 +25,18 @@ def derived(derived_id="d1", status="open", first_day="2026-09-05", resolution=N
 RECOVERED = derived(status="resolved", resolution="recovered", resolved_day="2026-09-08")
 
 
-class PublishTests(unittest.TestCase):
+class PublishedState(unittest.TestCase):
     def setUp(self):
-        self.state = _publish.load_state(Path(tempfile.mkdtemp()))[0]
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = Path(temp.name)
+        self.state = _publish.load_state(self.dir)[0]
 
     def run_at(self, now, *findings):
         return _publish.publish(self.state, list(findings), now, FROM)
 
+
+class PublishTests(PublishedState):
     def test_a_new_episode_is_published_at_generation_zero(self):
         [found], resolved = self.run_at(T0, derived())
         self.assertEqual((found["id"], found["kind"], found["evidence_class"]), ("d1", "drift", "inferred"))
@@ -93,3 +99,34 @@ class PublishTests(unittest.TestCase):
         self.assertTrue(cold)
         _publish.publish(state, [derived(first_day="2026-07-30")], T0, FROM)
         self.assertEqual(state["records"], {})
+
+
+class PublishedSinceTests(PublishedState):
+    """The window counts, read back from state the publisher wrote."""
+
+    def since(self, at):
+        write_private(self.dir, _publish.STATE, self.state)
+        return evaluate.published_since(self.dir, at)
+
+    def test_counts_outlive_the_display_of_a_resolution(self):
+        self.run_at(T0, derived("old"), derived("brief"))
+        self.run_at(T0 + HOUR, derived("old"), derived("new"), derived("brief", "resolved", resolution="recovered",
+                                                                       resolved_day="2026-09-08"))
+        late = T0 + 3 * _publish.DISPLAY_MS
+        _, displayed = self.run_at(late, derived("old"), derived("new"))
+        self.assertEqual(displayed, [])
+        found = self.since(T0)
+        self.assertEqual((found["new"], found["resolved"]), (3, 1))
+        found = self.since(T0 + 1)
+        self.assertEqual((found["new"], found["resolved"], [f["id"] for f in found["findings"]]), (1, 1, ["new"]))
+        self.assertEqual(self.since(late), {"new": 0, "resolved": 0, "findings": []})
+
+    def test_a_reopened_finding_is_new_again(self):
+        self.run_at(T0, derived())
+        self.run_at(T0 + HOUR, RECOVERED)
+        self.run_at(T0 + 2 * HOUR, derived())
+        found = self.since(T0 + 1)
+        self.assertEqual((found["new"], found["resolved"], len(found["findings"])), (1, 0, 1))
+
+    def test_no_state_is_unknown(self):
+        self.assertIsNone(evaluate.published_since(self.dir, 0))

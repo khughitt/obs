@@ -8,7 +8,7 @@ import sqlite3
 import sys
 import time
 
-from obs.dashboard import health_view, render, snapshot
+from obs.dashboard import health_view, render, review, snapshot
 from obs.index import lock
 from obs.views import reuse, style
 from obs.commands import _output
@@ -74,6 +74,9 @@ def run(args, mode: str) -> int:
         elif command == "attention":
             payload = snapshot.attention_view(state_dir,now)
             text = lambda:render.render_attention(payload,group=not args.all,width=render.terminal_size(sys.stdout)[0])
+        elif command == "review":
+            payload = review.review(state_dir, out_dir, now, args.since, os.environ)
+            text = lambda: render.render_review(payload, width=render.terminal_size(sys.stdout)[0])
         else:
             try:
                 health = health_view.health(snapshot.read_snapshot(out_dir),args.window)

@@ -14,6 +14,7 @@ obs dashboard summary --window 24h --out PAGE_DIR
 obs dashboard tasks --out PAGE_DIR
 obs dashboard attention --all
 obs dashboard changes --window 7d --out PAGE_DIR
+obs dashboard review --since 2026-12-01 --out PAGE_DIR
 obs dashboard --pretty summary --graph-height 2 --color auto
 ```
 
@@ -34,6 +35,8 @@ task rollups with the current drift count from the state directory.
 When drift.json is complete, its count is available without a snapshot
 and can change without a rebuild.
 CLI attention also reads the current drift.json independently of the snapshot.
+CLI review combines the snapshot with other published state; see
+[Quick review](#quick-review).
 None of those read commands queries the live index. JSON and pretty output are
 both available.
 
@@ -80,6 +83,23 @@ system zone. Missing index, invalid timezone and snapshots over 16 MiB fail befo
 replacing the prior snapshot. A failed section is marked in the new snapshot and
 returns exit 1 while the successful sections remain readable. An older snapshot
 without health tables asks for a rebuild rather than inventing values.
+
+### Quick review
+
+`obs dashboard review --since DATE` prints the numbers the `/obs` skill reports, for the
+window from local midnight of the date to now. It only reads. A number it cannot read is
+null in JSON and `?` or `unknown` in pretty output, never zero, and one unreadable source
+leaves the others as they are.
+
+| Block | Source and meaning |
+| --- | --- |
+| `index` | The snapshot's status (`ok`, `missing`, `unreadable`), and the age now of its build and of the index run it read. |
+| `timers` | `obs-index`, `obs-spend` and `obs-spend-baseline` as `systemctl --user list-timers` shows them: `listed`, and `last_ms`, null when never triggered. Null when systemctl does not answer. |
+| `runs` | Failed `obs-index` runs in the user journal, and the longest streak of failures with no finished run between them. `unknown` says why both are null: journalctl failed, or it shows no run although the timer triggered in the window or its last trigger is not known. |
+| `drift` | `status`, `complete` and `stale` of drift.json, and `open`. `new` and `resolved` count findings first published and resolved in the window, from the private `drift_state.json`, because drift.json lists a resolution for 24 hours only. `new` includes findings already resolved. All are null unless the view is complete. |
+| `drift.groups` | The new findings still open, by kind, harness and `first_day`. A `loss` lost measured input; any other finding is a `shift`. Each finding keeps the numerator and denominator behind its value. `markers` lists the harness's version and model markers within a day of `first_day`. |
+| `changes` | Harness version and model markers dated in the window, without instruction commits, and the marker inputs the snapshot lacks (`missing`). `marker_days` counts, per harness, the days among the last 30 within a day of one of its markers. When most days are, a marker near a shift is expected by chance and explains nothing. |
+| `spend` | `status`, `stale` and open `trees` of spend-signals.json, and the Codex account with the highest weekly use. |
 
 ### Reuse between builds
 

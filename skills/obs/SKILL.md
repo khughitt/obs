@@ -42,75 +42,29 @@ Every command here only reads. The hourly timer owns `obs index`, `obs drift` an
 view is a signal to report, and this review leaves it as it found it. When a command
 fails, record that as a signal and carry on.
 
-**Health.** `obs dashboard summary --pretty`. Take the footer (build age, index age),
-every `↑↑` or `↓↓` mark with its panel, row and column, and from the "elsewhere" box
-the counts of missed recurrences, elapsed deferrals, aged doc findings and
-long-doing tasks. Read `obs dashboard tasks --pretty` for the rows behind those
+**Health.** `obs dashboard summary --pretty`. Take every `↑↑` or `↓↓` mark with its
+panel, row and column, and from the "elsewhere" box the counts of missed recurrences,
+elapsed deferrals, aged doc findings and long-doing tasks. Read `obs dashboard tasks --pretty` for the rows behind those
 counts. For an elapsed deferral, note the date and what it unblocks. For long
 doing, use the inferred shape and the claimed waiting actor and reason.
 
-**Drift.** Entries detected in the window, grouped, plus the open total:
+**Everything else.** One command, with the window's start:
 
-    obs dashboard attention --json | python3 -c '
-    import collections, json, sys
-    d, start = json.load(sys.stdin), sys.argv[1]
-    v = d["drift"]; e = v["entries"]; known = v["status"] == "ok" and v["complete"]
-    print("drift status", v["status"], "| complete", v["complete"], "| stale", v["stale"],
-          "| open", len(e) if known else "?")
-    g = collections.defaultdict(list)
-    for x in e:
-        if x["detected_day"] >= start:
-            loss = "loss" if x["cause"].endswith(("_lost", "_loss")) else "shift"
-            g[(loss, x["harness"], x["first_day"])].append(x["series"] + ":" + str(x["category"]))
-    for k, v in sorted(g.items()): print(*k, len(v), "; ".join(v[:4]))' <from>
+    obs dashboard review --since <from> --pretty
 
-Resolved since the last review is `last open + new - open`. When `open` prints `?` the
-view was missing, unreadable or incomplete: write `?` for open, new and resolved, never 0.
+It prints the index age, the failed runs, the three timers, drift, spend, credits and the
+harness markers. `--json` holds the same numbers in full. `?`, `unknown` and `null` mean the
+number could not be read: write `?` for it in the log line and the stats line, never 0, and
+do not raise the signal that needs it.
 
-**Changes.** Markers only, without the commit list. Always use the 30-day window: the
-7-day view holds the build day and the six days before it, so a drift group six or
-seven days back could not be matched to a marker from the day before it. Instruction
-commits land most days and explain nothing, so they are skipped:
-
-    obs dashboard changes --window 30d --json | python3 -c '
-    import json, sys
-    d = json.load(sys.stdin)
-    print("missing", d["missing"])
-    for m in d["markers"] or []:
-        if m["kind"] != "instruction_commit":
-            print(m["day"], m["kind"], m["harness"] or "-", m["text"][:80])'
-
-A non-empty `missing` list means the view could not read some input: treat it as a
-stale index. No marker lines with an empty `missing` list is a quiet window.
-
-**Spend.** The file is `spend-signals.json` in the state directory, which is
-`$XDG_STATE_HOME/obs`, or `.local/state/obs` under the home directory. Work out its
-absolute path first, then read it with `cat <absolute path>` alone in its own call, or
-with the harness's file-read tool. The turn-pause hook protects that file: it refuses
-a path written with `~`, a variable or a glob, and any call that composes the read
-with something else. Take `status`, `trees`, and from `credits`
-the account with the highest `weekly_used_percent`, with its `weekly_used_change_24h`.
-The values read here stand for the review; the file is rewritten every two minutes.
-
-**Timers and failed runs.**
-
-    systemctl --user list-timers 'obs-*' --no-pager
-    set -o pipefail; journalctl --user -u obs-index.service --since "<from>" -o short-iso --no-pager | python3 -c '
-    import sys
-    n = cur = best = 0
-    for line in sys.stdin:
-        if "Failed with result" in line: n += 1; cur += 1; best = max(best, cur)
-        elif ": Finished " in line: cur = 0
-    print("failed", n, "longest streak", best)'; echo "exit $?"
-
-Three timers are expected: `obs-index` hourly, `obs-spend` every two minutes,
-`obs-spend-baseline` daily. A streak is failed runs with no finished run between them.
-`exit` other than 0 means the journal could not be read: the counts are unknown, not
-zero. So is a journal that prints "No journal files were found." or `-- No entries --`
-(journalctl exits 0 for both) while the timer list shows `obs-index` ran since
-`<from>`: a run that cannot be seen is not a run that did not fail. When the counts are
-unknown, record a `Failed command` signal for `journalctl`, write `?/?` in the log line
-and `?` in the stats line, and raise no `Failed runs` signal.
+- `drift`: `open` is now; `new` and `resolved` are what obs published since `<from>`, `new`
+  including findings that have already resolved. The groups are the new ones still open.
+  When you call out a change, give its numerator and denominator as well as the value: a
+  share that fell is not a record that disappeared.
+- `index runs`: a streak is failed runs with no finished run between them.
+- Each group's `markers` line says which harness version and model markers fall within a day
+  of it, and on how many of the last 30 days one would by chance.
+- Take the values once; the spend file is rewritten every two minutes.
 
 ## 3. Sort each signal
 
@@ -120,29 +74,29 @@ The signals, and the term to search obs's open tasks with:
 
 | Signal | When | Search term |
 | --- | --- | --- |
-| Stale index | the summary reports the snapshot missing, or its footer shows the index or the build older than 3 hours | `hourly` |
-| Missing timer | an expected timer is absent from the list | `timer` |
-| Stale drift | drift `status` is not `ok`, `complete` is not `True`, or `stale` is `True` | `obs drift` |
-| Spend status | `status` is not `ok`, or the spend timer last ran more than 10 minutes ago | `spend` |
-| Spend tree | `trees` is not empty | the tree's session id |
-| Credits | highest `weekly_used_percent` is 80 or more, or it plus `weekly_used_change_24h` is 100 or more | `weekly usage` |
+| Stale index | the review's `index` line is not `ok`, shows the index or the build older than 3 hours, or a marker input is not built | `hourly` |
+| Missing timer | a timer is `absent` or `never ran` | `timer` |
+| Stale drift | the `drift` line does not begin `ok, complete, fresh` | `obs drift` |
+| Spend status | the `spend` line does not begin `ok, fresh`, or the spend timer last ran more than 10 minutes ago | `spend` |
+| Spend tree | `trees` is above 0 | the tree's session id |
+| Credits | the weekly use is 80% or more, or it plus its 24 h change is 100 or more | `weekly usage` |
 | Failed runs | longest streak is 3 or more | `hourly` |
-| Drift loss | each `loss` group (harness and day) | each category in the group that is not `None`, then each series name |
+| Drift loss | each `loss` group (harness and day) | each category in the group (in brackets), then each series name |
 | Drift shifts | all `shift` groups together, as one signal | none: it gets no task |
 | Mark | each `↑↑` or `↓↓`, in any panel | the panel's subject (`compaction`, `hooks`), then the column name |
 | Task health | a count more than a fifth above the last review's; never on a first review | none: its rows already are tasks |
-| Failed command | a collection command failed | the command name |
+| Failed command | a collection command failed, or `index runs` or `timers` is `unknown` | the command name |
 
 Give each signal one verdict, testing in this order:
 
 | Verdict | Test |
 | --- | --- |
-| `explained` | a `shift` group or a mark, and a harness version or model marker for the same harness falls within one day of it. Instruction commits land most days and explain nothing here. A `loss` group is never `explained`: a harness change that removes input is the finding. |
+| `explained` | a `shift` group or a mark, and both hold: a version or model marker of the same harness falls within a day of it (for a mark, of today), and that harness's markers are this near on at most 6 of the last 30 days. On more days than that a nearby marker is expected by chance, so it explains nothing. A `loss` group is never `explained`: a harness change that removes input is the finding. |
 | `known` | the search returns an open task whose title or tldr names this signal. A task that triages a backlog of many entries does not cover a new one. |
 | `new` | neither |
 
 Drop `explained` groups from the drift shifts signal; if none remain, it is gone.
-Drift detected before the window is backlog: it appears only in the open total.
+Drift published before the window is backlog: it appears only in the open total.
 
 ## 4. Record
 
@@ -217,9 +171,9 @@ make no offer.
 
 | Mistake | Instead |
 | --- | --- |
-| Reporting the open drift total as that many findings | Only groups detected in the window are signals |
+| Reporting the open drift total as that many findings | Only groups published in the window are signals |
 | Treating a backlog triage task as covering a new entry | `known` needs a task that names this signal |
 | Calling lost input `explained` because a harness version changed that day | A `loss` group is always `known` or `new` |
 | Running `obs index` or `obs dashboard build` to freshen a stale view | Report the staleness; the timers own those commands |
-| Reading the spend file inside a pipeline or script | `cat` alone, full path |
+| Calling a shift `explained` because a release landed that day | Check how many days have one: near-daily releases explain nothing |
 | Searching task text for every series in a shift group | Shift groups are one signal and get no search |

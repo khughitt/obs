@@ -175,7 +175,13 @@ def build_parser() -> argparse.ArgumentParser:
         parents=[globals_parser],formatter_class=_WideFormatter)
     dashboard_changes.add_argument("--window",choices=("7d","30d"),default="7d",
                                    help="calendar days of change context ending at the build")
-    for view in (dashboard_summary,dashboard_tasks,dashboard_attention,dashboard_changes):
+    dashboard_review = dashboard_actions.add_parser(
+        "review", help="print the quick review's numbers since a date",
+        parents=[globals_parser], formatter_class=_WideFormatter)
+    dashboard_review.add_argument("--since", type=dates.when, required=True, metavar="WHEN",
+                                  help="a calendar date, or a count of days or weeks back from today; "
+                                       "the window starts at local midnight")
+    for view in (dashboard_summary, dashboard_tasks, dashboard_attention, dashboard_changes, dashboard_review):
         view.add_argument("--out",type=Path,metavar="PATH",
                           help="directory holding snapshot.js (default: <state dir>/dashboard)")
 
