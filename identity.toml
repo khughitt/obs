@@ -7,11 +7,10 @@ aliases = []
 # Projects block and goes through ops and lore first.
 purpose = "Cross-project execution evidence, observability, and historical analysis"
 abstract = """
-Indexes agent transcripts, task records and test timing on one host, separately
-reconciles relay observer events with task evidence into live findings, and builds
-reports, metric drift, outcome measures and a dashboard. It is for the person running
-agents across projects who needs to see what they did, what it cost and what they left
-unfinished, without modifying a harness store.
+Indexes agent transcripts, task records and test timing on one host, and builds
+reports, metric drift, live spend signals, outcome measures and a dashboard. It is for
+the person running agents across projects who needs to see what they did, what it cost
+and what they left unfinished, without modifying a harness store.
 """
 authority = ["docs/evidence.md"]
 subsystems = []

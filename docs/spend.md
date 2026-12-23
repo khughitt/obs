@@ -1,7 +1,7 @@
 # Spend signals: the published file and its consumer contract
 
 Type: data model; document types 1. This describes `spend-signals.json` schema 1. Related:
-[findings](findings.md) (the reader rules it follows) and [operations](operations.md).
+[operations](operations.md).
 
 The obs spend producer atomically rewrites `spend-signals.json` in obs's private state
 directory, mode 0600, every cycle (spec C). Consumers read it without running obs. A failed

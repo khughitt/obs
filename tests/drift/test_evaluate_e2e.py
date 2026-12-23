@@ -20,10 +20,6 @@ def from_step(harness, offset, record, change):
     return change(record) if harness == "codex" and offset >= STEP else record
 
 
-def drift_items(view):
-    return [item for item in view["findings"] if item["kind"] == "drift"]
-
-
 def pick(items, name, category=None, model=None, harness="codex"):
     return [item for item in items if item["series"]["name"] == name
             and item["series"]["category"] == category and item["series"]["model"] == model
@@ -40,7 +36,7 @@ class E2E(unittest.TestCase):
         fixture.write(0, last_day)
         fixture.index(last_day + 2)
         fixture.drift(last_day + 2, **(overrides or {}))
-        return fixture.findings(last_day + 2)
+        return fixture.published()
 
     def assert_replay_agrees(self, fixture, at, expect_nonempty=True, overrides=None):
         """An incremental sequence of runs and a cold `replay` over the
@@ -53,9 +49,8 @@ class E2E(unittest.TestCase):
         id no longer derives at all over the current index — that is what "revised"
         means) and is skipped.
         """
-        view = fixture.findings(at)
-        published = ([item for item in view["findings"] if item["kind"] == "drift"] +
-                     [item for item in view["resolved"] if item["kind"] == "drift"])
+        view = fixture.published()
+        published = view["episodes"] + view["resolved"]
         if expect_nonempty:
             self.assertTrue(published, "expected at least one published drift finding")
         replayed = {item["derived_id"]: item
@@ -95,12 +90,12 @@ class E2E(unittest.TestCase):
             return record
         fixture = self.fixture(lambda h, o, r: from_step(h, o, r, change))
         view = self.run_through(fixture)
-        [found] = pick(drift_items(view), "sessions.questions/human_turns")
+        [found] = pick(view["episodes"], "sessions.questions/human_turns")
         self.assertEqual((found["detector"], found["cause"], found["first_day"]),
                          ("zero-collapse", "observed", day(STEP).isoformat()))
         self.assertIn("codex 0.1.0 → 0.2.0", [e["text"] for e in found["possible_explanations"]])
         self.assertTrue(found["explanations_complete"])
-        self.assertEqual(view["sources"]["drift"]["status"], "fresh")
+        self.assertTrue(view["complete"])
         self.assert_replay_agrees(fixture, 46)
 
     def test_field_rename_is_missing_input_not_zero(self):
@@ -110,7 +105,7 @@ class E2E(unittest.TestCase):
                 info["last_usage"] = info.pop("last_token_usage")
             return record
         fixture = self.fixture(lambda h, o, r: from_step(h, o, r, change))
-        items = drift_items(self.run_through(fixture))
+        items = self.run_through(fixture)["episodes"]
         [field] = pick(items, "field_presence",
                        "event_msg:token_count/payload.info.last_token_usage.output_tokens")
         self.assertEqual((field["cause"], field["input_held"]), ("source_field_loss", False))
@@ -130,7 +125,7 @@ class E2E(unittest.TestCase):
                 usage["out_tokens"] = usage.pop("output_tokens")
             return record
         fixture = self.fixture(lambda h, o, r: from_step(h, o, r, change))
-        items = drift_items(self.run_through(fixture))
+        items = self.run_through(fixture)["episodes"]
         [leaf] = pick(items, "field_presence",
                       "event_msg:token_count/payload.info.last_token_usage.output_tokens")
         self.assertEqual(leaf["cause"], "source_field_loss")
@@ -149,7 +144,7 @@ class E2E(unittest.TestCase):
                     block["value"] = block.pop("text")
             return record
         fixture = self.fixture(lambda h, o, r: from_step(h, o, r, change))
-        items = drift_items(self.run_through(fixture))
+        items = self.run_through(fixture)["episodes"]
         [text] = pick(items, "field_presence", "applied:text_block/input:text")
         self.assertEqual(text["cause"], "input_loss")
         [turns] = pick(items, "sessions.human_turns/sessions")
@@ -160,7 +155,7 @@ class E2E(unittest.TestCase):
 
     def test_a_usage_source_transition_keeps_token_inputs_and_context_window(self):
         fixture = self.fixture(usage_record=lambda offset: offset >= STEP)
-        items = drift_items(self.run_through(fixture))
+        items = self.run_through(fixture)["episodes"]
         self.assertEqual([item for item in items if item["series"]["name"].startswith("turns.")], [])
         self.assertEqual([item for item in items if item["series"]["name"] == "field_presence"
                           and item["series"]["category"].startswith("applied:usage/")], [])
@@ -199,7 +194,7 @@ class E2E(unittest.TestCase):
             return record
         fixture = self.fixture(lambda h, o, r: from_step(h, o, r, change),
                                usage_record=lambda offset: True)
-        items = drift_items(self.run_through(fixture))
+        items = self.run_through(fixture)["episodes"]
         [applied] = pick(items, "field_presence", "applied:usage/input:output_tokens")
         self.assertEqual(applied["cause"], "input_loss")
         [output] = pick(items, "turns.output_tokens/turns")
@@ -214,7 +209,7 @@ class E2E(unittest.TestCase):
                 record["type"] = "turn_ctx"
             return record
         fixture = self.fixture(lambda h, o, r: from_step(h, o, r, change))
-        items = drift_items(self.run_through(fixture))
+        items = self.run_through(fixture)["episodes"]
         [gone] = pick(items, "record_counts.record_kind", "turn_context")
         self.assertEqual((gone["cause"], gone["direction"]), ("kind_loss", "loss"))
         [new] = pick(items, "record_counts.record_kind", "(unrecognized)")
@@ -247,7 +242,7 @@ class E2E(unittest.TestCase):
             odd = int(record["timestamp"][11:13]) % 2
             return record if odd and offset < STEP + 5 else None
         fixture = self.fixture(mutate)
-        rarer = drift_items(self.run_through(fixture, last_day=STEP + 4))
+        rarer = self.run_through(fixture, last_day=STEP + 4)["episodes"]
         [fall] = pick(rarer, "record_counts.record_kind", "turn_context")
         self.assertEqual((fall["cause"], fall["direction"], fall["detector"], fall["first_day"]),
                          ("kind_share_fall", "down", "baseline", day(STEP).isoformat()))
@@ -258,7 +253,7 @@ class E2E(unittest.TestCase):
         fixture.index(STEP + 11)
         fixture.drift(STEP + 11)
         gone = {item["detector"]: (item["cause"], item["first_day"])
-                for item in pick(drift_items(fixture.findings(STEP + 11)),
+                for item in pick(fixture.published()["episodes"],
                                  "record_counts.record_kind", "turn_context")}
         self.assertEqual(gone, {"baseline": ("kind_loss", day(STEP).isoformat()),
                                 "zero-collapse": ("kind_loss", day(STEP + 5).isoformat())})
@@ -269,7 +264,7 @@ class E2E(unittest.TestCase):
             gone = harness == "codex" and (offset == STEP - 10 or offset >= STEP)
             return None if gone and record["type"] == "turn_context" else record
         fixture = self.fixture(mutate)
-        items = drift_items(self.run_through(fixture))
+        items = self.run_through(fixture)["episodes"]
         [gone] = pick(items, "record_counts.record_kind", "turn_context")
         self.assertEqual((gone["cause"], gone["direction"], gone["detector"], gone["first_day"]),
                          ("kind_loss", "loss", "baseline", day(STEP).isoformat()))
@@ -283,7 +278,7 @@ class E2E(unittest.TestCase):
                 record["payload"].pop("effort")
             return record
         fixture = self.fixture(lambda h, o, r: from_step(h, o, r, change))
-        items = drift_items(self.run_through(fixture))
+        items = self.run_through(fixture)["episodes"]
         [field] = pick(items, "field_presence", "turn_context/payload.effort")
         self.assertEqual((field["cause"], field["input_held"]), ("source_field_loss", True))
         self.assertEqual(pick(items, "field_presence", "turn_context/input:effort"), [])
@@ -297,7 +292,7 @@ class E2E(unittest.TestCase):
                 record["payload"]["collaboration_mode"]["settings"]["reasoning_effort"] = None
             return record
         fixture = self.fixture(lambda h, o, r: from_step(h, o, r, change))
-        items = drift_items(self.run_through(fixture))
+        items = self.run_through(fixture)["episodes"]
         [field] = pick(items, "field_presence", "turn_context/payload.effort")
         self.assertEqual((field["cause"], field["input_held"]), ("source_field_loss", False))
         [effort] = pick(items, "field_presence", "turn_context/input:effort")
@@ -312,7 +307,7 @@ class E2E(unittest.TestCase):
                 record["payload"].pop("cli_version")
             return record
         fixture = self.fixture(mutate)
-        items = drift_items(self.run_through(fixture))
+        items = self.run_through(fixture)["episodes"]
         [gain] = pick(items, "field_presence", "session_meta/payload.cli_version")
         self.assertEqual((gain["cause"], gain["direction"]), ("source_field_gain", "gain"))
         # A coverage gain publishes only gains — never a loss direction alongside it.
@@ -326,7 +321,7 @@ class E2E(unittest.TestCase):
                 info["last_token_usage"]["output_tokens"] *= 2
             return record
         fixture = self.fixture(lambda h, o, r: from_step(h, o, r, change))
-        items = drift_items(self.run_through(fixture))
+        items = self.run_through(fixture)["episodes"]
         [shift] = pick(items, "turns.output_tokens/turns")
         self.assertEqual((shift["detector"], shift["first_day"], shift["detected_day"], shift["cause"]),
                          ("baseline", day(STEP).isoformat(), day(STEP + 2).isoformat(), "observed"))
@@ -347,7 +342,7 @@ class E2E(unittest.TestCase):
                           "day": day(STEP).isoformat(), "reason": "fixture"}]}
         fixture = self.fixture(self.questions_stop())
         view = self.run_through(fixture, overrides=brk)
-        self.assertEqual(pick(drift_items(view), "sessions.questions/human_turns"), [])
+        self.assertEqual(pick(view["episodes"], "sessions.questions/human_turns"), [])
         replayed = pick(fixture.replay(46, **brk)["episodes"], "sessions.questions/human_turns")
         self.assertEqual([(item["first_day"], item["resolution"]) for item in replayed],
                          [(day(STEP).isoformat(), "acknowledged")])
@@ -362,11 +357,11 @@ class E2E(unittest.TestCase):
         brk = {"break": [{"series": "sessions.questions/human_turns", "harness": "codex",
                           "day": day(STEP).isoformat(), "reason": "fixture"}]}
         fixture.drift(46, **brk)
-        view = fixture.findings(46)
+        view = fixture.published()
         [closed] = pick(view["resolved"], "sessions.questions/human_turns")
         self.assertEqual(closed["resolution"], "acknowledged")
         # The finding left the live open set once acknowledged.
-        self.assertEqual(pick(drift_items(view), "sessions.questions/human_turns"), [])
+        self.assertEqual(pick(view["episodes"], "sessions.questions/human_turns"), [])
         self.assert_replay_agrees(fixture, 46, overrides=brk)
 
     def test_recovery_and_incremental_equals_replay(self):
@@ -374,11 +369,11 @@ class E2E(unittest.TestCase):
         fixture.write(0, 44)
         fixture.index(STEP + 4)
         fixture.drift(STEP + 4)
-        self.assertEqual(len(pick(drift_items(fixture.findings(STEP + 4)),
+        self.assertEqual(len(pick(fixture.published()["episodes"],
                                   "sessions.questions/human_turns")), 1)
         fixture.index(46)
         fixture.drift(46)
-        [closed] = pick(fixture.findings(46)["resolved"], "sessions.questions/human_turns")
+        [closed] = pick(fixture.published()["resolved"], "sessions.questions/human_turns")
         self.assertEqual((closed["resolution"], closed["resolved_day"]),
                          ("recovered", day(41).isoformat()))
         # Compare the full published state (open AND resolved), not just
@@ -399,14 +394,14 @@ class E2E(unittest.TestCase):
         fixture.write(0, 40)
         fixture.index(42)
         fixture.drift(42)
-        [first] = pick(drift_items(fixture.findings(42)), "turns.output_tokens/turns")
+        [first] = pick(fixture.published()["episodes"], "turns.output_tokens/turns")
         late["on"] = True
         fixture.write(33, 34, extra_sessions=4, session_offset=10)
         fixture.index(43)
         fixture.drift(43)
-        view = fixture.findings(43)
+        view = fixture.published()
         [revised] = pick(view["resolved"], "turns.output_tokens/turns")
-        [replacement] = pick(drift_items(view), "turns.output_tokens/turns")
+        [replacement] = pick(view["episodes"], "turns.output_tokens/turns")
         self.assertEqual((revised["id"], revised["resolution"], revised["superseded_by"]),
                          (first["id"], "revised", replacement["id"]))
         self.assertEqual(replacement["first_day"], day(33).isoformat())
@@ -414,7 +409,7 @@ class E2E(unittest.TestCase):
 
     def test_losing_publication_state_is_a_cold_start(self):
         fixture = self.fixture(self.questions_stop())
-        before = {item["id"] for item in drift_items(self.run_through(fixture))}
+        before = {item["id"] for item in self.run_through(fixture)["episodes"]}
         self.assertTrue(before)
         (fixture.state / "drift_state.json").unlink()
         view = fixture.drift(46)
@@ -467,7 +462,7 @@ class E2E(unittest.TestCase):
         [found] = pick(view["episodes"], "sessions.questions/human_turns")
         self.assertFalse(found["explanations_complete"])
         self.assertIn("context_unavailable", [item["kind"] for item in view["diagnostics"]])
-        self.assertEqual(fixture.findings(46)["sources"]["drift"]["status"], "fresh")
+        self.assertTrue(fixture.published()["complete"])
         self.assert_replay_agrees(fixture, 46)
 
     def test_a_failing_resolver_never_suppresses_findings(self):
@@ -514,7 +509,7 @@ class E2E(unittest.TestCase):
         fixture.write(0, GAP_END)
         fixture.index(GAP_END + 2)
         fixture.drift(GAP_END + 2)
-        mid = drift_items(fixture.findings(GAP_END + 2))
+        mid = fixture.published()["episodes"]
         [gone] = pick(mid, "record_counts.record_kind", "turn_context")
         self.assertEqual((gone["cause"], gone["direction"], gone["detector"], gone["first_day"]),
                          ("kind_loss", "loss", "zero-collapse", day(GAP_START).isoformat()))
@@ -530,10 +525,10 @@ class E2E(unittest.TestCase):
         fixture.write(GAP_END + 1, 89)
         fixture.index(91)
         fixture.drift(91)
-        final = fixture.findings(91)
-        self.assertEqual(pick(drift_items(final), "record_counts.record_kind", "turn_context"), [])
-        [recovered] = [item for item in final["resolved"] if item["kind"] == "drift"
-                      and item["series"]["name"] == "record_counts.record_kind"
+        final = fixture.published()
+        self.assertEqual(pick(final["episodes"], "record_counts.record_kind", "turn_context"), [])
+        [recovered] = [item for item in final["resolved"]
+                       if item["series"]["name"] == "record_counts.record_kind"
                       and item["series"]["category"] == "turn_context"
                       and item["series"]["harness"] == "codex"]
         self.assertEqual((recovered["derived_id"], recovered["resolution"], recovered["first_day"]),
@@ -547,7 +542,7 @@ class E2E(unittest.TestCase):
                 fixture.write(0, 44)
                 fixture.index(46)
                 drift_view = fixture.drift(46)
-                view = fixture.findings(46)
-                self.assertEqual(drift_items(view), [])
-                self.assertEqual(view["sources"]["drift"]["status"], "fresh")
+                view = fixture.published()
+                self.assertEqual(view["episodes"], [])
+                self.assertTrue(view["complete"])
                 self.assertGreater(drift_view["coverage"]["evaluable_cells"], 0)

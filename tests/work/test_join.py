@@ -9,7 +9,7 @@ import unittest
 
 from obs.work import join
 from obs.work import names
-from obs.work.join import (classify, lifecycle_associations, load_store, normalize_session,
+from obs.work.join import (lifecycle_associations, load_store, normalize_session,
                   normalize_task, read_task, store_path, task_index_rows)
 
 
@@ -49,79 +49,6 @@ def park(session, waiting_on="user", reason=None, task_id="demo-000001", **extra
 
 
 STORE = "claims:demo.toml"
-OPEN = {"id": "demo-000001", "open": True, "started": True, "park": None}
-
-
-class ClassifyTests(unittest.TestCase):
-    def test_stopped_and_harness_wait_states(self):
-        task = {"id": "demo-000001", "open": True, "started": True, "park": None}
-        for state in ("done", "idle", "error", "removed"):
-            with self.subTest(state=state):
-                execution = {"state": state, "qualified": True,
-                             "terminal_evidence": True, "liveness": "alive"}
-                self.assertEqual(classify(task, execution, 3000), "stalled")
-        for state in ("needs-input", "needs-approval"):
-            self.assertEqual(classify(task, {"state": state, "qualified": True}, 3000),
-                             "user-wait")
-        self.assertEqual(classify(task, {"state": "absent", "qualified": True}, 3000),
-                         "unknown")
-        self.assertEqual(classify(task, {"state": "absent", "qualified": True, "terminal_evidence": True}, 3000),
-                         "stalled")
-        self.assertIsNone(normalize_session("sid:42", None))
-        self.assertEqual(normalize_session("claude:s", None), "claude-code:s")
-
-    def test_closed_or_unstarted_work_has_no_finding(self):
-        stopped = {"state": "done", "qualified": True, "terminal_evidence": True}
-        self.assertIsNone(classify({**OPEN, "open": False}, stopped, 3000))
-        self.assertIsNone(classify({**OPEN, "started": False}, stopped, 3000))
-
-    def test_user_park_wins_over_any_execution_state(self):
-        parked = {**OPEN, "park": {"waiting_on": "user", "reason": "review", "at": 1000}}
-        for execution in ({"state": "working", "qualified": True, "liveness": "alive"},
-                          {"state": "done", "qualified": True, "terminal_evidence": True},
-                          {"state": "absent", "qualified": False},
-                          {"state": "needs-input", "qualified": True}):
-            with self.subTest(execution=execution):
-                self.assertEqual(classify(parked, execution, 3000), "user-wait")
-        quiet = {**OPEN, "park": {"waiting_on": "user", "reason": "quiet", "at": 1000}}
-        self.assertEqual(classify(quiet, {"state": "absent", "qualified": True}, 3000), "user-wait")
-
-    def test_agent_park_is_ordinary_continuation(self):
-        stopped = {"state": "done", "qualified": True, "terminal_evidence": True}
-        for reason in (None, "session", "dependency", "capability", "environment"):
-            with self.subTest(reason=reason):
-                parked = {**OPEN, "park": {"waiting_on": "agent", "reason": reason, "at": 1000}}
-                self.assertIsNone(classify(parked, stopped, 3000))
-
-    def test_unresolved_identity_and_absence_are_unknown(self):
-        for execution in ({"state": "done", "qualified": False, "terminal_evidence": True},
-                          {"state": "working", "qualified": False, "liveness": "alive"},
-                          {"state": "needs-input", "qualified": False},
-                          {"state": "removed", "qualified": True, "terminal_evidence": False},
-                          {"state": "absent", "qualified": True, "liveness": "unknown"}):
-            with self.subTest(execution=execution):
-                self.assertEqual(classify(OPEN, execution, 3000), "unknown")
-
-    def test_working_is_no_finding_unless_the_process_is_dead(self):
-        self.assertIsNone(classify(OPEN, {"state": "working", "qualified": True, "liveness": "alive"}, 3000))
-        self.assertIsNone(classify(OPEN, {"state": "working", "qualified": True, "liveness": "unknown"}, 3000))
-        self.assertEqual(classify(OPEN, {"state": "working", "qualified": True, "liveness": "dead"}, 3000), "stalled")
-        self.assertEqual(classify(OPEN, {"state": "needs-input", "qualified": True, "liveness": "dead"}, 3000), "stalled")
-
-    def test_invalid_inputs_fail_early(self):
-        good = {"state": "working", "qualified": True, "liveness": "alive"}
-        for task, execution, now in (
-                ({**OPEN, "park": {"waiting_on": "reviewer", "reason": None, "at": 1000}}, good, 3000),
-                ({**OPEN, "park": {"waiting_on": "agent", "reason": "child", "at": 1000}}, good, 3000),
-                ({"id": "demo-000001", "open": True, "started": True}, good, 3000),
-                (OPEN, {"state": "sleeping", "qualified": True}, 3000),
-                (OPEN, {"state": "working", "qualified": "yes"}, 3000),
-                (OPEN, {"state": "working", "qualified": True, "liveness": "maybe"}, 3000),
-                (OPEN, {"state": "working", "qualified": True, "updated_at": 4000}, 3000),
-                (OPEN, good, "3000")):
-            with self.subTest(task=task, execution=execution, now=now):
-                with self.assertRaises(ValueError):
-                    classify(task, execution, now)
 
 
 class NormalizeSessionTests(unittest.TestCase):
@@ -671,12 +598,8 @@ class NormalizeTaskTests(unittest.TestCase):
                 self.assertEqual(task["started"], expected)
                 self.assertEqual(task["started_at"], 1789639200000)
         self.assertIsNone(normalize_task(show(started=None), {}, STORE)["started_at"])
-        stopped = {"state": "done", "qualified": True, "terminal_evidence": True}
         reset = normalize_task(show(status="todo", notes=stamped), {}, STORE)
-        self.assertIsNone(classify(reset, stopped, 3000))
         self.assertEqual(reset["diagnostics"], [])
-        released = normalize_task(show(status="doing", notes=stamped), {}, STORE)
-        self.assertEqual(classify(released, stopped, 3000), "stalled")
 
     def test_old_park_then_resume_follows_the_store(self):
         notes = [note("2026-09-17T10:00:00Z", "started", "codex:s1", "CODEX_SESSION_ID"),
@@ -686,12 +609,9 @@ class NormalizeTaskTests(unittest.TestCase):
         self.assertIsNone(resumed["park"])
         self.assertEqual(resumed["session_key"], "codex:s2")
         self.assertEqual([a["action"] for a in resumed["associations"]], ["start", "park", "resume"])
-        self.assertEqual(classify(resumed, {"state": "done", "qualified": True, "terminal_evidence": True}, 3000),
-                         "stalled")
         still_parked = normalize_task(show(notes=notes[:2]), park("codex:s1", reason="review"), STORE)
         self.assertEqual(still_parked["park"]["next_step"], "Confirm the plan")
-        self.assertEqual(classify(still_parked, {"state": "done", "qualified": True, "terminal_evidence": True}, 3000),
-                         "user-wait")
+        self.assertEqual(still_parked["park"]["waiting_on"], "user")
 
     def test_gate_invalidation_is_the_last_claimed_gate(self):
         tree, other = "0" * 40, "1" * 40
@@ -725,7 +645,7 @@ class NormalizeTaskTests(unittest.TestCase):
         task = normalize_task(show(notes=notes), park("claude:parent", "agent", "session"), STORE)
         self.assertEqual(task["session_key"], "claude-code:parent")
         self.assertEqual({a["session_key"] for a in task["associations"]}, {"claude-code:parent"})
-        self.assertIsNone(classify(task, {"state": "done", "qualified": True, "terminal_evidence": True}, 3000))
+        self.assertEqual(task["park"]["waiting_on"], "agent")
         # A second qualified session in the same checkout keeps its own key: nothing is
         # inferred from the shared worktree.
         other = show("demo-000002", notes=[note("2026-09-17T10:00:00Z", "started", "codex:s2", "CODEX_SESSION_ID")])
@@ -745,8 +665,6 @@ class NormalizeTaskTests(unittest.TestCase):
         self.assertEqual((task["host"], task["worktree"]), (None, None))
         self.assertEqual(len(task["associations"]), 3)
         self.assertEqual(task["diagnostics"], [])
-        self.assertEqual(classify(task, {"state": "done", "qualified": True, "terminal_evidence": True}, 3000),
-                         "stalled")
 
     def test_missing_and_unstamped_transitions_stay_unknown(self):
         task = normalize_task(show(notes=[note("2026-09-17T10:00:00Z", "started")]), claim("sid:7"), STORE)
@@ -754,8 +672,6 @@ class NormalizeTaskTests(unittest.TestCase):
         self.assertEqual([d["kind"] for d in task["diagnostics"]],
                          ["unstamped_transition", "missing_provenance"])
         self.assertEqual(task["diagnostics"][0]["source"], "task:demo-000001:note:0")
-        self.assertEqual(classify(task, {"state": "done", "qualified": task["session_key"] is not None,
-                                         "terminal_evidence": True}, 3000), "unknown")
         closed = normalize_task(show(status="done"), {}, STORE)
         self.assertFalse(closed["open"])
         self.assertEqual(closed["diagnostics"], [])

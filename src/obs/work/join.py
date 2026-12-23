@@ -1,10 +1,9 @@
-"""Join task identity to qualified harness sessions and classify outstanding work.
+"""Join task identity to qualified harness sessions.
 
 Inputs are the tasks CLI's `show` JSON and the shared claim store it writes outside
 git, both read without mutation. The durable join key is a native harness session
 qualified as `claude-code:<id>`, `codex:<id>`, `agy:<conversationId>` or `pi:<id>`, carried by
-stamped lifecycle notes; a claim's identity is never relabeled. Persistence windows
-belong to the reconciler.
+stamped lifecycle notes; a claim's identity is never relabeled.
 """
 
 from datetime import datetime
@@ -22,8 +21,6 @@ from obs.work import _review_records, names
 HARNESSES = {"claude-code", "codex", "opencode", "agy", "pi"}
 SOURCES = {"CLAUDE_CODE_SESSION_ID": "claude-code", "CODEX_SESSION_ID": "codex",
            "CODEX_THREAD_ID": "codex", "ANTIGRAVITY_CONVERSATION_ID": "agy"}
-STATES = {"idle", "working", "needs-input", "needs-approval", "done", "error", "removed", "absent"}
-LIVENESS = {"alive", "dead", "unknown"}
 WAITING_ON = {"user", "agent"}
 REASONS = {"review", "decision", "approval", "environment", "dependency", "session",
            "capability", "quiet"}
@@ -576,50 +573,6 @@ def normalize_task(show: dict, store: dict, store_ref: str) -> dict:
         "next_step": park["next_step"] if park is not None else None,
         "associations": associations, "evidence": evidence, "diagnostics": diagnostics,
     }
-
-
-def classify(task: dict, execution: dict, now: int) -> str | None:
-    """The finding kind for one task at `now`, or None when nothing is outstanding.
-
-    Precedence: nothing outstanding; a declared user wait; an agent continuation;
-    unresolved identity; a dead process; a harness wait; a stopped turn or a row
-    gone after captured terminal evidence; working. Confirmed death outranks a
-    harness wait because the row that shows the wait is stale once its process is
-    gone. Persistence thresholds are the reconciler's.
-    """
-    if type(now) is not int:
-        raise ValueError("now must be an integer")
-    if not all(type(task.get(field)) is bool for field in ("open", "started")) or "park" not in task:
-        raise ValueError("invalid task view")
-    if (execution.get("state") not in STATES or type(execution.get("qualified")) is not bool
-            or type(execution.get("terminal_evidence", False)) is not bool
-            or execution.get("liveness", "unknown") not in LIVENESS):
-        raise ValueError("invalid execution evidence")
-    if "updated_at" in execution and (type(execution["updated_at"]) is not int
-                                      or execution["updated_at"] > now):
-        raise ValueError("execution evidence is not from the past")
-    if not (task["open"] and task["started"]):
-        return None
-    park = task["park"]
-    if park is not None:
-        if park.get("waiting_on") not in WAITING_ON or park.get("reason") not in REASONS | {None}:
-            raise ValueError("invalid park")
-        # An agent park is ordinary continuation; no reason in the vocabulary declares a
-        # child wait, so child kinds wait for their own evidence slice.
-        return "user-wait" if park["waiting_on"] == "user" else None
-    if not execution["qualified"]:
-        return "unknown"
-    if execution.get("liveness") == "dead":
-        return "stalled"
-    state = execution["state"]
-    if state in ("needs-input", "needs-approval"):
-        return "user-wait"
-    if state in ("done", "idle", "error"):
-        return "stalled"
-    if state in ("removed", "absent"):
-        # A missing row is a stop only after a captured session-end or reap.
-        return "stalled" if execution.get("terminal_evidence") else "unknown"
-    return None
 
 
 def claims_dir(env: dict) -> Path:

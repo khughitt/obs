@@ -55,7 +55,7 @@ doing, use the inferred shape and the claimed waiting actor and reason.
     import collections, json, sys
     d, start = json.load(sys.stdin), sys.argv[1]
     e = d["drift"]["entries"]
-    print("live", d["live"]["status"], "| drift stale", d["drift"]["stale"], "| open", len(e))
+    print("drift stale", d["drift"]["stale"], "| open", len(e))
     g = collections.defaultdict(list)
     for x in e:
         if x["detected_day"] >= start:
@@ -121,7 +121,6 @@ The signals, and the term to search obs's open tasks with:
 | Stale index | the summary reports the snapshot missing, or its footer shows the index or the build older than 3 hours | `hourly` |
 | Missing timer | an expected timer is absent from the list | `timer` |
 | Stale drift | `drift stale True` | `obs drift` |
-| Live view | `live` is not `ok` | `live findings` |
 | Spend status | `status` is not `ok`, or the spend timer last ran more than 10 minutes ago | `spend` |
 | Spend tree | `trees` is not empty | the tree's session id |
 | Credits | highest `weekly_used_percent` is 80 or more, or it plus `weekly_used_change_24h` is 100 or more | `weekly usage` |

@@ -444,8 +444,7 @@ class Render(unittest.TestCase):
                   'model':None,'first_day':day} for c,day in (
                       ('environment','2026-09-23'),('instructions','2026-09-20'),
                       ('session_context','2026-09-25'))]
-        blocks={'live':{'status':'missing','complete':None,'entries':[],'stale':True,'diagnostics':{}},
-                'drift':{'status':'ok','complete':True,'entries':entries,'stale':False,'diagnostics':{}}}
+        blocks={'drift':{'status':'ok','complete':True,'entries':entries,'stale':False,'diagnostics':{}}}
         text=render.render_attention(blocks)
         self.assertEqual(text.count('  drift '),1)
         self.assertIn('since=2026-09-20 (3 categories/models)',text)
@@ -453,12 +452,10 @@ class Render(unittest.TestCase):
         self.assertEqual(detail.count('  drift '),3)
         self.assertIn('category=instructions model=-',detail)
 
-    def test_attention_preserves_live_entries_and_incomplete_diagnostics(self):
-        live={'status':'ok','complete':False,'stale':False,'diagnostics':{'deadline_exceeded':1},
-              'entries':[{'kind':'stalled','task':'a-000042','session':'codex:s', 'next_action':'resume'}]}
-        text=render.render_attention({'live':live})
-        self.assertIn('live: ok, incomplete (deadline_exceeded x1), 1 open, fresh',text)
-        self.assertIn('a-000042',text);self.assertIn('next=resume',text)
+    def test_attention_names_an_incomplete_drift_view(self):
+        drift={'status':'ok','complete':False,'stale':False,'diagnostics':{'no_eligible_day':1},'entries':[]}
+        text=render.render_attention({'drift':drift})
+        self.assertIn('drift: ok, incomplete (no_eligible_day x1), 0 open, fresh',text)
 
     def test_tasks_preserve_rows_thresholds_and_stale_record_warnings(self):
         p={'recurrences':{'stale_records':1,'rows':[

@@ -163,9 +163,8 @@
 
   function attention(s) {
     const f = A.freshness(S, Date.now());
-    const blocks = S.attention || {live: {status: "error", entries: []}, drift: {status: "error", entries: []}};
-    const live = A.select(blocks.live.entries, filters(s), "attention");
-    const drift = A.select(blocks.drift.entries, filters(s), "attention");
+    const source = S.attention ? S.attention.drift : {status: "error", entries: []};
+    const drift = A.select(source.entries, filters(s), "attention");
     const spikes = A.select(A.spikes(S), filters(s), "attention");
     const missed = A.select(A.rows(S, "recurrences"), filters(s), "attention");
     const revisits = A.select(A.rows(S, "revisits"), filters(s), "attention");
@@ -182,20 +181,13 @@
     };
     const minDays = S.tables.doc_findings ? S.tables.doc_findings.min_days : null;
     return section("attention", "Attention (at build time)", () => [
-      el("p", {class: "note"}, `Live findings as published ${ago(f.live.age_ms)}` +
-        (f.live.stale ? " — past their two-minute freshness; `obs findings` is the live view" : "") +
-        `. Drift as evaluated ${ago(f.drift.age_ms)}${f.drift.stale ? " — stale" : ""}.`),
-      blocks.live.status !== "ok" ? el("p", {class: "note"}, `findings.json: ${blocks.live.status}`) : null,
-      blocks.drift.status !== "ok" ? el("p", {class: "note"}, `drift.json: ${blocks.drift.status}`) : null,
-      [["findings", blocks.live], ["drift", blocks.drift]].map(([name, block]) => block.complete === false
-        ? el("p", {class: "stale"}, `The ${name} source is incomplete (` +
-            Object.entries(block.diagnostics).map(([k, n]) => `${k} ×${n}`).join(", ") +
-            "): an empty list here does not mean nothing needs attention.")
-        : null),
-      el("h3", null, "Open findings"),
-      table(["kind", "task", "session", "owner", "next action", "last seen", "evidence"],
-        live.rows.map((e) => [e.kind, e.task ? taskLink(e.task) : "–", e.session ? sessionLink(e.session) : "–",
-          e.owner || "–", e.next_action || "–", when(e.last_seen_ms), e.evidence || "–"])),
+      el("p", {class: "note"}, `Drift as evaluated ${ago(f.drift.age_ms)}${f.drift.stale ? " — stale" : ""}.`),
+      source.status !== "ok" ? el("p", {class: "note"}, `drift.json: ${source.status}`) : null,
+      source.complete === false
+        ? el("p", {class: "stale"}, "The drift source is incomplete (" +
+            Object.entries(source.diagnostics).map(([k, n]) => `${k} ×${n}`).join(", ") +
+            "): an empty list here does not mean nothing drifted.")
+        : null,
       el("h3", null, "Drift"),
       table(["series", "harness", "detector", "cause", "since", "scope"],
         drift.rows.map((e) => [e.series + (e.category ? `[${e.category}]` : ""), e.harness || "–",
@@ -232,7 +224,7 @@
           const format = x.kind === "tool_errors" ? pct : num;
           return [x.kind, x.day, x.project, x.harness, format(x.value), format(x.median)];
         })),
-    ], live);
+    ], drift);
   }
 
   function spend(s) {

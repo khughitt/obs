@@ -298,7 +298,7 @@
     const attention = snapshot.attention || {};
     return {snapshot: {age_ms: built, stale: built > STALE_MS},
             index: {age_ms: indexed, stale: indexed === null || indexed > STALE_MS},
-            live: source(attention.live), drift: source(attention.drift)};
+            drift: source(attention.drift)};
   }
 
   const api = {SUPPORT, VALUES, VALUE_MEASURE, STALE_MS, rows, days, select, pick, measureEntry,

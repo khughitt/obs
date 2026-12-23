@@ -4,7 +4,7 @@
 Benchmark procedure (see docs/dashboard.md):
 
 - an index copy made with the SQLite backup API (never the live file), beside copies of
-  the published findings.json and drift.json so `attention` reads fixed inputs;
+  the published drift.json so `attention` reads fixed inputs;
 - each commit's code exported with `git archive` and imported by a fresh process per run;
 - `snapshot` at a fixed now_ms, the process pinned to one core;
 - versions interleaved, `--runs` warm runs each and `--cold` file-cold runs, cold meaning

@@ -618,10 +618,11 @@ options = [
 
 [[cli.tasks.commands]]
 path = ["search"]
-summary = "List tasks whose title or body contains a phrase; takes every list option"
+summary = "Search tasks by literal phrase or ranked terms"
 args = [{ name = "query", value = "string", required = true }]
 options = [
   { names = ["--word"], value = "none" },
+  { names = ["--ranked"], value = "none" },
   { shared = "status", role = "filter", value = "enum", values = ["idea", "todo", "doing", "blocked", "shelved", "done", "dropped", "moved"], repeatable = true },
   { names = ["--priority", "-p"], value = "enum", values = ["0", "1", "2", "3", "4"], repeatable = true },
   { names = ["--min-priority"], value = "enum", values = ["0", "1", "2", "3", "4"] },
@@ -1022,6 +1023,7 @@ summary = "Dependency graph as mermaid or dot"
 options = [
   { names = ["--format"], value = "enum", values = ["mermaid", "dot"], default = "mermaid" },
   { shared = "all", value = "none" },
+  { names = ["--activity"], value = "none" },
 ]
 
 [[cli.tasks.commands]]
@@ -1244,11 +1246,12 @@ verb = "list"
 exception = "noun command on a wallpaper remote whose verbs are the navigation; see the design"
 
 [[cli.walictl.commands]]
-path = ["import-favorites"]
-summary = "build favorites.json from the legacy favorites.txt"
-args = [{ name = "source", value = "string", required = true }]
+path = ["private"]
+summary = "toggle (or --add/--remove) a photo's private mark"
+args = [{ name = "photo-id", value = "string", required = false }]
 options = [
-  { shared = "force", value = "none" },
+  { names = ["--add"], value = "none" },
+  { names = ["--remove"], value = "none" },
 ]
 
 [[cli.walictl.commands]]
@@ -1342,11 +1345,6 @@ options = [
 ]
 
 [[cli.obs.commands]]
-path = ["ingest"]
-protocol = "relay observer envelope on stdin"
-summary = "append one relay observer envelope from stdin"
-
-[[cli.obs.commands]]
 path = ["cleanup"]
 summary = "inventory worktrees and explain cleanup findings"
 options = [
@@ -1420,15 +1418,6 @@ options = [
 ]
 
 [[cli.obs.commands]]
-path = ["reconcile"]
-output = "json"
-summary = "consume new evidence and publish findings.json"
-
-[[cli.obs.commands]]
-path = ["findings"]
-summary = "print the published findings view"
-
-[[cli.obs.commands]]
 path = ["drift"]
 summary = "evaluate metric drift and publish drift.json"
 
@@ -1477,7 +1466,7 @@ options = [
 
 [[cli.obs.commands]]
 path = ["dashboard", "attention"]
-summary = "print live findings and grouped drift findings"
+summary = "print grouped drift findings"
 options = [
   { shared = "all", value = "none" },
   { names = ["--out"], value = "path" },
@@ -1663,6 +1652,7 @@ options = [
   { names = ["--release"], value = "string", required = true },
   { names = ["--partition"], value = "string", repeatable = true },
   { names = ["--workers"], value = "int", default = "4" },
+  { names = ["--repair"], value = "none" },
 ]
 
 [[cli.lit.commands]]
@@ -1910,6 +1900,73 @@ summary = "Print the links report, with the rule measurement when labels are giv
 options = [
   { names = ["--date"], value = "string", required = true },
   { names = ["--labels"], value = "path" },
+]
+
+[[cli.lit.commands]]
+path = ["paper"]
+summary = "Locate and retain paper files"
+options = [
+  { shared = "config", value = "path", default = "lit.toml" },
+]
+
+[[cli.lit.commands]]
+path = ["paper", "find"]
+summary = "Find candidate papers by title"
+args = [{ name = "title", value = "string", required = true }]
+
+[[cli.lit.commands]]
+path = ["paper", "get"]
+summary = "Check requested parts and retrieve explicit gaps"
+args = [{ name = "id", value = "string", required = true }]
+options = [
+  { names = ["--part"], value = "string", repeatable = true },
+  { names = ["--fetch"], value = "none" },
+  { names = ["--public-only"], value = "none" },
+  { names = ["--sha256"], value = "string" },
+]
+
+[[cli.lit.commands]]
+path = ["paper", "import"]
+summary = "Verify and store one private file"
+args = [
+  { name = "id", value = "string", required = true },
+  { name = "file", value = "path", required = true },
+]
+options = [
+  { names = ["--part"], value = "string", required = true },
+  { names = ["--source"], value = "string", required = true },
+  { names = ["--license"], value = "string", required = true },
+  { names = ["--origin"], value = "enum", values = ["local", "supplied"], required = true },
+  { names = ["--confirmed-by-user"], value = "string" },
+]
+
+[[cli.lit.commands]]
+path = ["paper", "request"]
+summary = "Open or join a request for one part"
+args = [{ name = "id", value = "string", required = true }]
+options = [
+  { names = ["--part"], value = "string", required = true },
+  { names = ["--task"], value = "string", required = true },
+  { names = ["--why"], value = "string", required = true },
+]
+
+[[cli.lit.commands]]
+path = ["paper", "requests"]
+summary = "List open requests and deliveries"
+
+[[cli.lit.commands]]
+path = ["paper", "delivered"]
+summary = "Record a confirmed message"
+args = [{ name = "request", value = "string", required = true }]
+options = [{ names = ["--message"], value = "string", required = true }]
+
+[[cli.lit.commands]]
+path = ["paper", "unavailable"]
+summary = "Record the user's unavailable reply"
+args = [{ name = "id", value = "string", required = true }]
+options = [
+  { names = ["--part"], value = "string", required = true },
+  { names = ["--reason"], value = "string", required = true },
 ]
 
 # ---- packs
@@ -2308,6 +2365,7 @@ options = [
   { names = ["--invocation-id"], value = "string" },
   { names = ["--continue"], value = "string" },
   { names = ["--key"], value = "string" },
+  { names = ["--chain"], value = "string" },
   { names = ["--proposition"], value = "string", required = true },
 ]
 
@@ -2921,7 +2979,7 @@ options = [
 
 [[cli.science.commands]]
 path = ["build"]
-summary = "Build the world from its corpora"
+summary = "Check the command declarations, prompts and authored skills, writing nothing"
 
 [[cli.science.commands]]
 path = ["epoch"]
@@ -2952,7 +3010,7 @@ options = [
 
 [[cli.science.commands]]
 path = ["adapters"]
-summary = "Build the corpus adapters"
+summary = "Generate the harness plugin from the command prompts and authored skills"
 args = [{ name = "mode", value = "enum", values = ["build"], required = true }]
 options = [
   { names = ["--out"], value = "path" },
@@ -3864,8 +3922,7 @@ summary = "Check the installation and the sinks"
 
 [[cli.prism.commands]]
 path = ["migrate"]
-summary = "Migrate the store to the current definitions, or its pairs to the current layout"
-args = [{ name = "target", value = "enum", values = ["pairs"], required = false }]
+summary = "Migrate the store to the current definitions"
 
 [[cli.prism.commands]]
 path = ["commit"]
@@ -4043,14 +4100,6 @@ options = [
 ]
 
 [[cli.familiar.commands]]
-path = ["install", "opencode"]
-summary = "Install the OpenCode integration"
-options = [
-  { names = ["--project-dir"], value = "path" },
-  { names = ["--config-dir"], value = "path" },
-]
-
-[[cli.familiar.commands]]
 path = ["setup"]
 summary = "Print a harness's integration settings"
 
@@ -4127,6 +4176,7 @@ path = ["reap"]
 summary = "Reconcile the registry against live processes"
 options = [
   { names = ["--outer-ms"], value = "int" },
+  { names = ["--subscribers"], value = "path", required = true },
 ]
 
 [[cli.relay.commands]]
@@ -4135,9 +4185,9 @@ protocol = "harness hook: stdout is the reply, exit code is the guard's"
 summary = "Dispatch one harness hook event to the subscribers and guards"
 args = [{ name = "event", value = "string", required = true }]
 options = [
-  { shared = "harness", role = "select", value = "enum", values = ["claude-code", "codex", "opencode", "agy", "pi"], required = true, repeatable = false },
+  { shared = "harness", role = "select", value = "enum", values = ["claude-code", "codex", "agy", "pi"], required = true, repeatable = false },
   { names = ["--outer-ms"], value = "int" },
-  { names = ["--subscribers"], value = "path" },
+  { names = ["--subscribers"], value = "path", required = true },
 ]
 
 [[cli.relay.commands]]
@@ -4145,10 +4195,9 @@ path = ["install"]
 output = "json"
 summary = "Plan, and with --apply write, a harness's hook installation"
 options = [
-  { shared = "harness", role = "select", value = "enum", values = ["claude-code", "codex", "opencode"], required = true, repeatable = false },
+  { shared = "harness", role = "select", value = "enum", values = ["claude-code", "codex"], required = true, repeatable = false },
   { names = ["--subscribers"], value = "path", required = true },
-  { names = ["--target"], value = "path" },
-  { names = ["--config-dir"], value = "path" },
+  { names = ["--target"], value = "path", required = true },
   { names = ["--evidence"], value = "path" },
   { names = ["--retire"], value = "enum", values = ["familiar"] },
   { names = ["--with"], value = "enum", values = ["ask"] },
@@ -4189,7 +4238,7 @@ protocol = "harness hook: stdout is the reply; always exits 0"
 summary = "Route one harness question through the inbox"
 args = [{ name = "event", value = "enum", values = ["PreToolUse", "PostToolUse"], required = true }]
 options = [
-  { shared = "harness", role = "select", value = "enum", values = ["claude-code", "codex", "opencode"], required = true, repeatable = false },
+  { shared = "harness", role = "select", value = "enum", values = ["claude-code", "codex"], required = true, repeatable = false },
   { names = ["--handback"], value = "none" },
 ]
 
@@ -4619,3 +4668,33 @@ exception = "Single-command wrapper (`tint [--] <command> [args...]`) with no su
 
 [[cli.tint.commands]]
 path = []
+
+[cli.about]
+project = "ops"
+tier = "typed"
+default_output = "json"
+env = "ABOUT"
+
+[[cli.about.commands]]
+path = []
+args = [{ name = "subject", value = "string", required = false }]
+options = [
+  { names = ["--section"], value = "enum", values = ["identity", "model", "connections", "interfaces", "references"] },
+]
+
+[cli.about-docs]
+project = "ops"
+tier = "typed"
+default_output = "json"
+env = "ABOUT-DOCS"
+
+[[cli.about-docs.commands]]
+path = ["write"]
+summary = "Write the marked model and connections region from pinned inputs"
+args = [{ name = "manifest", value = "path", required = true }]
+
+[[cli.about-docs.commands]]
+path = ["check"]
+verb = "check"
+summary = "Check the marked model and connections region against pinned inputs"
+args = [{ name = "manifest", value = "path", required = true }]

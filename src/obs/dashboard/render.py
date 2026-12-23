@@ -162,16 +162,12 @@ def render_health(payload, color, *, width=100, terminal_rows=None, graph_height
                 trend += _terminal.wrap('details: obs dashboard changes',content_width)
         tail += _terminal.panel('30 days · trend and change markers',trend,width,chrome=paint)
         elsewhere = payload['elsewhere']
-        live = elsewhere['live']
-        live_text = f"{live['open']} open" if live['status']=='ok' else live['status']
-        if live['status']=='ok' and live['stale']:
-            live_text += ' (stale)'
         lines = []
         for text in (f"{_count(elsewhere['recurrences'])} recurrences missed · "
                      f"{_count(elsewhere['revisits'])} elapsed deferrals · "
                      f"{_count(elsewhere['doc_finding_count'])} aged doc findings · "
                      f"{_count(elsewhere['long_doing'])} long doing → obs dashboard tasks",
-                     f"{_count(elsewhere['drift_open'])} drift open · live {live_text} → obs dashboard attention"):
+                     f"{_count(elsewhere['drift_open'])} drift open → obs dashboard attention"):
             lines += _terminal.wrap(text,content_width)
         tail += _terminal.panel('elsewhere',lines,width,footer=footer,chrome=paint)
         return tail
@@ -292,10 +288,6 @@ def render_attention(payload, group=True, *, width=100):
             complete = f', incomplete ({kinds})'
         lines.append(f"{name}: {block['status']}{complete}, {len(block['entries'])} open, "
                      f"{'stale' if block['stale'] else 'fresh'}")
-        if name=='live':
-            lines.extend(f"  {e['kind']:9} {e['task'] or '-':14} {e['session'] or '-'} "
-                         f"next={e['next_action'] or '-'}" for e in block['entries'])
-            continue
         if not group:
             lines.extend(f"  drift {e['harness'] or '-':11} {e['series']} cause={e['cause']} "
                          f"since={e['first_day']} category={e['category'] or '-'} model={e['model'] or '-'}"

@@ -14,7 +14,7 @@ from unittest.mock import patch
 from obs.dashboard import snapshot
 from support.dashboard_fixtures import empty_resolve
 from support.dashboard_fixtures import NOW, mixed, open_fixture
-from dashboard.test_snapshot import LIVE
+from dashboard.test_snapshot import DRIFT
 from support.usage_snapshot_fixture import tables as usage_tables
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -152,31 +152,34 @@ class Build(unittest.TestCase):
         self.assertEqual(result["errors"], {"coverage": {"coverage": "OperationalError"}})
         self.assertEqual(snapshot.read_snapshot(self.out)["sections"]["coverage"]["status"], "error")
 
-    def test_summary_reads_live_findings_not_the_snapshots_copy(self):
-        (self.state / "findings.json").write_text(json.dumps(LIVE))
+    def test_summary_reads_the_published_drift_not_the_snapshots_copy(self):
+        (self.state / "drift.json").write_text(json.dumps(DRIFT))
         self.build()
-        fresh = dict(LIVE, generated_at=NOW + 60_000,
-                     findings=[dict(LIVE["findings"][0], task_id="a-000042")])
-        (self.state / "findings.json").write_text(json.dumps(fresh))
+        moved = dict(DRIFT["episodes"][0], cause="input_loss")
+        (self.state / "drift.json").write_text(json.dumps(
+            dict(DRIFT, evaluated_at=NOW + 60_000, episodes=[*DRIFT["episodes"], moved])))
         payload = snapshot.summary(self.state, self.out, NOW + 90_000)
-        self.assertEqual(payload["elsewhere"]["live"], {"status":"ok","open":1,"stale":False})
-        live = snapshot.attention_view(self.state,NOW+90_000)["live"]
-        self.assertEqual([e["task"] for e in live["entries"]],["a-000042"])
+        self.assertEqual(payload["elsewhere"]["drift_open"], 2)
+        self.assertNotIn("live", payload["elsewhere"])
+        drift = snapshot.attention_view(self.state, NOW + 90_000)["drift"]
+        self.assertEqual([e["cause"] for e in drift["entries"]], ["observed", "input_loss"])
+        self.assertEqual((drift["age_ms"], drift["stale"]), (30_000, False))
+        late = snapshot.attention_view(self.state, NOW + 60_000 + 10_800_001)["drift"]
+        self.assertTrue(late["stale"])
         self.assertEqual(payload["snapshot"]["age_ms"],90_000)
         self.assertEqual(payload["snapshot"]["index_age_ms"],60_000)
         self.assertEqual(payload["health"]["window"],"24h")
 
     def test_summary_of_a_partial_snapshot_keeps_what_was_built(self):
-        (self.state / "findings.json").write_text(json.dumps(dict(
-            LIVE,generated_at=NOW,complete=False,diagnostics=[{"kind":"deadline_exceeded"}])))
+        (self.state / "drift.json").write_text(json.dumps(dict(
+            DRIFT, complete=False, diagnostics=[{"kind": "no_eligible_day"}])))
         with patch.object(snapshot._health,"health_hooks",side_effect=sqlite3.OperationalError("boom")):
             self.build()
         payload = snapshot.summary(self.state,self.out,NOW+1000)
         self.assertIsNone(payload["health"]["hooks"])
         self.assertEqual(payload["health"]["missing"],["health_hooks"])
         self.assertEqual(len(payload["health"]["daily"]),30)
-        self.assertEqual(payload["elsewhere"]["live"]["status"],"incomplete")
-        self.assertIsNone(payload["elsewhere"]["live"]["open"])
+        self.assertIsNone(payload["elsewhere"]["drift_open"])
 
     def test_summary_lists_the_snapshots_missed_recurrences(self):
         conn = sqlite3.connect(self.state / "index.sqlite")

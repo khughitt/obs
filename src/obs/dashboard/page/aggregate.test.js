@@ -270,7 +270,7 @@ if (S.host === "fixture") {
   });
 
   test("fixture: attention entries without a project stay visible under a project filter", () => {
-    const entries = [...S.attention.live.entries, ...S.attention.drift.entries];
+    const entries = [...S.attention.drift.entries, ...A.rows(S, "recurrences")];
     const selected = A.select(entries, {project: "a"}, "attention").rows;
     assert.ok(selected.some((e) => e.project === null));
     assert.ok(selected.some((e) => e.project === "a"));

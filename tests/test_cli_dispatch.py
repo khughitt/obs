@@ -12,7 +12,6 @@ sys.path.insert(0, str(ROOT / "src"))
 from obs import cli  # noqa: E402
 
 ARGV = {
-    "ingest": ["ingest"],
     "cleanup": ["cleanup"],
     "join": ["join", "demo-000001"],
     "index": ["index"],
@@ -21,8 +20,6 @@ ARGV = {
     "report": ["report", "context"],
     "postmortem": ["postmortem", "--hours", "1"],
     "baseline": ["baseline", "--input", "episodes.jsonl"],
-    "reconcile": ["reconcile"],
-    "findings": ["findings"],
     "drift": ["drift"],
     "dashboard": ["dashboard", "summary"],
     "outcomes": ["outcomes", "report"],
@@ -33,7 +30,7 @@ ARGV = {
 
 
 # The commands whose output is JSON unless a flag or OBS_FORMAT says otherwise.
-JSON_BY_DEFAULT = {"join", "reconcile", "outcomes", "index-state", "spend"}
+JSON_BY_DEFAULT = {"join", "outcomes", "index-state", "spend"}
 
 
 def dotted(node):

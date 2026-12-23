@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 
 from obs.index import db
-from obs.observer.reconcile import Deadline
+from obs.spend.deadline import Deadline
 from obs.spend import _alert, credits, signals
 from obs.spend._measure import FILE_FIELDS, discovered_rows, cycle_measure
 from obs.spend.baseline import SPEND_HARNESSES
