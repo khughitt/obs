@@ -1,6 +1,7 @@
 """Terminal health and detail views, rendered from snapshot payloads."""
 
 from collections import defaultdict
+import datetime as dt
 import os
 
 from obs.dashboard import _cohorts, _terminal
@@ -311,4 +312,80 @@ def render_changes(payload, *, width=100):
     entries += [(c['day'],c['project'],c['hash'],c['subject']) for c in payload['commits'] or []]
     lines = ['changes:']+[' '.join(e) for e in sorted(entries)]
     lines.extend(_missing(n for n in payload['missing'] if n in ('health_markers','health_commits')))
+    return '\n'.join(wrap_lines(lines, width))
+
+
+def _age(ms):
+    minutes = ms // 60_000
+    if minutes < 120:
+        return f'{minutes} min'
+    return f'{minutes // 60} h {minutes % 60:02} min' if minutes < 48 * 60 else f'{minutes // 1440} d'
+
+
+def _known(value):
+    if value is None:
+        return '?'
+    return str(int(value)) if value == int(value) else f'{value:.3g}'
+
+
+def _finding(found):
+    name = found['series'] + (f"[{found['category']}]" if found['category'] else '')
+    model = f" {found['model']}" if found['model'] else ''
+    return (f"{name}{model} {found['direction']} {_known(found['value'])} "
+            f"({_known(found['numerator'])}/{_known(found['denominator'])}, "
+            f"was {_known(found['baseline_min'])}–{_known(found['baseline_max'])})")
+
+
+def _review_group(group):
+    lines = [f"  {group['kind']} {group['harness']} {group['first_day']} ({len(group['findings'])}):"]
+    lines += [f'    {_finding(found)}' for found in group['findings'][:4]]
+    if len(group['findings']) > 4:
+        lines.append(f"    {len(group['findings']) - 4} more in --json")
+    return [*lines, '    markers: ' + ('unknown' if group['markers'] is None else
+                                       '; '.join(group['markers']) or 'none within a day')]
+
+
+def _history(payload):
+    """Where the publication history starts, when that is inside the window."""
+    start = payload['drift']['history_from_ms']
+    if start is None or start <= payload['since_ms']:
+        return ''
+    return f" (publication history starts {dt.datetime.fromtimestamp(start / 1000, dt.timezone.utc).date()} UTC)"
+
+
+def render_review(payload, *, width=100):
+    index, runs, drift = payload['index'], payload['runs'], payload['drift']
+    changes, spend = payload['changes'], payload['spend']
+    lines = [f"review: {payload['host']} since {payload['since']}"]
+    if index['status'] == 'ok':
+        indexed = 'unknown' if index['index_age_ms'] is None else f"{_age(index['index_age_ms'])} old"
+        lines.append(f"index: ok, index {indexed}, build {_age(index['build_age_ms'])} old")
+    else:
+        lines.append(f"index: snapshot {index['status']}")
+    lines.append(f"index runs: unknown ({runs['unknown']})" if runs['unknown'] else
+                 f"index runs: {runs['failed']} failed, longest streak {runs['longest_streak']}")
+    lines.append('timers: unknown' if payload['timers'] is None else 'timers: ' + ', '.join(
+        f"{t['unit']} " + ('absent' if not t['listed'] else 'never ran' if t['last_ms'] is None else
+                           f"{_age(payload['generated_at_ms'] - t['last_ms'])} ago") for t in payload['timers']))
+    lines.append(f"drift: {drift['status']}, {'complete' if drift['complete'] else 'incomplete'}, "
+                 f"{'stale' if drift['stale'] else 'fresh'}, open {_known(drift['open'])}, "
+                 f"new {_known(drift['new'])}, resolved {_known(drift['resolved'])}" + _history(payload))
+    for group in drift['groups'] or ():
+        lines += _review_group(group)
+    lines.append('spend: ' + spend['status'] + (f" ({', '.join(spend['diagnostics'])})" if spend['diagnostics'] else
+                 ', stale' if spend['stale'] else ', fresh') +
+                 f", trees {'?' if spend['trees'] is None else len(spend['trees'])}, credits " +
+                 ('?' if spend['trees'] is None else 'none sampled' if spend['credits'] is None else
+                  f"{spend['credits']['account']} {_known(spend['credits']['weekly_used_percent'])}% "
+                  f"(24 h change {_known(spend['credits']['weekly_used_change_24h'])})"))
+    lines += [f"  {tree['root']} {tree['value']} tokens, threshold {tree['threshold']}"
+              + (', stale' if tree['stale'] else '') for tree in spend['trees'] or ()]
+    if changes['markers'] is None:
+        lines.append('changes: unknown')
+    else:
+        lines.append(f"changes: {len(changes['markers'])} harness version and model markers")
+        lines += [f"  {m['day']} {m['kind']} {m['text']}" for m in changes['markers']]
+        lines.append('  days within a day of a marker, of the last 30: ' +
+                     (', '.join(f'{harness} {days}' for harness, days in changes['marker_days'].items()) or 'none'))
+    lines.extend(_missing(changes['missing']))
     return '\n'.join(wrap_lines(lines, width))

@@ -74,6 +74,25 @@ class Dashboard(unittest.TestCase):
             self.assertEqual((status,out),(2,''))
             self.assertIn('invalid choice',err)
 
+    def test_review_reads_published_views_without_a_service_manager(self):
+        self.env['PATH'] = str(self.root)   # neither systemctl nor journalctl
+        status, out, err = self.run_obs('review', '--since', '2026-09-20', '--json')
+        self.assertEqual((status, err), (0, ''))
+        result = json.loads(out)
+        self.assertEqual((result['since'], result['index']['status'], result['timers']), ('2026-09-20', 'ok', None))
+        self.assertEqual(result['runs'], {'failed': None, 'longest_streak': None,
+                                          'unknown': 'journalctl: FileNotFoundError'})
+        status, out, err = self.run_obs('review', '--since', '2026-09-20', '--pretty')
+        self.assertEqual((status, err), (0, ''))
+        self.assertTrue(out.startswith('review: '), out)
+        self.assertIn('drift: missing, incomplete, stale, open ?', out)
+
+    def test_review_requires_a_date(self):
+        for args in ((), ('--since', 'yesterday')):
+            status, out, err = self.run_obs('review', *args)
+            self.assertEqual((status, out), (2, ''))
+            self.assertIn('--since', err)
+
     def test_attention_all_is_accepted(self):
         status,out,err=self.run_obs('attention','--all')
         self.assertEqual(status,0,err)

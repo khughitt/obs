@@ -945,6 +945,7 @@ options = [
   { shared = "by", role = "set", value = "string", repeatable = false },
   { names = ["--source"], value = "string" },
   { names = ["--on-decision"], value = "string" },
+  { names = ["--declaration"], value = "path" },
 ]
 
 [[cli.tasks.commands]]
@@ -1154,6 +1155,11 @@ options = [
   { names = ["--stale"], value = "none" },
   { names = ["--valid-only"], value = "none" },
 ]
+
+[[cli.tasks.commands]]
+path = ["quiet-check"]
+summary = "Print the readiness rows tasks answers for one task and its bound quiet job declaration, parked or claimed"
+args = [{ name = "id", value = "ref", required = true }]
 
 [[cli.tasks.commands]]
 path = ["goals"]
@@ -1477,6 +1483,14 @@ path = ["dashboard", "changes"]
 summary = "print change markers and integrated tooling commits"
 options = [
   { names = ["--window"], value = "enum", values = ["7d", "30d"], default = "7d" },
+  { names = ["--out"], value = "path" },
+]
+
+[[cli.obs.commands]]
+path = ["dashboard", "review"]
+summary = "print the quick review's numbers since a date"
+options = [
+  { shared = "since", role = "bound", value = "when", required = true, repeatable = false },
   { names = ["--out"], value = "path" },
 ]
 
@@ -4698,3 +4712,37 @@ path = ["check"]
 verb = "check"
 summary = "Check the marked model and connections region against pinned inputs"
 args = [{ name = "manifest", value = "path", required = true }]
+
+[cli.quiet-window]
+project = "ops"
+tier = "automation"
+default_output = "pretty"
+env = "QUIET-WINDOW"
+
+[[cli.quiet-window.commands]]
+path = ["open"]
+summary = "Preview the quiet queue, ask every question once, and open an unattended window until a deadline"
+options = [
+  { shared = "until", role = "set", value = "string", repeatable = false, required = true, exception = "The window's deadline as a local wall-clock HH:MM, meaning its next occurrence; it sets when the window ends and bounds no recorded time" },
+]
+
+[[cli.quiet-window.commands]]
+path = ["close"]
+summary = "End the open window early: stop its jobs at a checkpoint, restore the host and report"
+options = [{ names = ["--now"], value = "none" }]
+
+[[cli.quiet-window.commands]]
+path = ["status"]
+summary = "Show the window's state, deadline, running attempts and set-aside jobs"
+
+[[cli.quiet-window.commands]]
+path = ["check"]
+verb = "check"
+summary = "Check one task's readiness for a quiet window without changing anything"
+exception = "Always prints every readiness row, passing rows included, because the preparer reads what was checked and what it observed"
+args = [{ name = "task", value = "ref", required = true }]
+
+[[cli.quiet-window.commands]]
+path = ["report"]
+summary = "Print a window's morning report, the latest window's when none is named"
+args = [{ name = "window", value = "string", required = false }]

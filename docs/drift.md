@@ -229,7 +229,8 @@ A consumer follows these rules:
 ### Publication state
 
 `drift_state.json` (schema 1) is private state that `obs drift` keeps between runs so a
-published ID stays stable. Consumers read `drift.json`, never this file. It is one
+published ID stays stable. Consumers read `drift.json`, never this file; within obs, `obs dashboard review` counts
+publications and resolutions from it. It is one
 object, `{"schema": 1, "records": {…}}`, with one record per derived ID:
 
 | Record field | Meaning |
