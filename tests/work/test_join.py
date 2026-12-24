@@ -1010,10 +1010,6 @@ class QuietEvidenceTests(unittest.TestCase):
         self.assertGreaterEqual(join.EVIDENCE_VERSION, 12)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class EligibilityProjectionTests(unittest.TestCase):
     def test_source_and_lane_are_preserved_and_validated(self):
         item = show()
@@ -1027,3 +1023,7 @@ class EligibilityProjectionTests(unittest.TestCase):
                 item['task'][key] = bad
                 with self.assertRaises(ValueError):
                     task_index_rows(item, 1, '/checkout')
+
+
+if __name__ == "__main__":
+    unittest.main()

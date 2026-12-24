@@ -1559,10 +1559,6 @@ class IndexLockTests(unittest.TestCase):
                 self.assertIn(f"pid {os.getpid()}", str(caught.exception))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class CandidatePipelineTests(unittest.TestCase):
     """Candidate population checks use the unchanged session-logs native fixtures."""
     def setUp(self):
@@ -2155,3 +2151,7 @@ class EnvironmentStepTests(unittest.TestCase):
                 "SELECT finished_ms FROM index_runs WHERE started_ms = 2000").fetchone()[0])
         finally:
             conn.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
