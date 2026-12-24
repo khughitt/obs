@@ -465,7 +465,8 @@ elif sys.argv[1] == "projects":
     print(json.dumps(dict(projects=[
         dict(prefix="a", records={str(self.records)!r}, kind="detached", total=90,
              last_activity=dt.datetime.now(dt.timezone.utc).isoformat()),
-        dict(prefix="b", records={str(self.records)!r}, kind="linked", total=500, last_activity=None),
+        dict(prefix="b", records={str(self.records)!r}),
+        dict(prefix="0b", records={str(self.records)!r}, kind="linked", total=500, last_activity=None),
         dict(prefix="old", records={str(self.records)!r}, kind="detached", total=1, last_activity=None)])))
 elif "--status" in sys.argv:
     print(json.dumps(dict(tasks=[dict(created="2020-01-01T00:00:00Z")], warnings=[])))
@@ -515,7 +516,7 @@ print(json.dumps(dict(projects=dict(a=[dict(base="abc1234", commits=2),
 
         # Sorting, cutting and leaving out overlays work on the live projects.
         blank = dict(latest=dict.fromkeys(latest), runs=[], history="available", exclusions=[], partial=[])
-        foreign, retired = dict(blank, project="b", retired=False), dict(blank, project="old", retired=True)
+        foreign, retired = dict(blank, project="0b", retired=False), dict(blank, project="old", retired=True)
         tool("curation", f"print(json.dumps(dict(warnings=[], projects={[foreign, claims, retired]!r})))")
         tool("doc-review", """
 print(json.dumps(dict(projects={name: [dict(base=base, commits=9) for base in bases]
@@ -529,12 +530,12 @@ print(json.dumps(dict(projects={name: [dict(base=base, commits=9) for base in ba
             value = json.loads(result.stdout)
             return [row["project"] for row in value["projects"]], value.get("omitted")
 
-        self.assertEqual(order(), (["b", "a", "old"], None))
-        self.assertEqual(order("--sort", "need"), (["a", "b"], 0))
+        self.assertEqual(order(), (["0b", "a", "old"], None))
+        self.assertEqual(order("--sort", "need"), (["a", "0b"], 0))
         self.assertEqual(order("--sort", "need", "-n", "1"), (["a"], 1))
-        self.assertEqual(order("--sort", "need", "--reverse", "-n", "1"), (["b"], 1))
-        self.assertEqual(order("--reverse"), (["b", "a"], 0))
-        self.assertEqual(order("-n", "1"), (["a"], 1))
+        self.assertEqual(order("--sort", "need", "--reverse", "-n", "1"), (["0b"], 1))
+        self.assertEqual(order("--reverse"), (["a", "0b"], 0))
+        self.assertEqual(order("-n", "1"), (["0b"], 1))
         self.assertEqual(order("--no-overlays"), (["a"], None))
         for bad in (["curation", "--project", "a", "--sort", "need"], ["curation", "-n", "0"],
                     ["usage-trend", "--days", "3", "--no-overlays"]):
