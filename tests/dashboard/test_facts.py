@@ -70,7 +70,8 @@ class Facts(unittest.TestCase):
                          [("claude-code", None, None), ("codex", "search_no_match", "expected")])
 
     def test_failure_labels_are_available_where_a_harness_text_is_decoded(self):
-        found = {h: snapshot.measure(h, "failure_labels", declarations=DECLARATIONS) for h in snapshot.HARNESSES}
+        by_key = {(m["harness"], m["measure"]): m for m in snapshot.measures(DECLARATIONS)}
+        found = {h: by_key[h, "failure_labels"] for h in snapshot.HARNESSES}
         self.assertEqual({h: (m["available"], m["reason"]) for h, m in found.items()},
                          {"claude-code": (True, None), "codex": (True, None),
                           "agy": (False, "Antigravity failure modes are not classified"),
@@ -84,11 +85,11 @@ class Facts(unittest.TestCase):
     def test_every_page_measure_has_an_entry_per_harness(self):
         names = {m for columns in snapshot.NULLABLE.values() for m in columns.values()}
         names |= {"failed_calls", "failure_labels", "loops", "tests", "ci"}
+        by_key = {(m["harness"], m["measure"]): m for m in snapshot.measures(DECLARATIONS)}
         for harness in snapshot.HARNESSES:
             for name in names:
-                self.assertIn(snapshot.measure(harness, name, declarations=DECLARATIONS)["available"], (True, False))
-        with self.assertRaises(KeyError):
-            snapshot.measure("opencode", "turns", declarations=DECLARATIONS)
+                self.assertIn(by_key[harness, name]["available"], (True, False))
+        self.assertNotIn(("opencode", "turns"), by_key)
 
 
 class CutCopies(unittest.TestCase):

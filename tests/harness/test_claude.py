@@ -778,10 +778,6 @@ class DispatchPromptTests(unittest.TestCase):
         self.assertEqual(dispatches(child), [])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class CompactActivityTests(unittest.TestCase):
     def test_real_parser_keeps_routed_sessions_separate_across_every_split(self):
         lines = [rec('user', '2026-09-18T10:00:00Z', message={'content': 'é'}),
@@ -832,3 +828,7 @@ class CallCandidates(unittest.TestCase):
                               call["expect"]["paths"], []), call["label"])
         self.assertEqual(rows[3]["parsed"], 0)
         self.assertEqual(json.loads(rows[1]["paths"]), ["/w/ops/bin/capture", "/w/ops/identity-mirror.toml"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -482,6 +482,34 @@ class Layout(unittest.TestCase):
         self.assertEqual(offenders, [], "TestCases used from another test module run once per importer")
         self.assertEqual(inverted, [], "tests/support/ modules import test modules: move the helper into support")
 
+    def test_main_guards_sit_at_end_of_test_modules(self):
+        """A mid-file `if __name__ == "__main__":` silently skips every test class defined below
+        it on direct script execution."""
+        def is_main_guard(node):
+            if not (isinstance(node, ast.If) and isinstance(node.test, ast.Compare)
+                    and len(node.test.ops) == 1 and isinstance(node.test.ops[0], ast.Eq)
+                    and len(node.test.comparators) == 1):
+                return False
+            pair = (node.test.left, node.test.comparators[0])
+            return (any(isinstance(x, ast.Name) and x.id == "__name__" for x in pair)
+                    and any(isinstance(x, ast.Constant) and x.value == "__main__" for x in pair))
+
+        offenders = []
+        for path in sources(ROOT / "tests"):
+            if not path.name.startswith("test_"):
+                continue
+            body = ast.parse(path.read_text(), str(path)).body
+            guards = [i for i, node in enumerate(body) if is_main_guard(node)]
+            if len(guards) > 1:
+                lines = ", ".join(str(body[i].lineno) for i in guards)
+                offenders.append(f"{path.relative_to(ROOT)}: duplicate __main__ guards at lines {lines}")
+            for i in guards:
+                trailing = [n.name for n in body[i + 1:]
+                            if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))]
+                if trailing:
+                    offenders.append(f"{path.relative_to(ROOT)}:{body[i].lineno}: trailing {', '.join(trailing)}")
+        self.assertEqual(offenders, [], "mid-file or duplicate __main__ guards in tests/")
+
     def test_data_paths_exist(self):
         for module, constant in DATA_PATHS:
             with self.subTest(module=module, constant=constant):

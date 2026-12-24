@@ -4,16 +4,6 @@ values it produced, so a value at zero can be told from a value whose inputs van
 from datetime import datetime, timezone
 
 
-def get_path(record, path):
-    """The value at a dotted path, or None when any step is missing or not a mapping."""
-    value = record
-    for part in path.split("."):
-        if not isinstance(value, dict):
-            return None
-        value = value.get(part)
-    return value
-
-
 def day_of(at_ms):
     if at_ms is None:
         return None
@@ -22,25 +12,6 @@ def day_of(at_ms):
 
 def _bucket(state):
     return state.setdefault("coverage", {"records": {}, "fields": {}})
-
-
-def count(state, session_id, day, kind, known, record, watched):
-    """Count one record of `kind`; for a watched kind, count each source field and each
-    input (present when any of its fallback fields is). Undated records are not counted."""
-    if day is None:
-        return
-    bucket = _bucket(state)
-    key = f"{session_id or ''}\t{day}\t{kind}"
-    entry = bucket["records"].setdefault(key, [int(bool(known)), 0])
-    entry[1] += 1
-    spec = watched.get(kind)
-    if spec is None:
-        return
-    for path in spec["sources"]:
-        _field(bucket, key, path, get_path(record, path) is not None)
-    for name, paths in spec["inputs"].items():
-        _field(bucket, key, f"input:{name}",
-               any(get_path(record, path) is not None for path in paths))
 
 
 def applied(state, session_id, day, site, inputs):

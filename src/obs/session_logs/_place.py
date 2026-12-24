@@ -8,7 +8,6 @@ import hashlib
 import os
 from pathlib import Path
 import sqlite3
-import stat
 
 from obs.harness import stores
 from obs.index import db
@@ -239,19 +238,6 @@ class Listing:
     files: list[Path]
     aliases: list[Path]
     skipped_by_mtime: int
-
-
-def root_state(root: Root) -> tuple[str, OSError | None]:
-    """Generic directory availability; transcript listing belongs to the decoder."""
-    try:
-        info = os.stat(root.path)
-    except FileNotFoundError:
-        return "absent", None
-    except OSError as error:
-        return "unreadable", error
-    if not stat.S_ISDIR(info.st_mode):
-        return "unreadable", NotADirectoryError(f"{root.path} is not a directory")
-    return "searched", None
 
 
 def _discover(roots):
