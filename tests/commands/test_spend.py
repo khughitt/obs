@@ -511,6 +511,31 @@ class SeededWatchTests(Base):
         self.assertGreaterEqual(history[1]["closed_at"], opened_at + DAY)
         self.assertEqual(json.loads((self.state / signals.SIGNALS).read_bytes())["trees"], [])
 
+    def test_watch_and_seed_history_contend_on_same_spend_lock_and_refuse_wrong_mode(self):
+        from obs import state as obs_state
+        from obs.spend import watch
+        self.state.mkdir(mode=0o700)
+        # Holding the shared spend.lock (as spend watch does) blocks seed-history _import.
+        with obs_state.exclusive_lock(self.state, signals.LOCK, watch.Busy, "busy"):
+            with self.assertRaises(watch.Busy):
+                spend._import(self.state, EPISODES)
+        # Holding spend.lock inside _import blocks a concurrent spend watch subprocess.
+        entered = []
+        real_write = obs_state.write_private
+        def during_import(*args, **kwargs):
+            entered.append(True)
+            busy = self.obs("spend", "watch")
+            self.assertFailure(busy, "busy")
+            return real_write(*args, **kwargs)
+        with mock.patch.object(obs_state, "write_private", side_effect=during_import):
+            spend._import(self.state, EPISODES)
+        self.assertEqual(entered, [True])
+        # An existing non-private spend.lock is refused by _import.
+        lock_path = self.state / signals.LOCK
+        lock_path.chmod(0o644)
+        with self.assertRaises(PermissionError):
+            spend._import(self.state, EPISODES)
+
 
 class HomeSamplesTests(Base):
     def test_file_lost_after_discovery_is_skipped_and_unreadable_fails(self):

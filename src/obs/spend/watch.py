@@ -5,10 +5,7 @@ One `Deadline` covers the whole cycle. Measurement stops with `publish_reserve_s
 publication always comes before any alert, and an alert that was not sent or failed stays
 pending in `spend-state.json` for later cycles. The producer never signals a session."""
 
-from contextlib import contextmanager
-import fcntl
 import json
-import os
 from pathlib import Path
 
 from obs.index import db
@@ -16,7 +13,7 @@ from obs.spend.deadline import Deadline
 from obs.spend import _alert, credits, signals
 from obs.spend._measure import FILE_FIELDS, discovered_rows, cycle_measure
 from obs.spend.baseline import SPEND_HARNESSES
-from obs.state import state_directory, write_private
+from obs.state import exclusive_lock, write_private
 
 HOUR_MS = 3_600_000
 DAY_MS = 24 * HOUR_MS
@@ -498,13 +495,13 @@ def run_cycle(state_dir: Path, env, now_ms: int, cfg: dict, *, readers, send=_al
     time-filtered store discovery, required."""
     if type(now_ms) is not int:
         raise ValueError("now_ms must be an integer")
-    with _lock(state_dir):
+    with exclusive_lock(state_dir, signals.LOCK, Busy, "a spend cycle is already running"):
         return _cycle(state_dir, env, now_ms, cfg, readers, send, deadline, discovered)
 
 
 def reset_codex_files(state_dir: Path) -> int:
     """Under the producer lock, discard only the Codex files' incremental state."""
-    with _lock(state_dir):
+    with exclusive_lock(state_dir, signals.LOCK, Busy, "a spend cycle is already running"):
         state = _load_state(state_dir)
         files = state.get("files", {})
         remove = [path for path, entry in files.items() if entry.get("harness") == "codex"]
@@ -513,20 +510,3 @@ def reset_codex_files(state_dir: Path) -> int:
         if remove:
             write_private(state_dir, signals.STATE, state)
         return len(remove)
-
-
-@contextmanager
-def _lock(state_dir):
-    directory = state_directory(state_dir)
-    try:
-        lock = os.open(signals.LOCK, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600, dir_fd=directory)
-    finally:
-        os.close(directory)
-    try:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as error:
-            raise Busy("a spend cycle is already running") from error
-        yield
-    finally:
-        os.close(lock)

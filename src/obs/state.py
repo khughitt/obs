@@ -1,11 +1,13 @@
 """Where obs keeps its private state."""
 
+from contextlib import contextmanager
+import fcntl
 import json
 import os
 from pathlib import Path
 import stat
 
-__all__ = ["state_dir", "config_file", "private", "state_directory", "write_private"]
+__all__ = ["state_dir", "config_file", "private", "state_directory", "exclusive_lock", "write_private"]
 
 
 def state_dir(args) -> Path:
@@ -53,6 +55,25 @@ def state_directory(path: Path) -> int:
     except BaseException:
         os.close(fd)
         raise
+
+
+@contextmanager
+def exclusive_lock(state_dir: Path, name: str, busy_type, message: str):
+    """Hold a non-blocking exclusive lock on `<state_dir>/<name>` without following symlinks."""
+    directory = state_directory(Path(state_dir))
+    try:
+        fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600, dir_fd=directory)
+    finally:
+        os.close(directory)
+    try:
+        private(os.fstat(fd), 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise busy_type(message) from error
+        yield
+    finally:
+        os.close(fd)
 
 
 def write_private(state_dir: Path, name: str, payload: dict) -> None:
