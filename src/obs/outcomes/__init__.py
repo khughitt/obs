@@ -1,3 +1,3 @@
 """Outcome tables, measures and the pre-flow baseline."""
 
-__all__ = ["baseline", "derive", "overrides", "report"]
+__all__ = ["baseline", "derive", "overrides", "report", "skill_exposure"]

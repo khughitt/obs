@@ -17,7 +17,8 @@ from obs.work import names  # noqa: E402
 from obs.commands import outcomes  # noqa: E402
 from support import cohort_fixture  # noqa: E402
 from obs.outcomes import report  # noqa: E402
-from support.dashboard_fixtures import _insert  # noqa: E402
+from support.dashboard_fixtures import _insert, add_file, add_session  # noqa: E402
+from support.git_fixture import GitFixture  # noqa: E402
 from support.tasks_stubs import scratch  # noqa: E402
 
 GOOD = {"followup": "a-000002", "concerned": "a-000001", "kind": "defect",
@@ -540,6 +541,59 @@ class OverridesCli(unittest.TestCase):
         bad = self.run_obs("outcomes", "overrides", "--since", "2026-12-12", "--until", "2026-12-06")
         self.assertEqual((bad.returncode, bad.stdout), (2, ""))
         self.assertIn("--until is before --since", bad.stderr)
+
+    def exposure_fixture(self):
+        """A flows checkout with one stamped skill commit and a unit whose session loaded it."""
+        stamp = f"<!-- flow-render 1; inputs sha256:{'a' * 64}; body sha256:{'b' * 64}. -->"
+        flows = GitFixture(self.home / "flows")
+        skill = flows.root / "skills/flow/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text(f"---\nname: flow\n---\n{stamp}\n")
+        commit = flows.commit("skill", "2026-12-07T00:00:00Z")
+        transcript = self.home / "s1.jsonl"
+        transcript.write_text(json.dumps({"timestamp": "2026-12-07T09:00:00Z", "content": stamp}) + "\n")
+        conn = db.open_index(self.state)
+        try:
+            add_file(conn, 1, "claude-code", path=str(transcript))
+            add_session(conn, 1, "claude-code", "s1", "nexc", 0, 1)
+            _insert(conn, "task_records", project="nexc", task_id="nexc-03c635", status="done",
+                    title="t", child_count=0, indexed_at_ms=0, evidence_version=12)
+            for index, (at_ms, kind, state) in enumerate(
+                    ((1796810000000, "gate", "implementing"), (1796810200000, "close", "done"))):
+                _insert(conn, "task_events", task_id="nexc-03c635", note_index=index, at_ms=at_ms, kind=kind,
+                        state=state, session_key="claude-code:s1", evidence_class="claimed")
+            conn.commit()
+        finally:
+            conn.close()
+        return flows, commit
+
+    def register(self, **projects):
+        path = self.home / ".config/tasks/projects.toml"
+        path.parent.mkdir(parents=True)
+        path.write_text("[projects]\n" + "".join(f'{prefix} = "{root}"\n' for prefix, root in projects.items()))
+
+    def test_skill_exposure_json_pretty_and_usage_errors(self):
+        flows, commit = self.exposure_fixture()
+        self.register(flows=flows.root)
+        window = ("--since", "2026-12-06", "--until", "2026-12-12")
+        out = self.run_obs("outcomes", "skill-exposure", *window)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        payload = json.loads(out.stdout)
+        self.assertEqual([(row["commit"], row["one"]) for row in payload["revisions"]], [(commit, ["nexc-03c635"])])
+        self.assertEqual(payload["window"], {"since": "2026-12-06", "until": "2026-12-12", "project": None})
+        pretty = self.run_obs("outcomes", "skill-exposure", "--pretty", "--project", "nexc", *window)
+        self.assertEqual(pretty.returncode, 0, pretty.stderr)
+        self.assertIn(f"commit={commit[:12]}", pretty.stdout)
+        self.assertIn("  one: nexc-03c635", pretty.stdout)
+        bad = self.run_obs("outcomes", "skill-exposure", "--since", "2026-12-12", "--until", "2026-12-06")
+        self.assertEqual((bad.returncode, bad.stdout), (2, ""))
+        self.assertIn("--until is before --since", bad.stderr)
+
+    def test_skill_exposure_without_a_registered_flows_checkout_fails(self):
+        self.exposure_fixture()
+        out = self.run_obs("outcomes", "skill-exposure")
+        self.assertEqual((out.returncode, out.stdout), (1, ""))
+        self.assertIn("no flows checkout in the tasks project registry", json.loads(out.stderr)["error"]["detail"])
 
     def test_overrides_missing_index_fails_read_only(self):
         out = self.run_obs("outcomes", "overrides")

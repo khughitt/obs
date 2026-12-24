@@ -1,13 +1,13 @@
 # Outcome report data
 
-Type: data model; document types 1. This gives the fields of three JSON outputs, all
-currently unversioned: `obs outcomes report`, `obs outcomes overrides` and the
-`obs outcomes candidates` export. [Outcome measures](outcomes.md) explains what each
-measure counts, how far to trust it and which records it comes from.
+Type: data model; document types 1. This gives the fields of four JSON outputs, all
+currently unversioned: `obs outcomes report`, `obs outcomes overrides`,
+`obs outcomes skill-exposure` and the `obs outcomes candidates` export.
+[Outcome measures](outcomes.md) explains what each measure counts, how far to trust it
+and which records it comes from.
 
 Times ending in `_ms` are UTC milliseconds. A project filter and the window apply to
-the report and the overrides unless a field says otherwise. The candidate export has
-neither.
+every output except the candidate export, unless a field says otherwise.
 
 ## Report
 
@@ -149,6 +149,34 @@ has `project`, `counts` (without the project counts) and three lists:
 Every listed task has `task_id`, `close_ms`, `closed_at` (the same time as text) and
 `last_gate` (null when there is none). An override also has `override_at_ms`,
 `override_at`, `reason` (the latest) and `reasons` (all of them, in order).
+
+## Skill exposure
+
+`obs outcomes skill-exposure --json` prints one object.
+
+| Field | Contents |
+| --- | --- |
+| `evidence` | How each part is known: `stamp` (`observed`), `gate_session` (`claimed`) and `exposure` (`inferred`). |
+| `skill` | Always `flow`. |
+| `window` | `since` and `until`, the first and last UTC day included (null when open), and `project` (or null). |
+| `coverage` | The counts below. |
+| `revisions` | One entry per revision, oldest commit first and those without a commit last: `inputs` (the digest), `commit` and `committed_at` (null when no commit carries it), and the task IDs under `one` and `multiple`. A `multiple` task is listed under each of its revisions. |
+| `unknown` | The task IDs with no revision. |
+| `units` | One row per task. |
+
+| Coverage key | Meaning |
+| --- | --- |
+| `closed_tasks`, `missing_records` | Tasks closed in the window, and closed tasks gone from their store and left out. |
+| `units` | Closed tasks with a gate past `scoped`. `one`, `multiple` and `unknown` divide them. |
+| `complete` | Units whose every gate has a revision. |
+| `gates`, `gates_with_stamp`, `gates_missing` | The units' gates, those with a revision, and the rest by reason. |
+| `sessions_read`, `missing_files` | Sessions whose transcripts were read, and indexed transcript files that no longer exist. |
+| `undated_stamps`, `mixed_lines` | Transcript lines left out: with a stamp but no time, and with more than one revision. |
+
+A unit has `task_id`, `project`, `close_ms`, `closed_at`, `exposure` (`one`, `multiple` or
+`unknown`), `revisions` (digests in gate order), `complete` and `gates`. A gate has
+`state`, `at_ms`, `at`, `session`, `inputs`, `stamp_at_ms` and `missing`, the reason it
+has no revision (null when it has one).
 
 ## Candidate export
 

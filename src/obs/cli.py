@@ -220,6 +220,15 @@ def build_parser() -> argparse.ArgumentParser:
     outcomes_overrides.add_argument("--until", type=dates.when, metavar="WHEN",
                                     help="as --since; inclusive through the end of that UTC day")
 
+    outcomes_exposure = outcomes_actions.add_parser(
+        "skill-exposure", help="group closed flow-run units by the flow skill revisions their sessions loaded",
+        parents=[globals_parser], formatter_class=_WideFormatter)
+    outcomes_exposure.add_argument("--project")
+    outcomes_exposure.add_argument("--since", type=dates.when, metavar="WHEN",
+                                   help="a calendar date, or a count of days or weeks back from today")
+    outcomes_exposure.add_argument("--until", type=dates.when, metavar="WHEN",
+                                   help="as --since; inclusive through the end of that UTC day")
+
     eval_command = commands.add_parser("eval", help="check eval cases, record verdicts and list them",
                                        parents=[globals_parser], formatter_class=_WideFormatter)
     eval_actions = eval_command.add_subparsers(dest="eval_command", required=True)
@@ -304,7 +313,7 @@ def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
     json_flag, pretty_flag = getattr(args, "json", False), getattr(args, "pretty", False)
-    if args.command == "outcomes" and args.outcomes_command in ("report", "overrides"):
+    if args.command == "outcomes" and args.outcomes_command in ("report", "overrides", "skill-exposure"):
         if args.since and args.until and args.until < args.since:
             parser.error("--until is before --since")
         if args.outcomes_command == "report" and args.cohort and not (args.since and args.until):

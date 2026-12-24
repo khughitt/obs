@@ -11,6 +11,8 @@ from obs.index import db
 from obs.work import names
 from obs.outcomes import overrides
 from obs.outcomes import report
+from obs.outcomes import skill_exposure
+from obs.work import registry
 from obs.work import task_records
 from obs.commands import dates
 from obs.commands import _output
@@ -45,9 +47,18 @@ def show_task(task_id: str, checkout: str | None = None, *, canonical: str | Non
     return shown
 
 
+def _flows_checkout(env) -> Path:
+    checkout = registry.registry(env).get("flows")
+    if checkout is None:
+        raise ValueError("no flows checkout in the tasks project registry; "
+                         "its history names the commit of each skill revision")
+    return checkout
+
+
 def _outcomes(args, mode: str) -> int:
-    """`obs outcomes`: the report and the candidates export read the index only; judge
-    appends to the private judgments file, which the next `obs index` folds in."""
+    """`obs outcomes`: the report and the candidates export read the index only, and
+    skill-exposure also reads transcripts and the flows history; judge appends to the
+    private judgments file, which the next `obs index` folds in."""
     state_dir = state.state_dir(args)
     if args.outcomes_command == "judge":
         rows = _read_judgments_input(args.input)
@@ -75,6 +86,12 @@ def _outcomes(args, mode: str) -> int:
                                          args.project,
                                          until_ms=dates.until_ms(args.until) if args.until else None)
                 print(json.dumps(found, sort_keys=True) if mode == "json" else overrides.render(found))
+                return 0
+            if args.outcomes_command == "skill-exposure":
+                found = skill_exposure.report(conn, skill_exposure.history(_flows_checkout(os.environ)),
+                                              dates.since_ms(args.since) if args.since else None, args.project,
+                                              until_ms=dates.until_ms(args.until) if args.until else None)
+                print(json.dumps(found, sort_keys=True) if mode == "json" else skill_exposure.render(found))
                 return 0
             pairs = followups.candidates(conn, judgments)
             raw_ids = {task_id for pair in pairs for task_id in (pair["followup"], pair["concerned"])}

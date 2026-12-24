@@ -16,27 +16,17 @@ import collections
 import datetime
 import json
 
+from obs.outcomes import _windows
+
 MIN_EVIDENCE = 12
 DEFAULT_TRIAL = "flow-default"
 PAST_SCOPED = frozenset({"designed", "planned", "implementing", "verified"})
 
 
-def _utc_day(at_ms: int) -> datetime.date:
-    return datetime.datetime.fromtimestamp(at_ms / 1000, tz=datetime.timezone.utc).date()
-
-
-def _iso_utc(at_ms: int) -> str:
-    return datetime.datetime.fromtimestamp(at_ms / 1000, tz=datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def _utc_week(at_ms: int) -> tuple[datetime.date, datetime.date]:
-    day = _utc_day(at_ms)
+    day = _windows.utc_day(at_ms)
     start = day - datetime.timedelta(days=day.weekday())
     return start, start + datetime.timedelta(days=6)
-
-
-def _within(at_ms: int, since_ms: int | None, until_ms: int | None) -> bool:
-    return (since_ms is None or at_ms >= since_ms) and (until_ms is None or at_ms < until_ms)
 
 
 def _parent_review_times(tasks: dict, events_by_task: dict) -> dict[str, int]:
@@ -99,7 +89,7 @@ def report(conn, since_ms: int | None = None, project: str | None = None, *,
             continue
         evs = events_by_task.get(task_id, ())
         closes = [(idx, at_ms) for idx, at_ms, kind, state, _ in evs if kind == "close" and state == "done"]
-        if not closes or not any(_within(at_ms, since_ms, until_ms) for _, at_ms in closes):
+        if not closes or not any(_windows.within(at_ms, since_ms, until_ms) for _, at_ms in closes):
             continue
         if task["missing_since_ms"] is not None:
             missing_records += 1
@@ -114,7 +104,7 @@ def report(conn, since_ms: int | None = None, project: str | None = None, *,
 
         for week_key in sorted(by_week):
             week_closes = by_week[week_key]
-            in_win = [(idx, at_ms) for idx, at_ms in week_closes if _within(at_ms, since_ms, until_ms)]
+            in_win = [(idx, at_ms) for idx, at_ms in week_closes if _windows.within(at_ms, since_ms, until_ms)]
             if not in_win:
                 continue
             first_in_idx = in_win[0][0]
@@ -151,10 +141,10 @@ def report(conn, since_ms: int | None = None, project: str | None = None, *,
                 entry = {
                     "task_id": task_id,
                     "close_ms": anchor_ms,
-                    "closed_at": _iso_utc(anchor_ms),
+                    "closed_at": _windows.iso_utc(anchor_ms),
                     "last_gate": gates_before[-1][2] if gates_before else None,
                     "override_at_ms": last_ov_ms,
-                    "override_at": _iso_utc(last_ov_ms),
+                    "override_at": _windows.iso_utc(last_ov_ms),
                     "reason": last_reason,
                     "reasons": [reason for _, _, _, reason in default_overrides],
                 }
@@ -180,12 +170,12 @@ def report(conn, since_ms: int | None = None, project: str | None = None, *,
                         buckets[week_key][task["project"]]["ungated"].append({
                             "task_id": task_id,
                             "close_ms": anchor_ms,
-                            "closed_at": _iso_utc(anchor_ms),
+                            "closed_at": _windows.iso_utc(anchor_ms),
                             "last_gate": last_gate,
                         })
 
-    since_day = _utc_day(since_ms) if since_ms is not None else None
-    until_day = _utc_day(until_ms - 1) if until_ms is not None else None
+    since_day = _windows.utc_day(since_ms) if since_ms is not None else None
+    until_day = _windows.utc_day(until_ms - 1) if until_ms is not None else None
 
     weeks = []
     blocked_projects, ungated_projects, start_projects = set(), set(), set()
