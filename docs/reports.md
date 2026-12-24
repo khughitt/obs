@@ -417,6 +417,13 @@ cost, not extra uniquely owned work. A goal's tree can own work shared only amon
 its descendants. Diagnostics partition owned, shared, unattributed and unjoined
 responses and retain unknown joins. No token proxy here is a currency invoice.
 
+`--task` resolves ownership only for the sessions a window of the task or of a
+descendant names, and those sessions' subagents. Its cost rows are the ones a
+resolution of every session gives. The owner diagnostics (`unattributed_turns`,
+`unjoined_sessions`, `concurrency`) then cover those sessions, so `unjoined_sessions`
+is always empty. The other diagnostics and every report without `--task` keep their
+full scope.
+
 Active time sums the adapters' short event gaps; elapsed task windows include
 waiting. Quiet-hour masks apply only where documented. A tool execution may have
 exact timestamps or lower/upper bounds. A wait's wall duration, a root session's

@@ -208,7 +208,7 @@ class ConcurrentCostTests(unittest.TestCase):
         self.assertEqual((rows[("own", "*")]["turns"], rows[("own", "*")]["shared_turns"]), (0, 1))
 
     def test_concurrency_counts_each_response_once_by_resolution(self):
-        _, diagnostics = self.cost(A)
+        _, diagnostics = self.cost(None)
         figures = lambda n: {"turns": n, "uncached_tokens": 80 * n, "output_tokens": 10 * n}
         self.assertEqual(diagnostics["concurrency"], {
             "prompt": figures(2),
@@ -216,9 +216,17 @@ class ConcurrentCostTests(unittest.TestCase):
                 "controller": figures(3), "prompt_names_several": figures(1),
                 "prompt_names_unopened": figures(1), "prompt_names_none": figures(1),
                 "no_prompt": figures(1), "prompt_unavailable": figures(1)}}})
+        # The Codex response is in no session of A's.
+        _, diagnostics = self.cost(A)
+        self.assertEqual(diagnostics["concurrency"], {
+            "prompt": figures(2),
+            "shared": {**figures(7), "by_cause": {
+                "controller": figures(3), "prompt_names_several": figures(1),
+                "prompt_names_unopened": figures(1), "prompt_names_none": figures(1),
+                "no_prompt": figures(1), "prompt_unavailable": figures(0)}}})
 
     def test_the_population_is_owned_shared_and_unowned(self):
-        _, diagnostics = self.cost(A)
+        _, diagnostics = self.cost(None)
         population = self.conn.execute("SELECT COUNT(*) FROM turns_unique").fetchone()[0]
         with apply.frozen_turn_owners(self.conn, declarations=DECLARATIONS):
             owned = self.conn.execute("SELECT COUNT(*) FROM task_turns").fetchone()[0]
@@ -229,7 +237,7 @@ class ConcurrentCostTests(unittest.TestCase):
 
     def test_the_table_form_prints_the_concurrency_line(self):
         text = runner.render(runner.run_view(self.conn, "cost", task_id=A, now_ms=at(200), declarations=DECLARATIONS))
-        self.assertIn("concurrency: prompt 2/180, shared 8/720", text)
+        self.assertIn("concurrency: prompt 2/180, shared 7/630", text)
 
     def test_a_cost_report_resolves_ownership_once(self):
         import sqlite3
@@ -238,8 +246,8 @@ class ConcurrentCostTests(unittest.TestCase):
         reads = {"before": 0, "frozen": 0}
         frozen = [False]
         real_freeze, real_thaw = apply.freeze_turn_owners, apply.thaw_turn_owners
-        def freeze(conn, *, declarations):
-            real_freeze(conn, declarations=declarations); frozen[0] = True
+        def freeze(conn, **scope):
+            real_freeze(conn, **scope); frozen[0] = True
         def thaw(conn):
             frozen[0] = False; real_thaw(conn)
         def authorize(action, table, column, db, source):

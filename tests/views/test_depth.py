@@ -65,6 +65,8 @@ class ViewDepth(unittest.TestCase):
         and the dashboard's window prepared."""
         found = {f"view {name}": f'SELECT * FROM "{name}"' for name in self.views()}
         found.update({f"diagnostic {name}": query for name, query in runner.COST_DIAGNOSTICS.items()})
+        found["diagnostic unattributed_turns for a task"] = runner.TASK_UNATTRIBUTED_TURNS
+        found["sessions of a task"] = apply.TASK_SESSIONS
         found.update({f"dashboard {path.stem}": path.read_text()
                       for path in sorted(snapshot.SQL.glob("*.sql")) if path.stem != "owners"})
         report_sql = Path(__file__).resolve().parents[2] / 'src/obs/reports/sql'
@@ -76,6 +78,8 @@ class ViewDepth(unittest.TestCase):
         win = calendar.window(NOW, 30, TZ)
         holders.prepare(self.conn, win)
         parameters = {
+            "diagnostic unattributed_turns for a task": ("[]",),
+            "sessions of a task": ("demo-000001",),
             "dashboard health_daily": (win["first_day"],),
             "dashboard health_hooks": (win["start_ms"], win["end_ms"]),
             "dashboard health_sessions": (db.COMPACTION_SCHEMA,),
