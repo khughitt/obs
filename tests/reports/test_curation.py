@@ -173,6 +173,94 @@ class Need(unittest.TestCase):
         self.assertEqual(_curation_need.score(self.row(), {}, None, 10, self.AS_OF)["score"], 0)
 
 
+class Focus(unittest.TestCase):
+    COVERAGE = "Stamped sessions include workers."
+
+    def payload(self, projects, *, warnings=(), coverage=COVERAGE):
+        return json.dumps(dict(focus=dict(omitted=0, coverage=coverage),
+                               projects=projects, warnings=list(warnings))).encode()
+
+    def entry(self, prefix, score, visits=None, sessions=1, unstamped=0):
+        return dict(prefix=prefix, score=score, visits=score if visits is None else visits,
+                    sessions=sessions, unstamped=unstamped)
+
+    def test_focus_preserves_tasks_order_scores_coverage_and_deduplicates_warnings(self):
+        # Deliberately put 'z' before 'a' with equal scores to prove obs trusts tasks's order,
+        # not a local float re-sort, and ignores extra projects absent from curation's pool.
+        raw = self.payload(
+            [self.entry("extra", 99.0), self.entry("m", 5.5, 5.5, 4, 1),
+             self.entry("z", 2.0, 2.0, 2, 0), self.entry("a", 2.0, 2.0, 1, 3)],
+            warnings=["shared warning", "project broken: unreachable"],
+        )
+        rows = [project("a"), project("m"), project("z"), dict(project("old"), retired=True)]
+        value = dict(report(*rows), warnings=["shared warning"])
+        calls = []
+
+        def fake_read(command, env):
+            calls.append(command)
+            return raw
+
+        with patch.object(curation, "_read", fake_read):
+            curation._arrange(value, "focus", False, None, {}, {}, Need.AS_OF)
+
+        self.assertEqual(calls, [["tasks", "projects", "--sort", "focus", "--json"]])
+        self.assertEqual([r["project"] for r in value["projects"]], ["m", "z", "a"])
+        self.assertEqual(value["focus"], dict(coverage=self.COVERAGE))
+        self.assertEqual(value["omitted"], 0)
+        self.assertEqual(value["warnings"], ["shared warning", "project broken: unreachable"])
+        self.assertEqual(value["projects"][0]["focus"], dict(score=5.5, visits=5.5, sessions=4, unstamped=1))
+        self.assertEqual(value["projects"][2]["focus"], dict(score=2.0, visits=2.0, sessions=1, unstamped=3))
+
+    def test_unranked_projects_stay_last_with_null_focus_even_when_reversed(self):
+        raw = self.payload([self.entry("b", 10.0), self.entry("a", 1.0)],
+                           warnings=["project z: unreachable"])
+        for reverse, limit, want_names, want_omitted in (
+            (False, None, ["b", "a", "u1", "z"], 0),
+            (True, None, ["a", "b", "u1", "z"], 0),
+            (True, 2, ["a", "b"], 2),
+            (False, 1, ["b"], 3),
+        ):
+            with self.subTest(reverse=reverse, limit=limit):
+                rows = [project("z"), project("a"), project("u1"), project("b")]
+                value = dict(report(*rows))
+                with patch.object(curation, "_read", return_value=raw):
+                    curation._arrange(value, "focus", reverse, limit, {}, {}, Need.AS_OF)
+                self.assertEqual([r["project"] for r in value["projects"]], want_names)
+                self.assertEqual(value["omitted"], want_omitted)
+                for row in value["projects"]:
+                    if row["project"] in ("u1", "z"):
+                        self.assertIsNone(row["focus"])
+                    else:
+                        self.assertIsInstance(row["focus"]["score"], float)
+
+    def test_malformed_focus_documents_fail_explicitly(self):
+        bad_payloads = [
+            b"not json",
+            b"[]",
+            json.dumps(dict(projects=[], warnings=[])).encode(),
+            json.dumps(dict(focus=dict(coverage=1), projects=[], warnings=[])).encode(),
+            json.dumps(dict(focus=dict(coverage="ok"), projects={}, warnings=[])).encode(),
+            json.dumps(dict(focus=dict(coverage="ok"), projects=[], warnings=[1])).encode(),
+            self.payload(["not-a-dict"]),
+            self.payload([self.entry("", 1.0)]),
+            self.payload([self.entry("a", 1.0), self.entry("a", 2.0)]),
+            self.payload([self.entry("a", True)]),
+            self.payload([self.entry("a", 1.0, visits=False)]),
+            self.payload([self.entry("a", 1.0, sessions=True)]),
+            self.payload([self.entry("a", 1.0, sessions=-1)]),
+            self.payload([self.entry("a", 1.0, unstamped=-1)]),
+            self.payload([self.entry("a", 1.0, sessions=1.5)]),
+            b'{"focus":{"coverage":"ok"},"projects":[{"prefix":"a","score":NaN,"visits":0,"sessions":0,"unstamped":0}],"warnings":[]}',
+            b'{"focus":{"coverage":"ok"},"projects":[{"prefix":"a","score":Infinity,"visits":0,"sessions":0,"unstamped":0}],"warnings":[]}',
+        ]
+        for raw in bad_payloads:
+            with self.subTest(raw=raw[:60]):
+                value = dict(report(project("a")))
+                with patch.object(curation, "_read", return_value=raw):
+                    with self.assertRaises(ValueError):
+                        curation._arrange(value, "focus", False, None, {}, {}, Need.AS_OF)
+
+
 class Records(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
@@ -581,3 +669,128 @@ print(json.dumps(dict(projects=dict(a=[dict(base=None, commits=40),
         self.assertIn("ops checkout unavailable", invoke("--json").stderr)
         tool("tasks", "sys.exit('failed lookup')")
         self.assertIn("failed lookup", invoke("--json").stderr)
+
+    def test_report_cli_focus_sort_cuts_before_measuring_and_composes_filters(self):
+        self.task("a", "work")
+        self.commit()
+        rec_c = self.root / "c"
+        (rec_c / "tasks").mkdir(parents=True)
+        (rec_c / "tasks" / "c-cccccc.md").write_text("---\nid: c-cccccc\ntitle: C\n---\n\nbody\n")
+        rec_0b = self.root / "0b"
+        (rec_0b / "tasks").mkdir(parents=True)
+        (rec_0b / "tasks" / "0b-000000.md").write_text("---\nid: 0b-000000\ntitle: B\n---\n\nbody\n")
+        self.git("add", "c", "0b")
+        self.git("commit", "-qm", "more projects")
+
+        latest = {"tasks.whole": None, "tasks.sample": None, "tasks.organize": None,
+                  "docs.review": None, "code.review": None}
+        blank = lambda name, retired=False: dict(project=name, retired=retired, latest=latest, runs=[],
+                                                 history="available", exclusions=[], partial=[])
+        rows = [
+            blank("a"),
+            blank("c"),
+            blank("0b"),
+            dict(project="u", retired=False, latest={}, runs=[], history="unavailable",
+                 detail="unreachable records", exclusions=[], partial=[]),
+            blank("old", retired=True),
+        ]
+        binaries = self.root / "bin"
+        binaries.mkdir()
+        seen_log = self.root / "seen.jsonl"
+
+        def tool(name, body):
+            path = binaries / name
+            path.write_text("#!/usr/bin/env python3\nimport json, pathlib, sys\n" + body)
+            path.chmod(0o755)
+
+        tool("tasks", f"""
+log = pathlib.Path({str(seen_log)!r})
+if sys.argv[1] == "resolve":
+    print(json.dumps(dict(results=[dict(status="resolved", root={str(self.root)!r})])))
+elif sys.argv[1] == "projects" and "--sort" in sys.argv:
+    assert sys.argv[1:] == ["projects", "--sort", "focus", "--json"]
+    print(json.dumps(dict(
+        focus=dict(omitted=0, coverage="Stamped sessions include workers."),
+        projects=[
+            dict(prefix="0b", score=12.5, visits=12.5, sessions=9, unstamped=0),
+            dict(prefix="c", score=5.0, visits=5.0, sessions=3, unstamped=1),
+            dict(prefix="a", score=1.25, visits=1.25, sessions=1, unstamped=2),
+        ],
+        warnings=["project u: unreachable"],
+    )))
+elif sys.argv[1] == "projects":
+    print(json.dumps(dict(projects=[
+        dict(prefix="a", records={str(self.records)!r}, kind="detached", total=10, last_activity="2026-02-10T12:00:00Z"),
+        dict(prefix="c", records={str(rec_c)!r}, kind="detached", total=20, last_activity="2026-02-10T12:00:00Z"),
+        dict(prefix="0b", records={str(rec_0b)!r}, kind="linked", total=30, last_activity="2026-02-10T12:00:00Z"),
+        dict(prefix="u", records={str(self.root / 'missing')!r}),
+        dict(prefix="old", records={str(self.records)!r}, kind="detached", total=1, last_activity="2026-02-10T12:00:00Z"),
+    ])))
+else:
+    with log.open("a") as handle:
+        handle.write(json.dumps(["list", pathlib.Path(sys.argv[2]).name]) + "\\n")
+    print(json.dumps(dict(tasks=[], warnings=[])))
+""")
+        tool("curation", f"print(json.dumps(dict(warnings=[], projects={rows!r})))")
+        tool("doc-review", f"""
+req = json.load(sys.stdin)
+with pathlib.Path({str(seen_log)!r}).open("a") as handle:
+    handle.write(json.dumps(["doc-review", sorted(req)]) + "\\n")
+print(json.dumps(dict(projects={{name: [dict(base=base, commits=4) for base in bases]
+                                for name, bases in req.items()}})))
+""")
+        self.env["PATH"] = str(binaries) + os.pathsep + self.env["PATH"]
+        cli = Path(__file__).resolve().parents[2] / "bin/obs"
+
+        def run_cli(*args):
+            return subprocess.run([cli, "report", "curation", *args], env=self.env,
+                                  text=True, capture_output=True)
+
+        full = run_cli("--sort", "focus", "--json")
+        self.assertEqual(full.returncode, 0, full.stderr)
+        data = json.loads(full.stdout)
+        self.assertEqual([r["project"] for r in data["projects"]], ["0b", "c", "a", "u"])
+        self.assertEqual(data["omitted"], 0)
+        self.assertEqual(data["focus"], dict(coverage="Stamped sessions include workers."))
+        self.assertEqual(data["warnings"], ["project u: unreachable"])
+        self.assertEqual(data["projects"][1]["focus"], dict(score=5.0, visits=5.0, sessions=3, unstamped=1))
+        self.assertIsNone(data["projects"][3]["focus"])
+
+        seen_log.unlink(missing_ok=True)
+        cut = run_cli("--sort", "focus", "-n", "2", "--json")
+        self.assertEqual(cut.returncode, 0, cut.stderr)
+        cut_data = json.loads(cut.stdout)
+        self.assertEqual([r["project"] for r in cut_data["projects"]], ["0b", "c"])
+        self.assertEqual(cut_data["omitted"], 2)
+        measured = [json.loads(line) for line in seen_log.read_text().splitlines()]
+        self.assertEqual(measured, [["list", "0b"], ["list", "c"], ["doc-review", ["0b", "c"]]])
+
+        pretty = run_cli("--sort", "focus", "-n", "2", "--pretty")
+        self.assertEqual(pretty.returncode, 0, pretty.stderr)
+        self.assertIn("Warning  project u: unreachable", pretty.stdout)
+        self.assertTrue(pretty.stdout.rstrip().endswith("\n2 of 4 projects"), pretty.stdout)
+        body_names = [line.split()[0] for line in pretty.stdout.splitlines()
+                      if line and not line.startswith(("Warning", "Project", "2 of"))]
+        self.assertEqual(body_names, ["0b", "c"])
+
+        no_ov = json.loads(run_cli("--sort", "focus", "--no-overlays", "-n", "2", "--json").stdout)
+        self.assertEqual([r["project"] for r in no_ov["projects"]], ["c", "a"])
+        self.assertEqual(no_ov["omitted"], 1)
+
+        rev = json.loads(run_cli("--sort", "focus", "--reverse", "-n", "2", "--json").stdout)
+        self.assertEqual([r["project"] for r in rev["projects"]], ["a", "c"])
+        self.assertEqual(rev["omitted"], 2)
+
+        for bad in (["curation", "--project", "a", "--sort", "focus"],
+                    ["usage-trend", "--days", "3", "--sort", "focus"]):
+            res = subprocess.run([cli, "report", *bad], env=self.env, text=True, capture_output=True)
+            self.assertEqual(res.returncode, 2, res.stderr)
+
+        tool("tasks", (binaries / "tasks").read_text().replace(
+            'assert sys.argv[1:] == ["projects", "--sort", "focus", "--json"]',
+            'sys.exit("focus unavailable")'))
+        failed = run_cli("--sort", "focus", "--json")
+        self.assertEqual((failed.returncode, failed.stdout), (1, ""))
+        err = json.loads(failed.stderr)["error"]
+        self.assertEqual(err["kind"], "report_failed")
+        self.assertIn("focus unavailable", err["detail"])

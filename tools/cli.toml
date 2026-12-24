@@ -448,8 +448,9 @@ summary = "Remove this project's retirement declaration"
 path = ["projects"]
 summary = "The registry: every project, whether it is reachable, and its status counts"
 options = [
-  { shared = "sort", role = "select", value = "enum", values = ["prefix", "size", "activity"], default = "prefix" },
+  { shared = "sort", role = "select", value = "enum", values = ["prefix", "size", "activity", "focus"], default = "prefix" },
   { shared = "reverse", value = "none" },
+  { shared = "limit", value = "int" },
   { names = ["--closed"], value = "none" },
   { names = ["--paths"], value = "none" },
 ]
@@ -611,6 +612,7 @@ options = [
   { names = ["--periodic"], value = "none" },
   { names = ["--deferred"], value = "none" },
   { shared = "limit", value = "int" },
+  { names = ["--top-projects"], value = "int" },
   { shared = "project", role = "select", value = "string", repeatable = false },
   { shared = "all_projects", value = "none" },
   { names = ["--group"], value = "string" },
@@ -654,6 +656,7 @@ options = [
   { names = ["--periodic"], value = "none" },
   { names = ["--deferred"], value = "none" },
   { shared = "limit", value = "int" },
+  { names = ["--top-projects"], value = "int" },
   { shared = "project", role = "select", value = "string", repeatable = false },
   { shared = "all_projects", value = "none" },
   { names = ["--group"], value = "string" },
@@ -1399,7 +1402,7 @@ options = [
   { names = ["--bucket"], value = "enum", values = ["day", "week"], exception = "usage-trend only; effective default day" },
   { names = ["--compact"], value = "none", exception = "usage-trend only; resolved pretty mode only, rejecting --json and OBS_FORMAT=json before index access; explicit --pretty overrides OBS_FORMAT" },
   { shared = "color", value = "enum", values = ["auto", "always", "never"], exception = "usage-trend and curation only. Reject other views before index access. Style pretty output only. Explicit always or never wins, otherwise nonempty NO_COLOR suppresses color. Auto requires terminal stdout. Without a flag or suppression use OBS_COLOR, defaulting to auto for curation and never for usage-trend. Leave the parser default unset." },
-  { shared = "sort", role = "select", value = "enum", values = ["project", "need"], exception = "curation only, without --project; parser default stays unset to refuse the flag on other views; effective default project" },
+  { shared = "sort", role = "select", value = "enum", values = ["project", "need", "focus"], exception = "curation only, without --project; parser default stays unset to refuse the flag on other views; effective default project" },
   { shared = "reverse", value = "none", exception = "curation only, without --project" },
   { shared = "limit", value = "int", exception = "curation only, without --project; a positive count taken after sorting" },
   { names = ["--no-overlays"], value = "none", exception = "curation only, without --project; leaves out projects tasks lists as linked" },

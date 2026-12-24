@@ -16,6 +16,7 @@ see the [Lore context comparison](lore-context.md). For task quality, see
 obs report context --json
 obs report curation --project demo --pretty
 obs report curation --sort need -n 5 --no-overlays --pretty
+obs report curation --sort focus -n 5 --pretty
 obs report curation --json
 obs report cost --task demo-000001 --json
 obs report tests --project demo --since 7d --json
@@ -50,7 +51,7 @@ data store. No report silently opens missing source transcripts.
 | recurrences | Claimed recurring tasks at least one day overdue, plus done tasks given recurrence after completion without a due timestamp. |
 | revisits | Elapsed deferrals on indexed todo and blocked tasks, ranked by open dependents and then by days since the defer date. |
 | doc_findings | Claimed documentation findings and unfiled counts aging beyond the configured local threshold, with absent owners still visible. |
-| curation | Days since the last code, tasks and docs pass and the backlog now. Can rank projects by need. JSON includes every mode's coverage and activity, all verified run claims, partial work and automatic selection exclusions. |
+| curation | Days since the last code, tasks and docs pass and the backlog now. Can rank projects by need or recent focus. JSON includes every mode's coverage and activity, all verified run claims, partial work and automatic selection exclusions. |
 | long_doing | Indexed age/recency and claimed park/wake evidence; no-start and done-on-branch are anomalies, not diagnoses of intent. |
 | usage-trend | Task-associated session cohorts, raw mean/median, half-window median and top-tree concentration alongside mean changes, size/complexity-adjusted usage and metric-specific coverage; usage growth alone is not a quality regression. |
 | profile | One canonical task subtree's activity and audit gaps; see the profile guide. |
@@ -128,12 +129,21 @@ still needs color. Pretty output fails with exit 1 on any value other than
 These options take every project, so they cannot be combined with `--project`.
 Each leaves out retired projects in both pretty output and JSON.
 
-- `--sort need` puts the projects a pass would help most first. The default,
-  `--sort project`, is alphabetical. `--reverse` flips either order.
+- `--sort need` puts the projects a pass would help most first. `--sort focus`
+  ranks projects by recent session attention, reading order, scores, coverage
+  and warnings from `tasks projects --sort focus`. The default, `--sort project`,
+  is alphabetical. `--reverse` flips the ranked order.
 - `-n N` keeps the first N projects after sorting. A last line, and `omitted` in
-  JSON, say how many were left out.
+  JSON, say how many were left out. For non-`need` sorts, `-n` cuts before
+  per-project task and Git activity are measured.
 - `--no-overlays` leaves out projects tasks lists as `linked`, whose records
   track someone else's code. Each JSON row has `overlay`.
+
+Under `--sort focus`, each ranked JSON row carries `focus` (`score`, `visits`,
+`sessions`, `unstamped`) and the report carries `focus.coverage` plus any
+warnings from `tasks projects --sort focus`. Live projects absent from tasks's
+focus ranking (such as unreachable records) get `focus: null` and stay after
+ranked rows even under `--reverse`.
 
 Need adds up the three columns, then multiplies by project size and activity:
 
