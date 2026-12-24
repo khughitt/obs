@@ -92,7 +92,7 @@ def build_parser() -> argparse.ArgumentParser:
                                 help="color for usage-trend (default never) and curation (default auto). "
                                      "OBS_COLOR sets the default. Explicit always or never overrides NO_COLOR")
     report_command.add_argument("--sort", choices=curation.SORTS,
-                                help="curation order: project name (default) or need, the projects a pass would help most")
+                                help="curation order: project name (default), need (projects a pass would help most), or focus (recent session attention)")
     report_command.add_argument("--reverse", action="store_true", default=None,
                                 help="reverse the order before --limit cuts it (curation only)")
     report_command.add_argument("-n", "--limit", type=int, metavar="N",
