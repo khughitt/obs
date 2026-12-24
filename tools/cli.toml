@@ -1364,16 +1364,6 @@ options = [
 ]
 
 [[cli.obs.commands]]
-path = ["join"]
-output = "json"
-summary = "print one task's normalized session join"
-args = [{ name = "task-id", value = "string", required = true }]
-options = [
-  { names = ["--worktree"], value = "path" },
-  { names = ["--claims"], value = "path" },
-]
-
-[[cli.obs.commands]]
 path = ["index"]
 summary = "index local harness transcripts"
 options = [

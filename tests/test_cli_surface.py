@@ -206,8 +206,13 @@ class Surface(unittest.TestCase):
     def test_surface_equals_table(self):
         live = cli_surface.argparse_rows(cli.build_parser(),tier='automation')
         # obs-5cff80 adopted ops cli.toml while obs-7d7b2a (index --restamp-budget) is unmerged;
-        # remove this pending row when obs-7d7b2a lands so the diff returns to [].
+        # obs-37e32c adopted ops cli.toml after ops e81f966 while obs-0b5ab8 (retire join) is unmerged.
+        # Remove each pending row when its task lands so the diff returns to [].
         pending = [
+            "parser only: ('arg', ('join',), 0, 'task-id', 'string', (), True, False)",
+            'parser only: (\'command\', (\'join\',), "print one task\'s normalized session join")',
+            "parser only: ('option', ('join',), ('--claims',), 'path', (), None, '1', False, False)",
+            "parser only: ('option', ('join',), ('--worktree',), 'path', (), None, '1', False, False)",
             "table only:  ('option', ('index',), ('--restamp-budget',), 'string', (), None, '1', False, False)",
         ]
         self.assertEqual(cli_surface.diff(live, cli_surface.table_rows(TABLE, "obs")), pending)
