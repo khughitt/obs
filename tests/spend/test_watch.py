@@ -1141,6 +1141,16 @@ class LockTests(Base):
         self.assertFalse((self.dir / signals.SIGNALS).exists())
         self.assertFalse((self.dir / signals.STATE).exists())
 
+    def test_existing_wrong_mode_lock_file_is_refused(self):
+        self.baseline()
+        lock_path = self.dir / signals.LOCK
+        lock_path.touch(mode=0o600)
+        lock_path.chmod(0o644)
+        with self.assertRaises(PermissionError):
+            self.cycle([], Fake())
+        self.assertFalse((self.dir / signals.SIGNALS).exists())
+        self.assertFalse((self.dir / signals.STATE).exists())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -70,6 +70,12 @@ class Settings(unittest.TestCase):
         with self.assertRaises(OSError):
             with investigate.filing_lock(state):
                 self.fail('followed lock symlink')
+        lock.unlink()
+        lock.touch(mode=0o600)
+        lock.chmod(0o644)
+        with self.assertRaises(PermissionError):
+            with investigate.filing_lock(state):
+                self.fail('accepted wrong-mode lock')
 
 
 class Client(unittest.TestCase):
