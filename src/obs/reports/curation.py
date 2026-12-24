@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from functools import cache
 from io import BytesIO
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -19,7 +20,7 @@ from obs.work import task_records
 
 __all__ = ["SORTS", "collect", "render"]
 
-SORTS = ("project", "need")
+SORTS = ("project", "need", "focus")
 COLUMNS = {"Code": "code.review", "Tasks": "tasks", "Docs": "docs.review"}
 _EVERY_STATUS = [arg for status in task_records.STATUSES for arg in ("--status", status)]
 
@@ -322,6 +323,44 @@ def _first_tasks(rows, registry, env):
         return dict(zip((row["project"] for row in rows), pool.map(first, rows))), sorted(warnings)
 
 
+def _is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _is_count(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _focus(env):
+    """Project focus order, scores, coverage and warnings from `tasks projects --sort focus`."""
+    try:
+        payload = json.loads(_read(["tasks", "projects", "--sort", "focus", "--json"], env))
+    except json.JSONDecodeError as error:
+        raise ValueError(f"tasks projects --sort focus returned invalid JSON: {error}") from error
+    if not isinstance(payload, dict):
+        raise ValueError("tasks projects --sort focus returned a non-object JSON payload")
+    rows = payload.get("projects")
+    meta = payload.get("focus")
+    warnings = payload.get("warnings", [])
+    if (not isinstance(rows, list)
+            or not isinstance(meta, dict) or not isinstance(meta.get("coverage"), str)
+            or not isinstance(warnings, list) or not all(isinstance(w, str) for w in warnings)):
+        raise ValueError("tasks projects --sort focus returned an unexpected document")
+    order = {}
+    for rank, item in enumerate(rows):
+        if not isinstance(item, dict):
+            raise ValueError("tasks projects --sort focus returned an unexpected project row")
+        prefix = item.get("prefix")
+        score, visits = item.get("score"), item.get("visits")
+        sessions, unstamped = item.get("sessions"), item.get("unstamped")
+        if (not isinstance(prefix, str) or not prefix or prefix in order
+                or not _is_number(score) or not _is_number(visits)
+                or not _is_count(sessions) or not _is_count(unstamped)):
+            raise ValueError("tasks projects --sort focus returned an unexpected project row")
+        order[prefix] = (rank, dict(score=score, visits=visits, sessions=sessions, unstamped=unstamped))
+    return order, meta["coverage"], warnings
+
+
 def _arrange(report, sort, reverse, limit, registry, env, as_of):
     """Order and cut the live projects. Need is measured on all of them before the cut."""
     rows = sorted(_live(report["projects"]), key=lambda row: row["project"])
@@ -334,7 +373,26 @@ def _arrange(report, sort, reverse, limit, registry, env, as_of):
             passes = _passes(row) if row["history"] != "unavailable" else {}
             row["need"] = _curation_need.score(row, passes, created.get(row["project"]), largest, as_of)
         rows.sort(key=lambda row: (-row["need"]["score"], row["project"]))
-    if reverse:
+        if reverse:
+            rows.reverse()
+    elif sort == "focus":
+        order, coverage, warnings = _focus(env)
+        report["focus"] = dict(coverage=coverage)
+        report["warnings"] = [*report["warnings"], *(w for w in warnings if w not in report["warnings"])]
+        ranked, unranked = [], []
+        for row in rows:
+            found = order.get(row["project"])
+            if found is None:
+                row["focus"] = None
+                unranked.append(row)
+            else:
+                row["focus"] = found[1]
+                ranked.append((found[0], row))
+        ranked.sort(key=lambda item: item[0])
+        if reverse:
+            ranked.reverse()
+        rows = [row for _, row in ranked] + unranked
+    elif reverse:
         rows.reverse()
     report["omitted"] = max(0, len(rows) - limit) if limit is not None else 0
     report["projects"] = rows[:limit]
@@ -369,6 +427,9 @@ def collect(project, env, *, sort=None, reverse=False, limit=None, overlays=True
                    last_activity=known.get("last_activity"))
     if not overlays:
         report["projects"] = [row for row in _live(report["projects"]) if not row["overlay"]]
+    arranged = sort is not None or reverse or limit is not None
+    if arranged and sort != "need":
+        _arrange(report, sort, reverse, limit, registry, env, as_of)
     requests = {}
     activities = ("docs.review", "code.review")
     for row in report["projects"]:
@@ -396,7 +457,7 @@ def collect(project, env, *, sort=None, reverse=False, limit=None, overlays=True
                 result.update(unit="commits", window="revision" if item else "available history",
                               scope="maintained project content")
                 row["activity"][name] = result
-    if sort is not None or reverse or limit is not None:
+    if sort == "need":
         _arrange(report, sort, reverse, limit, registry, env, as_of)
     return dict(report, view="curation", as_of=as_of.isoformat(), evidence_class="claimed", activity_class="inferred")
 
