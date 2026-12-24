@@ -654,6 +654,66 @@ class TaskMeasures(unittest.TestCase):
         [m6] = [c for c in out["comparisons"] if c["factor"] == "harness" and c["measure"] == "m6_reopened"]
         self.assertEqual(m6["units"], 1)
 
+    def test_a_recent_cohort_is_pending_where_a_mature_one_is_measured(self):
+        follow = 30 * DAY
+        now = D + 40 * DAY
+        for i in range(3):
+            self.add_task(f"demo-0001f{i}", close=D + i, defects=1, reopens=1)                       # mature
+            self.add_task(f"demo-00020{i}", close=now - (i + 1) * DAY, complete=0, defects=1, reopens=1)
+        mature = report.report(self.conn, since_ms=D, until_ms=D + DAY, now_ms=now, declarations=DECLARATIONS)
+        recent = report.report(self.conn, since_ms=now - 14 * DAY, now_ms=now, declarations=DECLARATIONS)
+        self.assertEqual([mature["measures"][m]["tasks"] for m in ("m4", "m6", "m7")], [3, 3, 3])
+        self.assertEqual([recent["measures"][m]["tasks"] for m in ("m4", "m6", "m7")], [0, 0, 3])
+        self.assertEqual(mature["follow_up"], {"rule": report.FOLLOW_UP_RULE, "days": 30, "eligible": 3,
+                                               "awaiting_index": 0, "pending": []})
+        self.assertEqual({k: v for k, v in recent["follow_up"].items() if k != "pending"},
+                         {"rule": report.FOLLOW_UP_RULE, "days": 30, "eligible": 0, "awaiting_index": 0})
+        # the first to mature first
+        self.assertEqual(recent["follow_up"]["pending"],
+                         [{"task": f"demo-00020{i}", "first_close_ms": now - (i + 1) * DAY,
+                           "matures_ms": now - (i + 1) * DAY + follow} for i in (2, 1, 0)])
+        rule = "follow-up rule: m4-m6 count a task only once 30 days have passed since its first eligible close"
+        # D is 2026-09-10, so now is 2026-10-20 and the last three closes mature from 2026-11-16
+        for out, eligible, pending in (
+                (mature, "eligible=3", "pending follow-up: tasks=0"),
+                (recent, "eligible=0", "pending follow-up: tasks=3 (left out of m4-m6; listed in JSON) maturing "
+                                       "(UTC) 2026-11-16=1 2026-11-17=1 2026-11-18=1")):
+            lines = report.render(out).splitlines()
+            self.assertIn(f"{rule}; {eligible}", lines)
+            self.assertIn(pending, lines)
+            # the defect limits show whether or not a task is eligible
+            [limit] = [line for line in lines if line.startswith("limitation m4: ")]
+            self.assertIn("no exposure", limit)
+            self.assertIn("precision and recall of recorded concerns are unmeasured", limit)
+
+    def test_a_closure_matured_since_the_last_derivation_waits_for_the_index(self):
+        now = D + 30 * DAY
+        self.add_task("demo-000210", close=D, complete=0)          # matures exactly now
+        self.add_task("demo-000211", close=D + 1, complete=0)      # a millisecond short
+        out = report.report(self.conn, now_ms=now, declarations=DECLARATIONS)
+        self.assertEqual(out["measures"]["m6"]["tasks"], 0)
+        self.assertEqual([row["matures_ms"] - now for row in out["follow_up"]["pending"]], [0, 1])
+        self.assertEqual(out["follow_up"]["awaiting_index"], 1)
+        self.assertIn("pending follow-up: tasks=2 (left out of m4-m6; listed in JSON) maturing (UTC) "
+                      "2026-10-10=2; already matured=1, run obs index", report.render(out).splitlines())
+
+    def test_pending_closures_follow_the_task_selection(self):
+        self.add_task("demo-000220", start=D, close=D + 5, complete=0)
+        self.add_task("demo-000221", start=D - 1, close=D + 5, complete=0)        # started before
+        self.add_task("demo-000222", start=D, close=D + DAY, complete=0)          # closed after
+        self.add_task("other-000223", start=D, close=D + 5, complete=0, project="other")
+
+        def pending(**bounds):
+            out = report.report(self.conn, declarations=DECLARATIONS, **bounds)
+            self.assertEqual(out["follow_up"]["eligible"] + len(out["follow_up"]["pending"]),
+                             out["measures"]["m7"]["tasks"])
+            return {row["task"] for row in out["follow_up"]["pending"]}
+
+        window = {"since_ms": D, "until_ms": D + DAY}
+        self.assertEqual(pending(**window), {"demo-000220", "demo-000221", "other-000223"})
+        self.assertEqual(pending(**window, project="demo"), {"demo-000220", "demo-000221"})
+        self.assertEqual(pending(**window, project="demo", cohort=True), {"demo-000220"})
+
     def test_m7_sums_dispositions_over_flow_tasks_closed_in_the_window(self):
         # Dispositions are known at close: no post-close window applies to them.
         counts = {"important_addressed": 2, "important_deferred": 0, "minor_addressed": 1, "minor_deferred": 3}

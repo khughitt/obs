@@ -62,7 +62,11 @@ nor suppression map. These observational comparisons establish no causal effect.
 
 `outcomes report --since DATE --until DATE --cohort --units` selects a frozen
 cohort when both bounds are supplied; until includes the entire UTC day. M4–M6 and
-the `--units` rows (JSON only) leave out tasks whose 30-day window is incomplete.
+the `--units` rows (JSON only) leave out tasks whose 30-day window is incomplete, so a
+recent window can read `tasks=0` for them while M7 counts its closures. The report
+states that rule with the number of eligible tasks, and lists the selected closures
+still pending apart: by the UTC day they mature in text, one row each in JSON. An
+empty M4 says nothing about quality.
 A stale derivation fails and requests `obs index`.
 
 `outcomes overrides [--project PREFIX] [--since WHEN] [--until WHEN]` counts
