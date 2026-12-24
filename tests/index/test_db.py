@@ -1482,10 +1482,6 @@ class SpanTests(unittest.TestCase):
             (str(self.path),)).fetchone(), (db.FILE_SCHEMA, self.digest(), 1))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ActivityIntervalIndexTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -1792,3 +1788,7 @@ class CoverageQueryPlansTests(unittest.TestCase):
             "commands_total": 0, "history_without_outcomes": 0,
             "commands_unattributed": 0, "commands_ambiguous": 0, "late_event_unmatched": 0,
         })
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -263,10 +263,6 @@ class IndexFileReplayTests(unittest.TestCase):
                          db.FILE_SCHEMA)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def claude_lines(session, uuid, request, *, agent=None):
     base = {"sessionId": session, "cwd": "/checkout", "entrypoint": "cli",
             "isSidechain": agent is not None}
@@ -549,3 +545,7 @@ class RunReplayTests(unittest.TestCase):
             self.assertTrue(Path(path).is_absolute() and Path(path).is_relative_to(real), path)
         again = self.run_index(4000, replay=[(self.archive / "claude", self.claude)])
         self.assertEqual((again["replay"][0]["unchanged"], again["replay"][0]["reparsed"]), (2, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()
