@@ -126,6 +126,14 @@ class DriftCommandTests(unittest.TestCase):
             os.close(opened[0])
             raise
 
+    def test_existing_wrong_mode_lock_file_is_refused(self):
+        db.open_index(self.state).close()
+        lock_path = self.state / "drift.lock"
+        lock_path.touch(mode=0o600)
+        lock_path.chmod(0o644)
+        with self.assertRaises(PermissionError):
+            evaluate.run(self.state, self.env, 1000, declarations=DECLARATIONS)
+
     def test_one_evaluation_reads_one_snapshot(self):
         writer = db.open_index(self.state)
         self.addCleanup(writer.close)

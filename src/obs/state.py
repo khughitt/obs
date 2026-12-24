@@ -66,6 +66,7 @@ def exclusive_lock(state_dir: Path, name: str, busy_type, message: str):
     finally:
         os.close(directory)
     try:
+        private(os.fstat(fd), 0o600)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
