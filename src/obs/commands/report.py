@@ -144,7 +144,7 @@ def run(args, mode: str) -> int:
         painter = (report_painter(args, os.environ, sys.stdout)
                    if mode == "pretty" and args.view in ("usage-trend", "curation") else style.PLAIN)
         if args.view == "curation":
-            rows = curation.collect(args.project, os.environ, sort=args.sort or "project",
+            rows = curation.collect(args.project, os.environ, sort=args.sort,
                                     reverse=bool(args.reverse), limit=args.limit,
                                     overlays=not args.no_overlays)
             print(json.dumps(rows) if mode == "json" else curation.render(rows, painter=painter))

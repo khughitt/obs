@@ -340,6 +340,21 @@ class Records(unittest.TestCase):
         broken = self.collect({self.records: self.pool}, [])["a"]["tasks"]
         self.assertEqual((broken["count"], broken["reason"]), (None, "missing curate action"))
 
+    def test_unreadable_first_task_warns_and_keeps_the_report(self):
+        rows = [dict(project("a"), project=name) for name in ("a", "b")]
+        value = dict(report(*rows))
+        registry = {name: dict(records=name) for name in ("a", "b")}
+
+        def listing(command, env):
+            if command[2] == "b":
+                raise ValueError("listing failed")
+            return b'{"tasks": [{"created": "2025-01-01T00:00:00Z"}]}'
+
+        with patch.object(curation, "_read", listing):
+            curation._arrange(value, "need", False, None, registry, {}, Need.AS_OF)
+        self.assertEqual([row["project"] for row in value["projects"]], ["a", "b"])
+        self.assertEqual(value["warnings"], ["b first task unknown, so need is understated: listing failed"])
+
     def test_filing_is_a_change_to_a_whole_pass(self):
         for key in "abc":
             self.task(key, "original")
@@ -531,6 +546,7 @@ print(json.dumps(dict(projects={name: [dict(base=base, commits=9) for base in ba
             return [row["project"] for row in value["projects"]], value.get("omitted")
 
         self.assertEqual(order(), (["a", "0b", "old"], None))
+        self.assertEqual(order("--sort", "project"), (["0b", "a"], 0))
         self.assertEqual(order("--sort", "need"), (["a", "0b"], 0))
         self.assertEqual(order("--sort", "need", "-n", "1"), (["a"], 1))
         self.assertEqual(order("--sort", "need", "--reverse", "-n", "1"), (["0b"], 1))

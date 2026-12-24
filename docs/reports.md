@@ -120,7 +120,8 @@ In a kitty terminal, project names are scaled by their number of tasks against
 the largest project shown, as in `tasks projects`. Names keep their normal size
 in tmux, when output is piped, or when the table would not fit.
 `OBS_TEXT_SIZING=never` turns this off. `always` skips the terminal check but
-still needs color.
+still needs color. Pretty output fails with exit 1 on any value other than
+`auto`, `always` or `never`. JSON ignores the setting.
 
 ### Rank and narrow
 

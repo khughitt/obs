@@ -304,15 +304,22 @@ def _task_counts(rows, registry, env, as_of):
 
 
 def _first_tasks(rows, registry, env):
-    """When each project's oldest task was created, None without one."""
+    """When each project's oldest task was created, None without one, and a warning for
+    each project whose tasks could not be read."""
+    warnings = []
+
     def first(row):
         records = registry[row["project"]]["records"]
-        listing = json.loads(_read(["tasks", "-C", records, "list", *_EVERY_STATUS, "--sort", "created",
-                                    "--reverse", "-n", "1", "--json"], env))
+        try:
+            listing = json.loads(_read(["tasks", "-C", records, "list", *_EVERY_STATUS, "--sort", "created",
+                                        "--reverse", "-n", "1", "--json"], env))
+        except ValueError as error:
+            warnings.append(f'{row["project"]} first task unknown, so need is understated: {error}')
+            return None
         return next((task["created"] for task in listing["tasks"]), None)
 
     with ThreadPoolExecutor(4) as pool:
-        return dict(zip((row["project"] for row in rows), pool.map(first, rows)))
+        return dict(zip((row["project"] for row in rows), pool.map(first, rows))), sorted(warnings)
 
 
 def _arrange(report, sort, reverse, limit, registry, env, as_of):
@@ -320,7 +327,8 @@ def _arrange(report, sort, reverse, limit, registry, env, as_of):
     rows = sorted(_live(report["projects"]), key=lambda row: row["project"])
     if sort == "need":
         unpassed = [row for row in rows if row["history"] != "unavailable" and None in _passes(row).values()]
-        created = _first_tasks(unpassed, registry, env)
+        created, warnings = _first_tasks(unpassed, registry, env)
+        report["warnings"] = [*report["warnings"], *warnings]
         largest = max((row["total_tasks"] or 0 for row in rows), default=0)
         for row in rows:
             passes = _passes(row) if row["history"] != "unavailable" else {}
@@ -337,7 +345,7 @@ def _live(rows):
     return [row for row in rows if not row["retired"]] or rows
 
 
-def collect(project, env, *, sort="project", reverse=False, limit=None, overlays=True):
+def collect(project, env, *, sort=None, reverse=False, limit=None, overlays=True):
     """Every registered project, or one. Sorting, cutting or leaving out overlays also
     leaves out retired projects."""
     env = {k: v for k, v in env.items() if not k.startswith("GIT_")}
@@ -388,7 +396,7 @@ def collect(project, env, *, sort="project", reverse=False, limit=None, overlays
                 result.update(unit="commits", window="revision" if item else "available history",
                               scope="maintained project content")
                 row["activity"][name] = result
-    if sort != "project" or reverse or limit is not None:
+    if sort is not None or reverse or limit is not None:
         _arrange(report, sort, reverse, limit, registry, env, as_of)
     return dict(report, view="curation", as_of=as_of.isoformat(), evidence_class="claimed", activity_class="inferred")
 
