@@ -60,10 +60,12 @@ def project_colors(env):
 
 def report_painter(args, env, stream):
     """Pretty report styling under the resolved color mode; JSON never reaches here."""
-    if not style.color_enabled(stream,args.report_color):
+    enabled = style.color_enabled(stream,args.report_color)
+    sizing = args.view == "curation" and style.text_sizing(env, stream, enabled=enabled)
+    if not enabled:
         return style.PLAIN
     projects = args.view == "curation" or args.project is not None
-    return style.Painter(enabled=True, truecolor=style.truecolor(env),
+    return style.Painter(enabled=True, truecolor=style.truecolor(env), sizing=sizing,
                          projects=project_colors(env) if projects else {})
 
 
@@ -142,7 +144,9 @@ def run(args, mode: str) -> int:
         painter = (report_painter(args, os.environ, sys.stdout)
                    if mode == "pretty" and args.view in ("usage-trend", "curation") else style.PLAIN)
         if args.view == "curation":
-            rows = curation.collect(args.project, os.environ)
+            rows = curation.collect(args.project, os.environ, sort=args.sort,
+                                    reverse=bool(args.reverse), limit=args.limit,
+                                    overlays=not args.no_overlays)
             print(json.dumps(rows) if mode == "json" else curation.render(rows, painter=painter))
             return 0
         if args.view == "lore-context":

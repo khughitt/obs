@@ -1,6 +1,7 @@
 """Index verified curation claims on demand and measure subsequent development."""
 
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from functools import cache
@@ -12,13 +13,15 @@ import re
 import shutil
 import subprocess
 
+from obs.reports import _curation_need
 from obs.views import style, table
 from obs.work import task_records
 
-__all__ = ["collect", "render"]
+__all__ = ["SORTS", "collect", "render"]
 
+SORTS = ("project", "need")
 COLUMNS = {"Code": "code.review", "Tasks": "tasks", "Docs": "docs.review"}
-BACKLOG_STEPS = ((200, "alert"), (50, "caution"), (10, None))
+_EVERY_STATUS = [arg for status in task_records.STATUSES for arg in ("--status", status)]
 
 
 def index_runs(runs):
@@ -47,7 +50,9 @@ def _eligible(task, mode, tags):
         return False
     if task.get("source") in ("curation:log", "curate-docs"):
         return False
-    action = next(a for a in task["actions"] if a["action"] == "curate")
+    action = next((a for a in task["actions"] if a["action"] == "curate"), None)
+    if action is None:
+        raise ValueError("missing curate action")
     if mode == "sample":
         return action["available"]
     reasons = {reason["code"] for reason in action.get("reasons", [])}
@@ -61,11 +66,10 @@ def _eligible(task, mode, tags):
 
 
 def _material(blob):
-    """Compare the task brief, ignoring evidence, lifecycle stamps and note storage.
-    Keep parent and tags separate so both comparisons can use the same parse."""
+    """Compare the task brief, ignoring evidence, lifecycle stamps and note storage."""
     header, body = blob.replace(b"\r\n", b"\n").split(b"\n---\n", 1)
     fields = (b"title:", b"long_title:", b"tldr:", b"status:", b"priority:", b"size:",
-              b"complexity:", b"process:", b"depends:", b"pieces:")
+              b"complexity:", b"process:", b"depends:", b"pieces:", b"parent:", b"tags:")
     version = re.search(rb"^format: (\d+)$", header, re.M)
     headings = {b"## Notes", b"## References"}
     if version and int(version[1]) >= 2:
@@ -76,10 +80,7 @@ def _material(blob):
             break
         lines.append(line)
     brief = b"\n".join(lines).removeprefix(b"\n").rstrip()
-    metadata = header.splitlines()
-    content = sorted(line for line in metadata if line.startswith(fields)), brief
-    filing = sorted(line for line in metadata if line.startswith((b"parent:", b"tags:")))
-    return content, filing
+    return sorted(line for line in header.splitlines() if line.startswith(fields)), brief
 
 
 def _materials(root, env, ids):
@@ -129,7 +130,6 @@ class _TaskMeasure:
     pool: list
     item: dict | None
     mode: str
-    filing: bool
     result: dict = field(init=False, default_factory=lambda: dict(unit="tasks", count=None))
     pairs: list[tuple[bytes, bytes]] = field(init=False, default_factory=list)
     new: int = field(init=False, default=0)
@@ -191,7 +191,7 @@ class _TaskMeasure:
                 if isinstance(value, str):
                     self.result["reason"] = value
                     return
-            changed += left != right if self.filing else left[0] != right[0]
+            changed += left != right
         self.result.update(count=self.new + changed, new=self.new, changed=changed,
                            base=base, head=tip, window=self.window)
 
@@ -231,8 +231,8 @@ def _measure_tasks(root, measures, env, as_of):
         for measure in group:
             try:
                 measure.compare(current[measure.folder], old.get(measure.folder, {}))
-            except (ValueError, StopIteration) as error:
-                measure.result["reason"] = str(error) or "missing curate action"
+            except ValueError as error:
+                measure.result["reason"] = str(error)
                 continue
             if measure.pairs:
                 pending.append((measure, base))
@@ -251,23 +251,34 @@ def _measure_tasks(root, measures, env, as_of):
 
 
 def _last_task_pass(runs):
-    """The newest completed, unfiltered whole or organize pass. Organize reads only
-    unparented tasks, so tasks under a parent may have had no pass at all.
-    `latest` cannot answer this: a newer tag-filtered organize pass replaces the full one."""
-    passes = [item for item in runs if item["target"] == "tasks" and item["mode"] in ("whole", "organize")
-              and item["status"] == "completed" and not item["filters"]]
+    """The newest completed, unfiltered whole or organize pass, or sample that judged
+    every task it could draw. Organize reads only unparented tasks, so tasks under a
+    parent may have had no pass at all. `latest` cannot answer this: a newer tag-filtered
+    organize pass replaces the full one."""
+    def full(item):
+        coverage = item["coverage"]
+        return item["mode"] in ("whole", "organize") or (
+            bool(coverage["eligible"]) and coverage["judged"] == coverage["eligible"])
+
+    passes = [item for item in runs if item["target"] == "tasks" and item["status"] == "completed"
+              and not item["filters"] and full(item)]
     return max(passes, key=lambda item: datetime.fromisoformat(item["completed_at"]), default=None)
 
 
-def _task_counts(rows, layouts, env, as_of):
+def _passes(row):
+    """The pass each pretty column dates."""
+    return {key: _last_task_pass(row["runs"]) if key == "tasks" else row["latest"][key]
+            for key in COLUMNS.values()}
+
+
+def _task_counts(rows, registry, env, as_of):
     """Group task comparisons by actual Git checkout, including shared records stores."""
     groups = defaultdict(list)
     for row in rows:
         if row["history"] == "unavailable":
             continue
-        records = layouts[row["project"]][0]
+        records = Path(registry[row["project"]]["records"])
         items = {name: item for name, item in row["latest"].items() if name.startswith("tasks.")}
-        items["tasks"] = _last_task_pass(row["runs"])
         try:
             listing = json.loads(_read(["tasks", "-C", str(records), "list", "--actions", "--json"], env))
             if listing["warnings"]:
@@ -276,23 +287,70 @@ def _task_counts(rows, layouts, env, as_of):
             root = Path(os.fsdecode(top.removesuffix(b"\n")))
             folder = str(records.resolve().relative_to(root) / "tasks") + "/"
         except (OSError, ValueError) as error:
-            row["activity"] = {name: dict(count=None, unit="tasks", reason=str(error)) for name in items}
+            row["activity"] = {name: dict(count=None, unit="tasks", reason=str(error))
+                               for name in (*items, "tasks")}
             continue
+        try:
+            drawable = sum(_eligible(task, "sample", set()) for task in listing["tasks"])
+            row["activity"]["tasks"] = dict(count=drawable, unit="tasks", window="now")
+        except ValueError as error:
+            row["activity"]["tasks"] = dict(count=None, unit="tasks", reason=str(error))
         for name, item in items.items():
-            # Organize changes filing itself, so the summary ignores parent and tags.
-            measure = _TaskMeasure(folder, listing["tasks"], item, name.partition(".")[2] or "whole",
-                                   filing=name != "tasks")
+            measure = _TaskMeasure(folder, listing["tasks"], item, name.partition(".")[2])
             row["activity"][name] = measure.result
             groups[root].append(measure)
     for root, measures in groups.items():
         _measure_tasks(root, measures, env, as_of)
 
 
-def collect(project, env):
+def _first_tasks(rows, registry, env):
+    """When each project's oldest task was created, None without one, and a warning for
+    each project whose tasks could not be read."""
+    warnings = []
+
+    def first(row):
+        records = registry[row["project"]]["records"]
+        try:
+            listing = json.loads(_read(["tasks", "-C", records, "list", *_EVERY_STATUS, "--sort", "created",
+                                        "--reverse", "-n", "1", "--json"], env))
+        except ValueError as error:
+            warnings.append(f'{row["project"]} first task unknown, so need is understated: {error}')
+            return None
+        return next((task["created"] for task in listing["tasks"]), None)
+
+    with ThreadPoolExecutor(4) as pool:
+        return dict(zip((row["project"] for row in rows), pool.map(first, rows))), sorted(warnings)
+
+
+def _arrange(report, sort, reverse, limit, registry, env, as_of):
+    """Order and cut the live projects. Need is measured on all of them before the cut."""
+    rows = sorted(_live(report["projects"]), key=lambda row: row["project"])
+    if sort == "need":
+        unpassed = [row for row in rows if row["history"] != "unavailable" and None in _passes(row).values()]
+        created, warnings = _first_tasks(unpassed, registry, env)
+        report["warnings"] = [*report["warnings"], *warnings]
+        largest = max((row["total_tasks"] or 0 for row in rows), default=0)
+        for row in rows:
+            passes = _passes(row) if row["history"] != "unavailable" else {}
+            row["need"] = _curation_need.score(row, passes, created.get(row["project"]), largest, as_of)
+        rows.sort(key=lambda row: (-row["need"]["score"], row["project"]))
+    if reverse:
+        rows.reverse()
+    report["omitted"] = max(0, len(rows) - limit) if limit is not None else 0
+    report["projects"] = rows[:limit]
+
+
+def _live(rows):
+    """Retired projects show only when nothing else was asked for."""
+    return [row for row in rows if not row["retired"]] or rows
+
+
+def collect(project, env, *, sort=None, reverse=False, limit=None, overlays=True):
+    """Every registered project, or one. Sorting, cutting or leaving out overlays also
+    leaves out retired projects."""
     env = {k: v for k, v in env.items() if not k.startswith("GIT_")}
     env["TASKS_FORMAT"] = "json"
-    registry = json.loads(_read(["tasks", "resolve", "ops", "--json"], env))
-    owner, = registry["results"]
+    owner, = json.loads(_read(["tasks", "resolve", "ops", "--json"], env))["results"]
     if owner["status"] != "resolved":
         raise ValueError("ops checkout unavailable")
     root = Path(owner["root"])
@@ -301,10 +359,16 @@ def collect(project, env):
         command.extend(["--project", project])
     report = json.loads(_read(command, env))
     try:
-        layouts = task_records.layouts(env)
+        registry = task_records.projects(env)
     except subprocess.CalledProcessError as error:
         raise ValueError("tasks projects failed") from error
     as_of = datetime.now(timezone.utc)
+    for row in report["projects"]:
+        known = registry[row["project"]]
+        row.update(overlay=known.get("kind") == "linked", total_tasks=known.get("total"),
+                   last_activity=known.get("last_activity"))
+    if not overlays:
+        report["projects"] = [row for row in _live(report["projects"]) if not row["overlay"]]
     requests = {}
     activities = ("docs.review", "code.review")
     for row in report["projects"]:
@@ -314,7 +378,7 @@ def collect(project, env):
         if row["history"] == "unavailable":
             continue
         requests[prefix] = [(row["latest"][name] or {}).get("code_revision") for name in activities]
-    _task_counts(report["projects"], layouts, env, as_of)
+    _task_counts(report["projects"], registry, env, as_of)
     if requests:
         counts = json.loads(_read([root / "bin/doc-review", "--activity", "--json"], env,
                                   cwd=root, data=json.dumps(requests).encode()))["projects"]
@@ -332,42 +396,51 @@ def collect(project, env):
                 result.update(unit="commits", window="revision" if item else "available history",
                               scope="maintained project content")
                 row["activity"][name] = result
+    if sort is not None or reverse or limit is not None:
+        _arrange(report, sort, reverse, limit, registry, env, as_of)
     return dict(report, view="curation", as_of=as_of.isoformat(), evidence_class="claimed", activity_class="inferred")
 
 
-def _cell(item, change, as_of):
-    """Days since the pass and the amount changed since, both `?` when unknown."""
+def _cell(item, count, as_of):
+    """Days since the pass and the backlog now, both `?` when unknown."""
     age = f'{(as_of - datetime.fromisoformat(item["completed_at"])).days}d' if item else "never"
-    return age, f'({"?" if change["count"] is None else change["count"]})'
+    return age, f'({"?" if count is None else count})'
 
 
-def _backlog_role(count):
-    """The step ops docs/cli-conventions.md (Shared color sources) gives a backlog count."""
-    if count is None:
-        return None
-    return next((role for floor, role in BACKLOG_STEPS if count >= floor), "muted")
+_PAD = "\u00a0"
+
+
+def _tall(text, names):
+    """Give each body row the rows its scaled name covers, with the rest on the last one.
+    Rows are reserved before drawing, so a row at the bottom of the screen scrolls first."""
+    header, *body = text.split("\n")
+    rows = style.PROJECT_ROWS
+    return "\n".join([header, *(
+        "\n" * rows + f"\x1b[{rows}A{name}\x1b[{rows - 1}B{line[cells:]}"
+        for line, (name, cells) in zip(body, names, strict=True))])
 
 
 def render(report, *, width=None, painter=style.PLAIN):
-    """One row per project. Retired projects show only when nothing else was asked for."""
+    """One row per project, with names scaled by task total where the terminal can."""
     if width is None:
         width = shutil.get_terminal_size((100, 0)).columns
     as_of = datetime.fromisoformat(report["as_of"])
     warnings = list(report["warnings"])
-    rows, roles = [], {}
-    for project in [p for p in report["projects"] if not p["retired"]] or report["projects"]:
+    projects = _live(report["projects"])
+    rows, colors = [], {}
+    for project in projects:
         prefix = project["project"]
         row = {"Project": prefix}
         if project["history"] == "unavailable":
             warnings.append(f'{prefix} history unavailable: {project["detail"]}')
-        for column, key in COLUMNS.items():
-            if project["history"] == "unavailable":
-                row[column] = "?", ""
-                continue
-            item = _last_task_pass(project["runs"]) if key == "tasks" else project["latest"][key]
-            change = project["activity"][key]
-            row[column] = _cell(item, change, as_of)
-            roles[prefix, column] = _backlog_role(change["count"])
+            row.update(dict.fromkeys(COLUMNS, ("?", "")))
+        else:
+            passes = _passes(project)
+            for column, key in COLUMNS.items():
+                count = project["activity"][key]["count"]
+                row[column] = _cell(passes[key], count, as_of)
+                if count is not None:
+                    colors[prefix, column] = painter.heat(_curation_need.backlog(count))
         rows.append(row)
     # Ages and counts each align right, so equal digits line up down a column.
     for column in COLUMNS:
@@ -377,11 +450,22 @@ def render(report, *, width=None, painter=style.PLAIN):
             row[column] = f"{age:>{ages}} {count:>{counts}}".rstrip()
 
     def cell_style(key, row):
-        if key == "Project":
-            return painter.project(row[key])
-        role = roles.get((row["Project"], key))
-        return painter.role(role) if role else None
+        return painter.project(row[key]) if key == "Project" else colors.get((row["Project"], key))
 
+    text = table.table(rows, painter=painter, cell_style=cell_style, width=width)
+    if painter.sizing and rows:
+        largest = max(project["total_tasks"] or 0 for project in projects)
+        names = [painter.sized_project(project["project"], project["total_tasks"] or 0, largest)
+                 for project in projects]
+        # Pad each name to its scaled width. A table too wide for that keeps normal names.
+        held = [dict(row, Project=row["Project"].ljust(cells, _PAD)) for row, (_, cells) in zip(rows, names)]
+        scaled = table.table(held, painter=painter, width=width, cell_style=lambda key, row: (
+            None if key == "Project" else colors.get((row["Project"].rstrip(_PAD), key))))
+        if len(scaled.split("\n")) == len(rows) + 1:
+            text = _tall(scaled, names)
     lines = [part for warning in warnings
              for part in table.wrap_display("Warning  " + " ".join(warning.split()), width)]
-    return "\n".join([*lines, table.table(rows, painter=painter, cell_style=cell_style, width=width)])
+    if report.get("omitted"):
+        shown = f'{len(rows)} of {len(rows) + report["omitted"]} projects'
+        text += "\n" + painter.paint(shown, style.CHROME)
+    return "\n".join([*lines, text])

@@ -41,7 +41,46 @@ class Policy(unittest.TestCase):
         self.assertFalse(style.truecolor({'COLORTERM':'xterm'}))
 
 
+    def test_text_sizing_needs_color_and_auto_needs_a_kitty_terminal(self):
+        tty=SimpleNamespace(isatty=lambda:True); pipe=SimpleNamespace(isatty=lambda:False)
+        kitty={'TERM':'xterm-kitty'}
+        cases=[(kitty,tty,True,True),(kitty,tty,False,False),(kitty,pipe,True,False),
+               ({'TERM':'xterm-256color'},tty,True,False),({**kitty,'TMUX':'x'},tty,True,False),
+               ({**kitty,'OBS_TEXT_SIZING':'never'},tty,True,False),
+               ({'OBS_TEXT_SIZING':'always'},pipe,True,True),({'OBS_TEXT_SIZING':'always'},tty,False,False)]
+        for env,stream,enabled,want in cases:
+            with self.subTest(env=env,enabled=enabled):
+                self.assertIs(style.text_sizing(env,stream,enabled=enabled),want)
+        with self.assertRaisesRegex(ValueError,'OBS_TEXT_SIZING'):
+            style.text_sizing({'OBS_TEXT_SIZING':'big'},tty,enabled=False)
+
+
 class Entities(unittest.TestCase):
+    def test_heat_runs_from_gray_through_the_palette_roles(self):
+        true=style.Painter(enabled=True,truecolor=True)
+        indexed=style.Painter(enabled=True)
+        def channels(sgr):
+            return [int(part) for part in sgr.split(';')[2:]]
+        self.assertEqual(len(set(channels(true.heat(0)))),1)
+        for fraction,role in ((0.75,'caution'),(1,'alert'),(7,'alert')):
+            want=style._rgb(style._PALETTE['role'][role]['rgb'])
+            for got,channel in zip(channels(true.heat(fraction)),want):
+                self.assertAlmostEqual(got,channel,delta=1)
+        self.assertEqual(len({true.heat(step/20) for step in range(21)}),21)
+        self.assertEqual(indexed.heat(0),'38;5;244')
+        self.assertRegex(indexed.heat(1),r'^38;5;\d+$')
+
+    def test_scaled_project_names_match_tasks(self):
+        # Expected runs come from tasks src/style.rs tests.
+        painter=style.Painter()
+        self.assertEqual(painter.sized_project('material',1671,1671),('\x1b]66;s=2;material\x07',16))
+        self.assertEqual(painter.sized_project('yabridge',28,1671),
+                         ('\x1b]66;s=2:n=3:d=4:w=6:v=1;yabridge\x07',12))
+        self.assertEqual(painter.sized_project('abcdefghijkl',28,1671),
+                         ('\x1b]66;s=2:n=3:d=4:w=7:v=1;abcdefghi\x07\x1b]66;s=2:n=3:d=4:w=3:v=1;jkl\x07',20))
+        self.assertEqual(painter.sized_project('photos',0,1671),('\x1b]66;s=2:n=3:d=5:w=4:v=1;photos\x07',8))
+        self.assertEqual(painter.sized_project('a',0,0),('\x1b]66;s=2;a\x07',2))
+
     def test_harness_and_project_identity_in_both_depths(self):
         projects={'obs':('#9e83eb',141)}
         true=style.Painter(enabled=True,truecolor=True,projects=projects)
