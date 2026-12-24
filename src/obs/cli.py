@@ -10,7 +10,7 @@ from obs.commands import index, join, outcomes, postmortem, report, spend, sweep
 from obs.harness import stores
 from obs.postmortem import metadata
 from obs.views import style
-from obs.reports import runner
+from obs.reports import curation, runner
 
 VERSION = "0.1.0"
 
@@ -99,6 +99,14 @@ def build_parser() -> argparse.ArgumentParser:
     report_command.add_argument("--color",choices=("auto","always","never"),
                                 help="color for usage-trend (default never) and curation (default auto). "
                                      "OBS_COLOR sets the default. Explicit always or never overrides NO_COLOR")
+    report_command.add_argument("--sort", choices=curation.SORTS,
+                                help="curation order: project name (default) or need, the projects a pass would help most")
+    report_command.add_argument("--reverse", action="store_true", default=None,
+                                help="reverse the order before --limit cuts it (curation only)")
+    report_command.add_argument("-n", "--limit", type=int, metavar="N",
+                                help="show only the first N projects after sorting (curation only)")
+    report_command.add_argument("--no-overlays", action="store_true", default=None,
+                                help="leave out projects that track someone else's code (curation only)")
     lore = report_command.add_argument_group(
         "lore-context", "capture a closed UTC window (--since, --until inclusive) into a receipt, replay a receipt "
         "without the index, or seal a before receipt's threshold")
@@ -337,6 +345,13 @@ def main() -> int:
             parser.error("--color is only valid for report usage-trend and curation")
     if args.command == "report" and args.view == "curation" and args.project == "":
         parser.error("report curation requires a nonempty --project when supplied")
+    if args.command == "report" and any(
+            value is not None for value in (args.sort, args.reverse, args.limit, args.no_overlays)):
+        if args.view != "curation" or args.project is not None:
+            parser.error("--sort, --reverse, --limit and --no-overlays are only valid for report curation "
+                         "without --project")
+        if args.limit is not None and args.limit <= 0:
+            parser.error("--limit must be a positive whole number")
     if args.command == "report" and args.view in runner.PROJECT_ONLY_VIEWS and any(
             value is not None for value in (args.harness, args.since)):
         parser.error(f"report {args.view} takes --project only")

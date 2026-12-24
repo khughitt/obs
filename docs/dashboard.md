@@ -57,7 +57,8 @@ alert roles accompany the row's visible comparison arrows. Aggregate terminal
 graphs use neutral normal, bold and dim styles.
 
 Summary, `report usage-trend` and `report curation` read `OBS_COLOR`.
-Curation defaults to `auto`. Other commands ignore the setting. A supplied invalid
+Curation defaults to `auto` and also reads
+[`OBS_TEXT_SIZING`](reports.md#curation-activity). Other commands ignore the setting. A supplied invalid
 or empty value is rejected even when outranked by a flag or NO_COLOR. Like
 invalid global `OBS_FORMAT`, it uses the existing argparse plain-text usage
 error on stderr, exit 2 and empty stdout, including under JSON. This scoped

@@ -370,6 +370,8 @@ class Surface(unittest.TestCase):
             (("report",), "--harness"): ["report", "context", "--harness", "codex"],
             (("report",), "--bucket"): ["report", "usage-trend", "--days", "7", "--bucket", "day"],
             (("report",), "--color"): ["report", "usage-trend", "--days", "7", "--color", "auto"],
+            # --help stops after parsing, so this needs no registered projects.
+            (("report",), "--sort"): ["report", "curation", "--sort", "need", "--help"],
             (("index",), "--harness"): ["index", "--harness", "codex"],
             (("dashboard","summary"), "--window"): ["dashboard","summary","--window","24h"],
             (("dashboard","summary"), "--graph-height"): ["dashboard","summary","--graph-height","2"],

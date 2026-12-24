@@ -603,7 +603,7 @@ options = [
   { names = ["--needs-review"], value = "none" },
   { names = ["--pending"], value = "none" },
   { names = ["--actions"], value = "none" },
-  { shared = "sort", role = "select", value = "enum", values = ["priority", "updated", "created"], default = "priority" },
+  { shared = "sort", role = "select", value = "enum", values = ["priority", "updated", "created", "focus"], default = "priority" },
   { shared = "reverse", value = "none" },
   { names = ["--by-project"], value = "none" },
   { names = ["--parked"], value = "none" },
@@ -646,7 +646,7 @@ options = [
   { names = ["--needs-review"], value = "none" },
   { names = ["--pending"], value = "none" },
   { names = ["--actions"], value = "none" },
-  { shared = "sort", role = "select", value = "enum", values = ["priority", "updated", "created"], default = "priority" },
+  { shared = "sort", role = "select", value = "enum", values = ["priority", "updated", "created", "focus"], default = "priority" },
   { shared = "reverse", value = "none" },
   { names = ["--by-project"], value = "none" },
   { names = ["--parked"], value = "none" },
@@ -1115,6 +1115,9 @@ path = ["tree"]
 summary = "The task hierarchy as nested nodes (open work only unless --all)"
 args = [{ name = "id", value = "ref", required = false }]
 options = [
+  { shared = "sort", role = "select", value = "enum", values = ["focus"] },
+  { shared = "reverse", value = "none" },
+  { shared = "limit", value = "int" },
   { shared = "all", value = "none" },
   { names = ["--deps"], value = "none", exception = "Requires a root id; follow children and prerequisites across projects" },
   { names = ["--frontier"], value = "none", exception = "Requires a root id and --deps; conflicts with --all" },
@@ -1396,6 +1399,10 @@ options = [
   { names = ["--bucket"], value = "enum", values = ["day", "week"], exception = "usage-trend only; effective default day" },
   { names = ["--compact"], value = "none", exception = "usage-trend only; resolved pretty mode only, rejecting --json and OBS_FORMAT=json before index access; explicit --pretty overrides OBS_FORMAT" },
   { shared = "color", value = "enum", values = ["auto", "always", "never"], exception = "usage-trend and curation only. Reject other views before index access. Style pretty output only. Explicit always or never wins, otherwise nonempty NO_COLOR suppresses color. Auto requires terminal stdout. Without a flag or suppression use OBS_COLOR, defaulting to auto for curation and never for usage-trend. Leave the parser default unset." },
+  { shared = "sort", role = "select", value = "enum", values = ["project", "need"], exception = "curation only, without --project; parser default stays unset to refuse the flag on other views; effective default project" },
+  { shared = "reverse", value = "none", exception = "curation only, without --project" },
+  { shared = "limit", value = "int", exception = "curation only, without --project; a positive count taken after sorting" },
+  { names = ["--no-overlays"], value = "none", exception = "curation only, without --project; leaves out projects tasks lists as linked" },
   { names = ["--capture-input"], value = "path", exception = "lore-context only; a capture needs --since, --until, --capture-input and --write-receipt" },
   { names = ["--write-receipt"], value = "path", exception = "lore-context only; publishes canonical bytes atomically to a new path and refuses a different existing document" },
   { names = ["--receipt"], value = "path", exception = "lore-context only; replay reads no index" },
@@ -4754,5 +4761,5 @@ args = [{ name = "task", value = "ref", required = true }]
 
 [[cli.quiet-window.commands]]
 path = ["report"]
-summary = "Print a window's morning report, the latest window's when none is named"
+summary = "Write a window's morning report to its state directory and print it, the latest window's when none is named"
 args = [{ name = "window", value = "string", required = false }]

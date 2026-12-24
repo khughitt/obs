@@ -91,13 +91,18 @@ def listing(env, checkout=None):
     return listed, warnings
 
 
-def layouts(env):
-    """Each registered prefix's records directory and kind from `tasks projects`; the kind
-    is None for a project whose config could not be read."""
+def projects(env):
+    """Each registered prefix's row from `tasks projects`. Its kind, total and last
+    activity are absent for a project whose config could not be read."""
     rows = _tasks_json(["tasks", "projects"], env).get("projects")
     if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
         raise ValueError("tasks projects returned no project list")
-    return {row["prefix"]: (Path(row["records"]), row.get("kind")) for row in rows}
+    return {row["prefix"]: row for row in rows}
+
+
+def layouts(env):
+    """Each registered prefix's records directory and kind."""
+    return {prefix: (Path(row["records"]), row.get("kind")) for prefix, row in projects(env).items()}
 
 
 def show(env, checkout, task_id):

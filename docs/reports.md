@@ -15,6 +15,7 @@ see the [Lore context comparison](lore-context.md). For task quality, see
 ```sh
 obs report context --json
 obs report curation --project demo --pretty
+obs report curation --sort need -n 5 --no-overlays --pretty
 obs report curation --json
 obs report cost --task demo-000001 --json
 obs report tests --project demo --since 7d --json
@@ -49,7 +50,7 @@ data store. No report silently opens missing source transcripts.
 | recurrences | Claimed recurring tasks at least one day overdue, plus done tasks given recurrence after completion without a due timestamp. |
 | revisits | Elapsed deferrals on indexed todo and blocked tasks, ranked by open dependents and then by days since the defer date. |
 | doc_findings | Claimed documentation findings and unfiled counts aging beyond the configured local threshold, with absent owners still visible. |
-| curation | Days since the last code, tasks and docs pass and how much has changed since. JSON includes every mode's coverage and activity, all verified run claims, partial work and automatic selection exclusions. |
+| curation | Days since the last code, tasks and docs pass and the backlog now. Can rank projects by need. JSON includes every mode's coverage and activity, all verified run claims, partial work and automatic selection exclusions. |
 | long_doing | Indexed age/recency and claimed park/wake evidence; no-start and done-on-branch are anomalies, not diagnoses of intent. |
 | usage-trend | Task-associated session cohorts, raw mean/median, half-window median and top-tree concentration alongside mean changes, size/complexity-adjusted usage and metric-specific coverage; usage growth alone is not a quality regression. |
 | profile | One canonical task subtree's activity and audit gaps; see the profile guide. |
@@ -97,21 +98,54 @@ shared responses remain unchanged.
 
 `obs report curation --pretty` prints one row per project with the columns
 Code, Tasks and Docs. `7d (124)` means the last pass finished 7 days ago and
-124 things have changed since. `never` means no pass, and `?` means unknown.
+124 things are waiting now. `never` means no pass, and `?` means unknown.
 
 - Code and Docs count commits to maintained project content since the reviewed
   revision, or over all available history with no pass.
-- Tasks counts open tasks that are new or whose content changed since the last
-  unfiltered whole or organize pass, or in the last 30 days with no pass.
-  Samples and tag-filtered passes do not reset it. An organize pass reads only
-  tasks without a parent, so a low count after one does not mean the parented
-  tasks were reviewed. Changes to a task's parent or tags alone do not count, because
-  organizing produces them.
+- Tasks counts the open tasks `/curate-tasks` could draw now. Tasks updated in
+  the last seven days, claimed or waiting on a decision are left out, so a busy
+  project can read `never (0)`. The count is not a change since the pass: a task
+  judged and kept unchanged can be drawn again and still counts.
+- The Tasks age dates the last unfiltered whole or organize pass, or a sample that
+  judged every task it could draw. Smaller samples and tag-filtered passes do not
+  reset it. An organize pass reads only tasks without a parent.
 
-Color marks the backlog: dim below 10 changes, plain from 10, yellow from 50 and
-bold red from 200. Ops
+Color marks the backlog on one continuous scale, from gray at 0 through yellow
+near 50 to red at 200 and above. The scale is logarithmic and fixed, so one huge
+count does not wash out the others and a count keeps its color between runs. Ops
 [CLI conventions](https://github.com/khughitt/ops/blob/main/docs/cli-conventions.md)
-own the steps. An unknown count stays plain.
+own the scale. An unknown count stays plain.
+
+In a kitty terminal, project names are scaled by their number of tasks against
+the largest project shown, as in `tasks projects`. Names keep their normal size
+in tmux, when output is piped, or when the table would not fit.
+`OBS_TEXT_SIZING=never` turns this off. `always` skips the terminal check but
+still needs color.
+
+### Rank and narrow
+
+These options take every project, so they cannot be combined with `--project`.
+Each leaves out retired projects in both pretty output and JSON.
+
+- `--sort need` puts the projects a pass would help most first. The default,
+  `--sort project`, is alphabetical. `--reverse` flips either order.
+- `-n N` keeps the first N projects after sorting. A last line, and `omitted` in
+  JSON, say how many were left out.
+- `--no-overlays` leaves out projects tasks lists as `linked`, whose records
+  track someone else's code. Each JSON row has `overlay`.
+
+Need adds up the three columns, then multiplies by project size and activity:
+
+- Each column gives its count on the color scale (0 to 1), times the days since
+  its last pass over 30, at most 1. With no pass, the days run from the
+  project's first task, so a new project starts low.
+- Size is the logarithm of the task total against the largest project. Activity
+  halves for every 30 days without a task change.
+- An unknown count adds nothing. For an overlay only Tasks counts, because its
+  commits are mostly upstream's.
+
+JSON rows then carry `need` with the score and each factor. The score orders
+projects within one report and has no meaning on its own.
 
 Retired projects are left out unless `--project` names one. A project whose
 history cannot be read shows `?` and a warning above the table. Narrow terminals
@@ -175,9 +209,8 @@ availability and automatic selection exclusions separately.
   receipts, stamps and review dates alone do not count. Closed tasks and
   reverted changes are absent from this net measure.
 
-- `activity.tasks` has no matching key in `latest`. It counts the whole-sweep
-  candidates since the newest unfiltered `tasks.whole` or `tasks.organize` pass,
-  and leaves out tasks where only the parent or tags changed.
+- `activity.tasks` has no matching key in `latest`. It counts the tasks a sample
+  could draw now, read from the live records, and needs no baseline.
 
 Counts overlap across modes. Compare like windows and units separately.
 Pretty output colors a count by its size. The report schedules no work.
