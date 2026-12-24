@@ -145,14 +145,6 @@ NULLABLE = {
 }
 
 
-def measure(harness, name, *, declarations):
-    entry = next((m for m in measures(declarations)
-                  if (m["harness"], m["measure"]) == (harness, name)), None)
-    if entry is None:
-        raise KeyError(f"no measures entry for {harness}/{name}")
-    return entry
-
-
 def query(conn, name):
     """Run SQL / "<name>.sql"; a table is column names plus row lists."""
     cursor = conn.execute((SQL / f"{name}.sql").read_text())
