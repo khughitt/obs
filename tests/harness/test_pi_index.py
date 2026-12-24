@@ -204,20 +204,15 @@ class PiIndex(unittest.TestCase):
             '{"type":"session_meta","timestamp":"2026-01-01T00:00:00Z",'
             '"payload":{"id":"pi-example","cwd":"/example"}}\n')
         self.index()
-        claim = {"session": "pi:pi-example", "owner": "fixture", "host": "fixture",
-                 "worktree": "fixture", "started": "2026-01-01T00:00:00Z",
-                 "seen": "2026-01-01T00:00:11Z"}
-        task = join.normalize_task({"task": {"id": "a-000001", "status": "doing"}},
-                                   {"claims": {"a-000001": claim}}, "fixture")
-        self.assertEqual(task["session_key"], "pi:pi-example")
-        self.assertIsNone(task["harness_session_source"])
+        session_key = join.normalize_session("pi:pi-example", None)
+        self.assertEqual(session_key, "pi:pi-example")
         conn = self.open_index()
         self.assertEqual(conn.execute(
             "SELECT harness FROM sessions WHERE session_id='pi-example' ORDER BY harness"
         ).fetchall(), [("codex",), ("pi",)])
         self.assertEqual(conn.execute(
             "SELECT harness FROM sessions WHERE harness || ':' || session_id = ?",
-            (task["session_key"],),
+            (session_key,),
         ).fetchall(), [("pi",)])
 
     def test_pi_conflicting_usage_for_same_response_id_is_diagnostic(self):

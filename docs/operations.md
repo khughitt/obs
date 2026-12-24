@@ -232,10 +232,6 @@ remain untouched by these scratch checks.
 - `obs sweep --json` replaces the static-context snapshot from existing configured
   instruction, rule, skill-description and startup-hook sources. Missing files are
   skipped; dynamically loaded tool definitions stay transcript-derived.
-- `obs join demo-000001 --worktree CHECKOUT --json` reads one normalized task/session
-  join. `--claims FILE` overrides the shared claim store; missing stores are empty.
-  It resolves canonical task aliases first; lookup/read failure is `join_failed`.
-  A claimed gate or next step remains claimed evidence.
 - `obs baseline --input episodes.jsonl --summary summary.json --window-minutes 10`
   counts the status-question proxy from explicit prepared episodes. It writes
   baseline.json and reads index population; it does not open transcripts or label

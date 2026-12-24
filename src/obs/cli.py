@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 
 from obs.commands import baseline, cleanup, dashboard, dates, drift, env, evals
-from obs.commands import index, join, outcomes, postmortem, report, spend, sweep
+from obs.commands import index, outcomes, postmortem, report, spend, sweep
 from obs.harness import stores
 from obs.postmortem import metadata
 from obs.views import style
@@ -16,7 +16,6 @@ VERSION = "0.1.0"
 
 HANDLERS = {
     "cleanup": cleanup.run,
-    "join": join.run,
     "index": index.run,
     "index-state": index.run,
     "sweep": sweep.run,
@@ -55,13 +54,6 @@ def build_parser() -> argparse.ArgumentParser:
     cleanup_command = commands.add_parser("cleanup", help="inventory worktrees and explain cleanup findings",
                                           parents=[globals_parser], formatter_class=_WideFormatter)
     cleanup_command.add_argument("--project", help="inspect only this registered project")
-
-    join_command = commands.add_parser("join", help="print one task's normalized session join",
-                                       parents=[globals_parser], formatter_class=_WideFormatter)
-    join_command.add_argument("task_id")
-    join_command.add_argument("--worktree", type=Path,
-                              help="checkout whose task record is authoritative (default: cwd)")
-    join_command.add_argument("--claims", type=Path, help="shared claim store (default: the tasks CLI's)")
 
     index_command = commands.add_parser("index", help="index local harness transcripts",
                                         parents=[globals_parser], formatter_class=_WideFormatter)
@@ -423,7 +415,7 @@ def main() -> int:
     elif env_format:
         mode = env_format
     else:
-        mode = "json" if args.command in ("join", "outcomes", "index-state", "spend") else "pretty"
+        mode = "json" if args.command in ("outcomes", "index-state", "spend") else "pretty"
     if args.command == "report" and args.compact:
         if args.view != "usage-trend":
             parser.error("--compact is only valid for report usage-trend")

@@ -1,16 +1,8 @@
 import json
-import os
-from pathlib import Path
-import stat
-import subprocess
-import sys
-import tempfile
 import unittest
 
 from obs.work import join
-from obs.work import names
-from obs.work.join import (lifecycle_associations, load_store, normalize_session,
-                  normalize_task, read_task, store_path, task_index_rows)
+from obs.work.join import lifecycle_associations, normalize_session, task_index_rows
 
 
 def note(at, text, session=None, source=None, by="worker"):
@@ -28,27 +20,6 @@ def show(task_id="demo-000001", status="doing", notes=(), started="2026-09-17T10
     if started is not None:
         task["started"] = started
     return {"task": task, "warnings": []}
-
-
-def claim(session, task_id="demo-000001", **extra):
-    entry = {"owner": "worker", "session": session, "host": "host-a",
-             "worktree": "/checkout/.worktrees/example",
-             "started": "2026-09-17T10:00:00Z", "seen": "2026-09-17T10:05:00Z"}
-    entry.update(extra)
-    return {"claims": {task_id: entry}}
-
-
-def park(session, waiting_on="user", reason=None, task_id="demo-000001", **extra):
-    entry = {"owner": "worker", "session": session, "host": "host-a",
-             "worktree": "/checkout/.worktrees/example", "at": "2026-09-17T10:30:00Z",
-             "next_step": "Confirm the plan", "waiting_on": waiting_on, "title": "Demo"}
-    if reason is not None:
-        entry["reason"] = reason
-    entry.update(extra)
-    return {"parks": {task_id: entry}}
-
-
-STORE = "claims:demo.toml"
 
 
 class NormalizeSessionTests(unittest.TestCase):
@@ -436,7 +407,6 @@ class OutcomeNotes(unittest.TestCase):
         record, events, _ = task_index_rows(decayed_show, 1, "/checkout")
         self.assertTrue(record["decayed"])
         self.assertEqual([(e["kind"], e["state"]) for e in events], [("note", None), ("note", None)])
-        self.assertTrue(normalize_task(decayed_show, {}, STORE)["decayed"])
 
         confirmed_show = show(status="dropped", started=None, notes=[
             note("2026-08-01T10:00:00Z", "created"),
@@ -447,7 +417,6 @@ class OutcomeNotes(unittest.TestCase):
         self.assertFalse(record["decayed"])
         self.assertEqual([(e["kind"], e["state"]) for e in events],
                          [("note", None), ("note", None), ("close", "dropped")])
-        self.assertFalse(normalize_task(confirmed_show, {}, STORE)["decayed"])
 
         # A `decayed` tag on any non-dropped status has no effect.
         for status in ("todo", "done"):
@@ -455,14 +424,11 @@ class OutcomeNotes(unittest.TestCase):
             tagged["task"]["tags"] = ["decayed"]
             rec, _, _ = task_index_rows(tagged, 1, "/checkout")
             self.assertFalse(rec["decayed"])
-            self.assertFalse(normalize_task(tagged, {}, STORE)["decayed"])
 
         bad = show(status="dropped", started=None)
         bad["task"]["tags"] = "decayed"
         with self.assertRaises(ValueError):
             task_index_rows(bad, 1, "/checkout")
-        with self.assertRaises(ValueError):
-            normalize_task(bad, {}, STORE)
 
     def test_a_recurrence_records_its_cadence_last_completion_and_due_time(self):
         data = show(status="done")
@@ -512,311 +478,6 @@ class OutcomeNotes(unittest.TestCase):
         plain["periodic"] = {"every": "14d", "due_now": False}
         with self.assertRaisesRegex(ValueError, "not recurring"):
             task_index_rows(plain, 1, "/checkout")
-
-
-class NormalizeTaskTests(unittest.TestCase):
-    def test_codex_qualified_note_joins_beside_its_sid_claim(self):
-        notes = [note("2026-09-17T10:00:00Z", "started", "codex:s1", "CODEX_SESSION_ID")]
-        task = normalize_task(show(notes=notes), claim("sid:4242"), STORE)
-        self.assertEqual(task["session_key"], "codex:s1")
-        self.assertEqual(task["harness_session_source"], "CODEX_SESSION_ID")
-        self.assertEqual(task["claim"]["session"], "sid:4242")
-        self.assertEqual((task["host"], task["worktree"]), ("host-a", "/checkout/.worktrees/example"))
-        self.assertTrue(task["open"] and task["started"])
-        self.assertIsNone(task["park"])
-        self.assertEqual(task["diagnostics"], [])
-        self.assertEqual(task["evidence"], ["claims:demo.toml:claims.demo-000001", "task:demo-000001:note:0"])
-
-    def test_raw_claude_claim_joins_only_through_a_stamped_note(self):
-        raw = "c0b50000-0000-4000-8000-000000000003"
-        bare = normalize_task(show(), claim(raw), STORE)
-        self.assertIsNone(bare["session_key"])
-        self.assertEqual([d["kind"] for d in bare["diagnostics"]], ["missing_provenance"])
-        stamped = normalize_task(
-            show(notes=[note("2026-09-17T10:00:00Z", "started", f"claude-code:{raw}", "CLAUDE_CODE_SESSION_ID")]),
-            claim(raw), STORE)
-        self.assertEqual(stamped["session_key"], f"claude-code:{raw}")
-        self.assertEqual(stamped["claim"]["session"], raw)
-        self.assertEqual(stamped["diagnostics"], [])
-
-    def test_historical_claude_park_normalizes_and_arbitrary_overrides_are_not_relabeled(self):
-        historical = normalize_task(show(), park("claude:c0b50000", reason="review"), STORE)
-        self.assertEqual(historical["session_key"], "claude-code:c0b50000")
-        self.assertIsNone(historical["harness_session_source"])
-        self.assertEqual(historical["park"]["waiting_on"], "user")
-        self.assertEqual(historical["park"]["reason"], "review")
-        self.assertEqual(historical["park"]["at"], 1789641000000)
-        self.assertEqual(historical["park"]["session"], "claude:c0b50000")
-        override = normalize_task(show(), claim("world-first-build"), STORE)
-        self.assertIsNone(override["session_key"])
-        self.assertEqual([d["kind"] for d in override["diagnostics"]], ["missing_provenance"])
-        joined = normalize_task(
-            show(notes=[note("2026-09-17T10:00:00Z", "started", "codex:s1", "CODEX_SESSION_ID")]),
-            claim("codex-material-265eb0"), STORE)
-        self.assertEqual(joined["session_key"], "codex:s1")
-        self.assertEqual(joined["claim"]["session"], "codex-material-265eb0")
-
-    def test_conflicting_qualified_sources_stay_unknown(self):
-        notes = [note("2026-09-17T10:00:00Z", "started", "codex:b", "CODEX_SESSION_ID")]
-        task = normalize_task(show(notes=notes), claim("codex:a"), STORE)
-        self.assertIsNone(task["session_key"])
-        self.assertIsNone(task["harness_session_source"])
-        self.assertEqual(task["diagnostics"],
-                         [{"kind": "session_conflict", "keys": ["codex:a", "codex:b"]}])
-        agreeing = normalize_task(show(notes=notes), claim("codex:b"), STORE)
-        self.assertEqual(agreeing["session_key"], "codex:b")
-        self.assertEqual(agreeing["harness_session_source"], "CODEX_SESSION_ID")
-        alone = normalize_task(show(), claim("codex:a"), STORE)
-        self.assertEqual(alone["session_key"], "codex:a")
-        self.assertIsNone(alone["harness_session_source"])
-
-    def test_stale_stamp_never_names_the_current_session(self):
-        notes = [note("2026-09-17T10:00:00Z", "started", "codex:s1", "CODEX_SESSION_ID"),
-                 note("2026-09-17T11:00:00Z", "resumed")]
-        task = normalize_task(show(notes=notes), claim("sid:7"), STORE)
-        self.assertIsNone(task["session_key"])
-        self.assertEqual([d["kind"] for d in task["diagnostics"]],
-                         ["unstamped_transition", "missing_provenance"])
-        parked = normalize_task(show(notes=notes + [
-            note("2026-09-17T11:30:00Z", "parked (waiting on agent, session): Continue")]),
-            park("sid:7", "agent", "session"), STORE)
-        self.assertIsNone(parked["session_key"])
-        override = normalize_task(show(notes=notes), claim("codex:s3"), STORE)
-        self.assertEqual(override["session_key"], "codex:s3")
-        self.assertIsNone(override["harness_session_source"])
-
-    def test_outstanding_work_is_presently_owned(self):
-        stamped = [note("2026-09-17T10:00:00Z", "started", "codex:s1", "CODEX_SESSION_ID")]
-        for status, store, expected in (("doing", {}, True), ("doing", claim("sid:1"), True),
-                                        ("todo", {}, False), ("todo", claim("sid:1"), True),
-                                        ("todo", park("sid:1"), True), ("blocked", {}, False),
-                                        ("blocked", park("sid:1", "agent", "dependency"), True),
-                                        ("shelved", {}, False), ("shelved", park("sid:1"), False),
-                                        ("idea", {}, False), ("done", {}, False)):
-            with self.subTest(status=status, store=store):
-                task = normalize_task(show(status=status, notes=stamped), store, STORE)
-                self.assertEqual(task["started"], expected)
-                self.assertEqual(task["started_at"], 1789639200000)
-        self.assertIsNone(normalize_task(show(started=None), {}, STORE)["started_at"])
-        reset = normalize_task(show(status="todo", notes=stamped), {}, STORE)
-        self.assertEqual(reset["diagnostics"], [])
-
-    def test_old_park_then_resume_follows_the_store(self):
-        notes = [note("2026-09-17T10:00:00Z", "started", "codex:s1", "CODEX_SESSION_ID"),
-                 note("2026-09-17T10:30:00Z", "parked (waiting on user, review): Inspect", "codex:s1", "CODEX_SESSION_ID"),
-                 note("2026-09-17T11:00:00Z", "resumed", "codex:s2", "CODEX_SESSION_ID")]
-        resumed = normalize_task(show(notes=notes), claim("sid:7"), STORE)
-        self.assertIsNone(resumed["park"])
-        self.assertEqual(resumed["session_key"], "codex:s2")
-        self.assertEqual([a["action"] for a in resumed["associations"]], ["start", "park", "resume"])
-        still_parked = normalize_task(show(notes=notes[:2]), park("codex:s1", reason="review"), STORE)
-        self.assertEqual(still_parked["park"]["next_step"], "Confirm the plan")
-        self.assertEqual(still_parked["park"]["waiting_on"], "user")
-
-    def test_gate_invalidation_is_the_last_claimed_gate(self):
-        tree, other = "0" * 40, "1" * 40
-        verified = show(notes=[
-            note("2026-09-17T10:00:00Z", "started", "codex:s1", "CODEX_SESSION_ID"),
-            note("2026-09-17T10:10:00Z", "gate: implementing .worktrees/example"),
-            note("2026-09-17T11:00:00Z", f"gate: verified tree:{tree} — just gate, review clean")])
-        task = normalize_task(verified, claim("sid:7"), STORE)
-        self.assertEqual(task["gate"], {"state": "verified", "tree": tree, "at": 1789642800000,
-                                        "evidence_class": "claimed", "source": "task:demo-000001:note:2"})
-        self.assertEqual(task["evidence"][-1], "task:demo-000001:note:2")
-        verified["task"]["notes"].append(note("2026-09-17T11:30:00Z", "gate: scoped — invalidated: spec changed"))
-        reopened = normalize_task(verified, claim("sid:7"), STORE)
-        self.assertEqual((reopened["gate"]["state"], reopened["gate"]["tree"]), ("scoped", None))
-        verified["task"]["notes"].append(note(
-            "2026-09-17T11:40:00Z", f"gate: implementing — reopened: commit abc landed tree:{other}, verified tree:{tree}"))
-        reopened = normalize_task(verified, claim("sid:7"), STORE)
-        self.assertEqual((reopened["gate"]["state"], reopened["gate"]["tree"]), ("implementing", None))
-        verified["task"]["notes"].append(note("2026-09-17T11:50:00Z", "gate: closed — typo"))
-        odd = normalize_task(verified, claim("sid:7"), STORE)
-        self.assertEqual(odd["gate"]["state"], "implementing")
-        self.assertEqual(odd["diagnostics"], [{"kind": "unrecognized_gate", "source": "task:demo-000001:note:5"}])
-        self.assertIsNone(normalize_task(show(), claim("sid:7"), STORE)["gate"])
-        self.assertIsNone(normalize_task(show(), claim("sid:7"), STORE)["next_step"])
-        self.assertEqual(normalize_task(show(), park("sid:7", reason="review"), STORE)["next_step"], "Confirm the plan")
-
-    def test_claude_subagent_notes_join_the_parent_session(self):
-        notes = [note("2026-09-17T10:00:00Z", "started", "claude-code:parent", "CLAUDE_CODE_SESSION_ID", by="main"),
-                 note("2026-09-17T10:20:00Z", "parked (waiting on agent, session): Continue after review",
-                      "claude-code:parent", "CLAUDE_CODE_SESSION_ID", by="subagent")]
-        task = normalize_task(show(notes=notes), park("claude:parent", "agent", "session"), STORE)
-        self.assertEqual(task["session_key"], "claude-code:parent")
-        self.assertEqual({a["session_key"] for a in task["associations"]}, {"claude-code:parent"})
-        self.assertEqual(task["park"]["waiting_on"], "agent")
-        # A second qualified session in the same checkout keeps its own key: nothing is
-        # inferred from the shared worktree.
-        other = show("demo-000002", notes=[note("2026-09-17T10:00:00Z", "started", "codex:s2", "CODEX_SESSION_ID")])
-        neighbour = normalize_task(other, claim("sid:9", "demo-000002"), STORE)
-        self.assertEqual(neighbour["worktree"], task["worktree"])
-        self.assertEqual(neighbour["session_key"], "codex:s2")
-
-    def test_released_claim_history_keeps_the_last_qualified_session(self):
-        notes = [note("2026-09-17T10:00:00Z", "started", "codex:s1", "CODEX_SESSION_ID"),
-                 note("2026-09-17T10:30:00Z", "parked (waiting on agent, session): Continue", "codex:s1", "CODEX_SESSION_ID"),
-                 note("2026-09-17T11:00:00Z", "resumed", "codex:s2", "CODEX_SESSION_ID")]
-        task = normalize_task(show(notes=notes), {}, STORE)
-        self.assertTrue(task["open"] and task["started"])
-        self.assertIsNone(task["claim"])
-        self.assertIsNone(task["park"])
-        self.assertEqual(task["session_key"], "codex:s2")
-        self.assertEqual((task["host"], task["worktree"]), (None, None))
-        self.assertEqual(len(task["associations"]), 3)
-        self.assertEqual(task["diagnostics"], [])
-
-    def test_missing_and_unstamped_transitions_stay_unknown(self):
-        task = normalize_task(show(notes=[note("2026-09-17T10:00:00Z", "started")]), claim("sid:7"), STORE)
-        self.assertIsNone(task["session_key"])
-        self.assertEqual([d["kind"] for d in task["diagnostics"]],
-                         ["unstamped_transition", "missing_provenance"])
-        self.assertEqual(task["diagnostics"][0]["source"], "task:demo-000001:note:0")
-        closed = normalize_task(show(status="done"), {}, STORE)
-        self.assertFalse(closed["open"])
-        self.assertEqual(closed["diagnostics"], [])
-        idle = normalize_task(show(status="todo", started=None), {}, STORE)
-        self.assertTrue(idle["open"])
-        self.assertFalse(idle["started"])
-
-    def test_invalid_records_fail_early(self):
-        for record, store in ((show(status="paused"), {}),
-                              ({"task": {"id": "demo-000001"}}, {}),
-                              (show(), {"claims": {"demo-000001": {"session": "sid:1"}}}),
-                              (show(), {"parks": {"demo-000001": {**park("sid:1")["parks"]["demo-000001"], "waiting_on": "them"}}}),
-                              (show(), {"locks": {}}),
-                              (show(), {"claims": {"demo-000001": {**claim("sid:1")["claims"]["demo-000001"], "seen": "soon"}}})):
-            with self.subTest(record=record, store=store):
-                with self.assertRaises(ValueError):
-                    normalize_task(record, store, STORE)
-
-
-class StoreTests(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-
-    def test_load_store_reads_toml_without_mutation(self):
-        path = self.root / "demo.toml"
-        path.write_text('[claims.demo-000001]\nowner = "w"\nsession = "sid:1"\npid = 1\nhost = "h"\n'
-                        'worktree = "/c"\nstarted = "2026-09-17T10:00:00Z"\nseen = "2026-09-17T10:00:00Z"\n\n'
-                        '[parks.demo-000002]\nowner = "w"\nsession = "claude:x"\nhost = "h"\nworktree = "/c"\n'
-                        'at = "2026-09-17T10:00:00Z"\nnext_step = "n"\nwaiting_on = "user"\nreason = "quiet"\n'
-                        'needs = "idle"\nminutes = 15\ntitle = "t"\n')
-        before = (path.stat().st_mtime_ns, path.read_bytes())
-        store = load_store(path)
-        self.assertEqual(sorted(store), ["claims", "parks"])
-        self.assertEqual(store["claims"]["demo-000001"]["session"], "sid:1")
-        self.assertEqual(store["parks"]["demo-000002"]["minutes"], 15)
-        self.assertEqual((path.stat().st_mtime_ns, path.read_bytes()), before)
-        self.assertEqual(load_store(self.root / "missing.toml"), {})
-        path.write_text("claims = [\n")
-        with self.assertRaises(ValueError):
-            load_store(path)
-        path.write_text("[locks]\n")
-        with self.assertRaises(ValueError):
-            load_store(path)
-
-    def test_store_path_follows_xdg_state_home(self):
-        self.assertEqual(store_path("demo-000001", {"XDG_STATE_HOME": "/state", "HOME": "/home/u"}),
-                         Path("/state/tasks/claims/demo.toml"))
-        self.assertEqual(store_path("demo-000001", {"HOME": "/home/u"}),
-                         Path("/home/u/.local/state/tasks/claims/demo.toml"))
-        for task_id, env in (("demo-000001", {"XDG_STATE_HOME": "relative"}), ("demo", {"HOME": "/h"}),
-                             ("demo-000001", {})):
-            with self.subTest(task_id=task_id, env=env):
-                with self.assertRaises(ValueError):
-                    store_path(task_id, env)
-
-    def test_read_task_runs_tasks_show_in_the_worktree(self):
-        calls = []
-        record = show(notes=[note("2026-09-17T10:00:00Z", "started", "codex:s1", "CODEX_SESSION_ID")])
-        path = self.root / "demo.toml"
-        path.write_text('[claims.demo-000001]\nowner = "w"\nsession = "sid:1"\nhost = "h"\nworktree = "/c"\n'
-                        'started = "2026-09-17T10:00:00Z"\nseen = "2026-09-17T10:00:00Z"\n')
-
-        def run(argv, **kwargs):
-            calls.append((argv, kwargs))
-            if argv[:2] == ["tasks", "resolve"]:
-                return subprocess.CompletedProcess(argv, 0, json.dumps({"results": [
-                    {"input": "demo-000001", "kind": "id", "status": "resolved", "id": "demo-000001",
-                     "prefix": "demo", "root": "/c"}], "warnings": []}), "")
-            return subprocess.CompletedProcess(argv, 0, json.dumps(record), "")
-
-        task = read_task("demo-000001", Path("/c"), path, run)
-        self.assertEqual(calls[1][0], ["tasks", "-C", "/c", "show", "demo-000001"])
-        self.assertEqual(calls[1][1], {"text": True, "capture_output": True, "timeout": 10, "env": os.environ})
-        self.assertEqual(task["session_key"], "codex:s1")
-        self.assertEqual(task["evidence"][0], f"claims:{path}:claims.demo-000001")
-
-        def fail(argv, **kwargs):
-            return subprocess.CompletedProcess(argv, 1, "", '{"error": "not found"}')
-
-        with self.assertRaises(names.NamesError):
-            read_task("demo-000001", Path("/c"), path, fail)
-
-    def test_an_alias_id_follows_to_its_canonical_task(self):
-        SHOWN_DEMO_000001 = show()
-        def run(argv, **kwargs):
-            self.assertEqual(kwargs["env"], {})
-            if argv[:2] == ["tasks", "resolve"]:
-                return subprocess.CompletedProcess(argv, 0, json.dumps({"results": [
-                    {"input": "old-000001", "kind": "id", "status": "resolved", "id": "demo-000001",
-                     "prefix": "demo", "alias": "old", "root": "/d"}], "warnings": []}), "")
-            self.assertEqual(argv[-1], "demo-000001")
-            return subprocess.CompletedProcess(argv, 0, json.dumps(SHOWN_DEMO_000001), "")
-        detail = join.read_task("old-000001", Path("/d"), self.root / "demo.toml", run=run, env={})
-        self.assertEqual(detail["id"], "demo-000001")
-
-    def test_show_answering_another_id_is_a_tasks_defect(self):
-        SHOWN_OTHER = show(task_id="demo-000002")
-        def run(argv, **kwargs):
-            if argv[:2] == ["tasks", "resolve"]:
-                return subprocess.CompletedProcess(argv, 0, json.dumps({"results": [
-                    {"input": "demo-000001", "kind": "id", "status": "resolved", "id": "demo-000001",
-                     "prefix": "demo", "root": "/d"}], "warnings": []}), "")
-            return subprocess.CompletedProcess(argv, 0, json.dumps(SHOWN_OTHER), "")
-        with self.assertRaisesRegex(ValueError, "tasks defect"):
-            join.read_task("demo-000001", Path("/d"), self.root / "demo.toml", run=run, env={})
-
-    def test_cli_join_prints_the_normalized_task(self):
-        record = show(notes=[note("2026-09-17T10:00:00Z", "started", "codex:s1", "CODEX_SESSION_ID")])
-        fixture = self.root / "show.json"
-        fixture.write_text(json.dumps(record))
-        stub = self.root / "bin" / "tasks"
-        stub.parent.mkdir()
-        stub.write_text(f'''#!/usr/bin/env python3
-import json, sys
-if sys.argv[1] == "resolve":
-    task_id = sys.stdin.read().strip()
-    print(json.dumps({{"results": [{{"input": task_id, "kind": "id", "status": "resolved",
-        "id": "demo-000001", "prefix": "demo", "root": "/c"}}], "warnings": []}}))
-else:
-    assert sys.argv[-1] == "demo-000001"
-    print(open({str(fixture)!r}).read())
-''')
-        stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
-        store = self.root / "state" / "tasks" / "claims"
-        store.mkdir(parents=True)
-        (store / "demo.toml").write_text('[claims.demo-000001]\nowner = "w"\nsession = "sid:1"\nhost = "h"\n'
-                                         'worktree = "/c"\nstarted = "2026-09-17T10:00:00Z"\nseen = "2026-09-17T10:00:00Z"\n')
-        env = {**os.environ, "PATH": f"{stub.parent}:{os.environ['PATH']}",
-               "XDG_STATE_HOME": str(self.root / "state")}
-        result = subprocess.run([sys.executable, "bin/obs", "join", "old-000001", "--worktree", "/c"],
-                                cwd=Path(__file__).resolve().parents[2], env=env,
-                                text=True, capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        task = json.loads(result.stdout)
-        self.assertEqual(task["session_key"], "codex:s1")
-        self.assertEqual(task["claim"]["session"], "sid:1")
-        stub.write_text("#!/bin/sh\necho resolver-boom >&2\nexit 1\n")
-        failed = subprocess.run([sys.executable, "bin/obs", "join", "old-000001", "--worktree", "/c"],
-                                cwd=Path(__file__).resolve().parents[2], env=env,
-                                text=True, capture_output=True)
-        self.assertEqual((failed.returncode, failed.stdout), (1, ""))
-        self.assertNotIn("Traceback", failed.stderr)
-        self.assertIn("resolver-boom", json.loads(failed.stderr)["error"]["detail"])
 
 
 from obs.work.join import parse_recipe, parse_run
