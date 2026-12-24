@@ -517,7 +517,7 @@ print(json.dumps(dict(projects=dict(a=[dict(base="abc1234", commits=2),
         # Sorting, cutting and leaving out overlays work on the live projects.
         blank = dict(latest=dict.fromkeys(latest), runs=[], history="available", exclusions=[], partial=[])
         foreign, retired = dict(blank, project="0b", retired=False), dict(blank, project="old", retired=True)
-        tool("curation", f"print(json.dumps(dict(warnings=[], projects={[foreign, claims, retired]!r})))")
+        tool("curation", f"print(json.dumps(dict(warnings=[], projects={[claims, foreign, retired]!r})))")
         tool("doc-review", """
 print(json.dumps(dict(projects={name: [dict(base=base, commits=9) for base in bases]
                                 for name, bases in json.load(sys.stdin).items()})))
@@ -530,7 +530,7 @@ print(json.dumps(dict(projects={name: [dict(base=base, commits=9) for base in ba
             value = json.loads(result.stdout)
             return [row["project"] for row in value["projects"]], value.get("omitted")
 
-        self.assertEqual(order(), (["0b", "a", "old"], None))
+        self.assertEqual(order(), (["a", "0b", "old"], None))
         self.assertEqual(order("--sort", "need"), (["a", "0b"], 0))
         self.assertEqual(order("--sort", "need", "-n", "1"), (["a"], 1))
         self.assertEqual(order("--sort", "need", "--reverse", "-n", "1"), (["0b"], 1))
