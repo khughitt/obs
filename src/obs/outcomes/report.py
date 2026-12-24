@@ -24,8 +24,7 @@ LIMITATIONS = {"m4": "no exposure: how much the work was touched after close nee
                      "concerns are unmeasured"}
 DAY_MS = 86_400_000
 FOLLOW_UP_DAYS = derive.WINDOW_MS // DAY_MS
-FOLLOW_UP_RULE = (f"m4-m6 count a task only once {FOLLOW_UP_DAYS} days have passed since its first "
-                  "eligible close")
+FOLLOW_UP_RULE = f"m4-m6 leave out a task until {FOLLOW_UP_DAYS} days after its first eligible close"
 METHODS = ("claims", "writes")
 CROSS = ("agree", "write_unavailable", "contradicted", "claim_unavailable")
 MIN_CELL = 5
@@ -580,7 +579,7 @@ def render(found):
              f"m2 first-round findings: {_kv(measures['m2'])}{mark('m2')}",
              "m3 findings per round: " + ("; ".join(f"round{n} {_kv(ranks)}" for n, ranks in measures["m3"].items())
                                          or "-") + mark("m3"),
-             f"follow-up rule: {found['follow_up']['rule']}; eligible={found['follow_up']['eligible']}",
+             f"follow-up rule: {found['follow_up']['rule']}; follow-up complete={found['follow_up']['eligible']}",
              _pending_line(found["follow_up"]),
              f"m4 defects after close: {_kv(measures['m4'])}{mark('m4')}",
              f"m5 changes after close: {_kv(measures['m5'])}",

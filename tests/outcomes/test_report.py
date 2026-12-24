@@ -672,14 +672,14 @@ class TaskMeasures(unittest.TestCase):
         self.assertEqual(recent["follow_up"]["pending"],
                          [{"task": f"demo-00020{i}", "first_close_ms": now - (i + 1) * DAY,
                            "matures_ms": now - (i + 1) * DAY + follow} for i in (2, 1, 0)])
-        rule = "follow-up rule: m4-m6 count a task only once 30 days have passed since its first eligible close"
+        rule = "follow-up rule: m4-m6 leave out a task until 30 days after its first eligible close"
         # D is 2026-09-10, so now is 2026-10-20 and the last three closes mature from 2026-11-16
-        for out, eligible, pending in (
-                (mature, "eligible=3", "pending follow-up: tasks=0"),
-                (recent, "eligible=0", "pending follow-up: tasks=3 (left out of m4-m6; listed in JSON) maturing "
-                                       "(UTC) 2026-11-16=1 2026-11-17=1 2026-11-18=1")):
+        for out, complete, pending in (
+                (mature, "follow-up complete=3", "pending follow-up: tasks=0"),
+                (recent, "follow-up complete=0", "pending follow-up: tasks=3 (left out of m4-m6; listed in "
+                                                   "JSON) maturing (UTC) 2026-11-16=1 2026-11-17=1 2026-11-18=1")):
             lines = report.render(out).splitlines()
-            self.assertIn(f"{rule}; {eligible}", lines)
+            self.assertIn(f"{rule}; {complete}", lines)
             self.assertIn(pending, lines)
             # the defect limits show whether or not a task is eligible
             [limit] = [line for line in lines if line.startswith("limitation m4: ")]
