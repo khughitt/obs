@@ -1537,6 +1537,16 @@ options = [
 ]
 
 [[cli.obs.commands]]
+path = ["outcomes", "skill-exposure"]
+output = "json"
+summary = "group closed flow-run units by the flow skill revisions their sessions loaded"
+options = [
+  { shared = "project", role = "select", value = "string", repeatable = false },
+  { shared = "since", role = "bound", value = "when", repeatable = false },
+  { shared = "until", role = "bound", value = "when", repeatable = false },
+]
+
+[[cli.obs.commands]]
 path = ["eval"]
 summary = "check eval cases, record verdicts and list them"
 

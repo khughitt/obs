@@ -12,11 +12,12 @@ judgments use [followup-rubric-v4](rubrics/followup-links-v4.md). See
 ## Run an outcome report
 
 Use [`obs index`](operations.md#index-and-replay) to refresh the local index.
-Reports and overrides read an existing index without migrating it.
+Reports, overrides and skill exposure read an existing index without migrating it.
 
 ```sh
 obs outcomes report --since 30d --json
 obs outcomes overrides --since 2026-12-06 --until 2026-12-12 --json
+obs outcomes skill-exposure --since 2026-12-14 --until 2026-12-20 --json
 ```
 
 ## Outcome sources and measures
@@ -93,6 +94,38 @@ Open, dropped, recurring and ambiguous closes are excluded. Coverage reports
 `other_trial_overrides`, `missing_records` and `stale_records` (present in-scope
 closed records indexed before `evidence_version` 12, which lack indexed override
 and document-closeout events until `obs index` refreshes them).
+
+`outcomes skill-exposure [--project PREFIX] [--since WHEN] [--until WHEN]` groups the
+flow-run units closed `done` in the window by the revisions of the flow skill they ran
+under. Use it to compare work before and after a skill change: a task that began before
+the change can close after it, so the close date alone puts work in the wrong group.
+
+- **Revision.** `SKILL.md` in the flows project's `skills/flow` carries a stamp, and a
+  session that loads the skill keeps it in its transcript. The stamp's `inputs` digest
+  identifies the text of the whole skill directory, apart from `steps/`. The history of
+  the registered flows checkout names the first commit that carried each digest. A
+  digest no commit there carries, such as an unmerged draft, stays listed without one.
+  Other rendered skills carry the same kind of stamp. A stamp counts only where the text
+  before it names the flow skill, and `other_stamps` counts the lines with any other.
+- **Attribution.** Each `gate:` note names the session that wrote it. The latest stamp in
+  that session at or before the gate is the gate's revision. The stamp and its time are
+  observed, the note's session is claimed, and the match between them is inferred.
+- **Grouping.** A unit is `one`, `multiple` or `unknown` by the distinct revisions of its
+  gates up to the close. `complete` is false when any gate lacks a revision, so a `one`
+  unit with a gap may have run under another revision too.
+- **Gaps.** A gate without a revision keeps its reason and is never placed by date:
+  `no_session`, `session_not_indexed`, `transcript_missing`, `no_stamp` or
+  `stamp_after_gate`. `no_stamp` covers all work before 2026-12-06, when stamps began, and
+  any later session that shows no flow stamp.
+
+The digest is the revision at load time. A session reads the skill's step files later,
+from the checkout as it then stands, so a skill change during a session is not seen
+until the skill is loaded again. A session that prints another revision of `SKILL.md`,
+which happens in the flows project itself, can be read as having loaded it. A line that
+shows two revisions, such as a diff, is counted in `mixed_lines` and not used.
+
+The command also reads the transcripts of the listed units' sessions. It takes only the
+digests and times from them.
 
 ## Review and concern note records
 
