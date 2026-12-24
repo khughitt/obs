@@ -6,7 +6,6 @@ import statistics as stats
 import zoneinfo
 
 WINDOWS = {'24h':1,'7d':7,'30d':30}
-MIN_ROW_SESSIONS = 5
 MIN_COLOUR_SESSIONS = 10
 MIN_DAY_SESSIONS = 3
 MIN_NORMAL_DAYS = 7

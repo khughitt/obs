@@ -2,7 +2,7 @@
 index (the acceptance gate) and the one-time import of an accepted replay's episodes."""
 
 import argparse
-from datetime import date, timedelta
+from datetime import date
 import fcntl
 import hashlib
 import json

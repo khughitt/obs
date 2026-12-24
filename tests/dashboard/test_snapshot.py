@@ -665,7 +665,8 @@ class NativeFacts(unittest.TestCase):
         self.assertEqual(by_key["codex", "questions_with_rec"]["reason"], "Codex questions carry no recommendation labels")
         changed = copy.deepcopy(DECLARATIONS)
         changed["claude-code"]["features"]["question_option_labels"] = False
-        self.assertFalse(snapshot.measure("claude-code", "questions_with_rec", declarations=changed)["available"])
+        changed_by_key = {(m["harness"], m["measure"]): m for m in snapshot.measures(changed)}
+        self.assertFalse(changed_by_key["claude-code", "questions_with_rec"]["available"])
         del changed["claude-code"]["features"]["question_option_labels"]
         with self.assertRaises(KeyError):
             snapshot.measures(changed)

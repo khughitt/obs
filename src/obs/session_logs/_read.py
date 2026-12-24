@@ -19,7 +19,7 @@ from obs import decoder
 from obs.decoder import FileOutput
 from obs.harness import stores
 from obs.session_logs import _place as sp
-from obs.session_logs._lines import FileRead, Place, cut, lines, ref
+from obs.session_logs._lines import FileRead, Place, cut, ref
 from obs.session_logs import _roles
 from obs.session_logs import _turns as st
 
