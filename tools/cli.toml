@@ -448,8 +448,9 @@ summary = "Remove this project's retirement declaration"
 path = ["projects"]
 summary = "The registry: every project, whether it is reachable, and its status counts"
 options = [
-  { shared = "sort", role = "select", value = "enum", values = ["prefix", "size", "activity"], default = "prefix" },
+  { shared = "sort", role = "select", value = "enum", values = ["prefix", "size", "activity", "focus"], default = "prefix" },
   { shared = "reverse", value = "none" },
+  { shared = "limit", value = "int" },
   { names = ["--closed"], value = "none" },
   { names = ["--paths"], value = "none" },
 ]
@@ -611,6 +612,7 @@ options = [
   { names = ["--periodic"], value = "none" },
   { names = ["--deferred"], value = "none" },
   { shared = "limit", value = "int" },
+  { names = ["--top-projects"], value = "int" },
   { shared = "project", role = "select", value = "string", repeatable = false },
   { shared = "all_projects", value = "none" },
   { names = ["--group"], value = "string" },
@@ -654,6 +656,7 @@ options = [
   { names = ["--periodic"], value = "none" },
   { names = ["--deferred"], value = "none" },
   { shared = "limit", value = "int" },
+  { names = ["--top-projects"], value = "int" },
   { shared = "project", role = "select", value = "string", repeatable = false },
   { shared = "all_projects", value = "none" },
   { names = ["--group"], value = "string" },
@@ -1358,16 +1361,6 @@ path = ["cleanup"]
 summary = "inventory worktrees and explain cleanup findings"
 options = [
   { shared = "project", role = "select", value = "string", repeatable = false },
-]
-
-[[cli.obs.commands]]
-path = ["join"]
-output = "json"
-summary = "print one task's normalized session join"
-args = [{ name = "task-id", value = "string", required = true }]
-options = [
-  { names = ["--worktree"], value = "path" },
-  { names = ["--claims"], value = "path" },
 ]
 
 [[cli.obs.commands]]

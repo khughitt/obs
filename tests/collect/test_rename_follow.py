@@ -20,6 +20,7 @@ from obs.evidence import followups
 from obs.index import db
 from obs.collect import pipeline
 from obs.harness import stores
+from obs.work import names
 from harness.test_claude import USAGE, agent_call, assistant, bash, rec, result
 
 
@@ -231,15 +232,14 @@ def scenario(old, new, scratch, outage=None):
         check.assertEqual(observation["export"], b"")
     check.assertEqual((state / followups.FILE).read_bytes(), ledger, "judgment ledger is immutable")
     check.assertEqual(set(json.loads(ledger)), set(followups.FIELDS))
-    joined = json.loads(sh(env, moved_checkout, "python3", str(Path(pipeline.__file__).resolve().parents[3] / "bin/obs"),
-                           "--state-dir", str(state), "join", closed, "--worktree", str(moved_checkout)))
-    check.assertEqual(joined["id"], swap(closed))
+    resolved_id = names.canonical_id(closed, env)
+    check.assertEqual(resolved_id, swap(closed))
     with patch.object(context_events, "INSTRUCTION_PROJECTS", (old,)):
         drift_roots = [context_events.instruction_roots(env, projects=(old,)) for _ in range(2)]
     check.assertEqual(drift_roots, [({old: moved_checkout}, []), ({old: moved_checkout}, [])])
     check.assertEqual(instruction_events(), moved_commits[0])
     return {"before": before, "after": after, "ids": ids, "env": env, "state": state,
-            "join": joined, "drift_roots": drift_roots, "ledger": ledger, "failed": failed,
+            "canonical_id": resolved_id, "drift_roots": drift_roots, "ledger": ledger, "failed": failed,
             "instruction_before": before_commits, "instruction_moved": moved_commits}
 
 

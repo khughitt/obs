@@ -171,8 +171,7 @@ parked (waiting on agent, dependency; open deps: aa-faedb2; on decision aa-faedb
 ## Transcripts, calls and responses
 
 `obs index --help` describes incremental indexing, replay and source selection.
-`obs join --help` describes the normalized task/session read. Both are available
-through `bin/obs` without an installed launcher.
+It is available through `bin/obs` without an installed launcher.
 
 `bin/session-logs` reads native transcripts through the pinned harness evidence
 decoder. The reader applies its published role and turn policy to normalized

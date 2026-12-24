@@ -13,7 +13,6 @@ from obs import cli  # noqa: E402
 
 ARGV = {
     "cleanup": ["cleanup"],
-    "join": ["join", "demo-000001"],
     "index": ["index"],
     "index-state": ["index-state"],
     "sweep": ["sweep"],
@@ -30,7 +29,7 @@ ARGV = {
 
 
 # The commands whose output is JSON unless a flag or OBS_FORMAT says otherwise.
-JSON_BY_DEFAULT = {"join", "outcomes", "index-state", "spend"}
+JSON_BY_DEFAULT = {"outcomes", "index-state", "spend"}
 
 
 def dotted(node):

@@ -1,31 +1,22 @@
 """Join task identity to qualified harness sessions.
 
-Inputs are the tasks CLI's `show` JSON and the shared claim store it writes outside
-git, both read without mutation. The durable join key is a native harness session
-qualified as `claude-code:<id>`, `codex:<id>`, `agy:<conversationId>` or `pi:<id>`, carried by
-stamped lifecycle notes; a claim's identity is never relabeled.
+Inputs are the tasks CLI's `show` JSON, read without mutation. The durable join key is a
+native harness session qualified as `claude-code:<id>`, `codex:<id>`, `agy:<conversationId>`
+or `pi:<id>`, carried by stamped lifecycle notes.
 """
 
 from datetime import datetime
 import json
-import os
-from pathlib import Path
 import re
-import subprocess
-import tomllib
 
 from obs.evidence import outcome_notes
-from obs.work import _review_records, names
+from obs.work import _review_records
 
 
 HARNESSES = {"claude-code", "codex", "opencode", "agy", "pi"}
 SOURCES = {"CLAUDE_CODE_SESSION_ID": "claude-code", "CODEX_SESSION_ID": "codex",
            "CODEX_THREAD_ID": "codex", "ANTIGRAVITY_CONVERSATION_ID": "agy"}
-WAITING_ON = {"user", "agent"}
-REASONS = {"review", "decision", "approval", "environment", "dependency", "session",
-           "capability", "quiet"}
 OPEN_STATUSES = {"idea", "todo", "doing", "blocked", "shelved"}
-CLOSED_STATUSES = {"done", "dropped"}
 CLOSE_TEXTS = {"done", "dropped", "decay confirmed"}
 RECURRING_RE = re.compile(r"completed; next due \d{4}-\d{2}-\d{2}")
 # The recipe runs to the first `): `: a pin summary may hold `)` in a watched path, but
@@ -60,7 +51,6 @@ RUN_RE = re.compile(
     r"(passed|failed|refused|hung|aborted)(?:: (.+))?", re.S)
 PHASE_RE = re.compile(rf"([^,;]+?) ({NUMBER})")
 GATE_RE = re.compile(r"gate:\s*(scoped|designed|planned|implementing|verified)\b\s*(.*)", re.S)
-TREE_RE = re.compile(r"tree:([0-9a-f]{40})")
 
 # The version of the task evidence task_index_rows derives; bump it whenever that
 # derivation changes, so `obs index` re-reads records it would otherwise skip.
@@ -464,163 +454,3 @@ def task_index_rows(show: dict, indexed_at_ms: int, checkout, *, review_inputs=N
         "depends": json.dumps(depends),
     }
     return record, events, diagnostics
-
-
-def _gate(task: dict, diagnostics: list):
-    """The last recorded flow gate: what the agent claims about the work's phase."""
-    found = None
-    for index, note in enumerate(task.get("notes") or []):
-        text = note["text"].strip()
-        if not text.startswith("gate:"):
-            continue
-        match = GATE_RE.fullmatch(text)
-        source = f"task:{task['id']}:note:{index}"
-        if not match:
-            diagnostics.append({"kind": "unrecognized_gate", "source": source})
-            continue
-        tree = TREE_RE.match(match.group(2)) if match.group(1) == "verified" else None
-        found = {"state": match.group(1), "tree": tree.group(1) if tree else None,
-                 "at": epoch_ms(note["at"]), "evidence_class": "claimed", "source": source}
-    return found
-
-
-def _entry(store: dict, table: str, task_id: str, required, times):
-    entry = store.get(table, {}).get(task_id)
-    if entry is None:
-        return None
-    if not isinstance(entry, dict) or not all(_text(entry.get(field)) for field in required):
-        raise ValueError(f"invalid {table} entry for {task_id}")
-    return {**entry, **{field: epoch_ms(entry[field]) for field in times}}
-
-
-def _park(store: dict, task_id: str):
-    park = _entry(store, "parks", task_id,
-                  ("owner", "session", "host", "worktree", "at", "next_step", "waiting_on", "title"),
-                  ("at",))
-    if park is None:
-        return None
-    reason = park.get("reason")
-    if park["waiting_on"] not in WAITING_ON or reason not in REASONS | {None}:
-        raise ValueError(f"invalid park entry for {task_id}")
-    return {**park, "reason": reason}
-
-
-def _validate_store(store, origin: str) -> dict:
-    if not isinstance(store, dict) or not store.keys() <= {"claims", "parks", "escalations"} \
-            or not all(isinstance(table, dict) for table in store.values()):
-        raise ValueError(f"unexpected tables in claim store {origin}")
-    return store
-
-
-def normalize_task(show: dict, store: dict, store_ref: str) -> dict:
-    """The classifier's view of one task from `tasks show` JSON and its shared claim store."""
-    task = show.get("task") if isinstance(show, dict) else None
-    if (not isinstance(task, dict) or not _text(task.get("id"))
-            or task.get("status") not in OPEN_STATUSES | CLOSED_STATUSES
-            or not isinstance(task.get("notes", []), list)):
-        raise ValueError("invalid task record")
-    tags = task.get("tags", [])
-    if not isinstance(tags, list) or any(not _text(value) for value in tags):
-        raise ValueError("invalid task tags")
-    _validate_store(store, store_ref)
-    task_id = task["id"]
-    claim = _entry(store, "claims", task_id, ("owner", "session", "host", "worktree", "started", "seen"),
-                   ("started", "seen"))
-    park = _park(store, task_id)
-    associations = lifecycle_associations(task)
-    is_open = task["status"] in OPEN_STATUSES
-    # Outstanding work is presently owned: claimed as doing, held, or parked. A shelved,
-    # blocked or reset record is a declared stop, whatever its history says.
-    started = task["status"] == "doing" or (task["status"] != "shelved"
-                                             and (claim is not None or park is not None))
-    evidence, keys, diagnostics = [], {}, []
-    for table, entry in (("claims", claim), ("parks", park)):
-        if entry is not None:
-            reference = f"{store_ref}:{table}.{task_id}"
-            evidence.append(reference)
-            key = normalize_session(entry["session"], None)
-            if key is not None:
-                keys.setdefault(key, reference)
-    latest = None  # the newest unambiguous transition; only its stamp can name the session
-    for association in associations:
-        evidence.append(association["source"])
-        if association["session_key"] is None:
-            diagnostics.append({"kind": "unstamped_transition", "source": association["source"]})
-        if not association["ambiguous"]:
-            latest = association
-    if latest is not None and latest["session_key"] is not None:
-        keys.setdefault(latest["session_key"], latest["source"])
-    session_key = source = None
-    if len(keys) > 1:
-        diagnostics.append({"kind": "session_conflict", "keys": sorted(keys)})
-    elif keys:
-        session_key = next(iter(keys))
-        if latest is not None and latest["session_key"] == session_key:
-            source = latest["harness_session_source"]
-    elif is_open and started:
-        diagnostics.append({"kind": "missing_provenance"})
-    location = claim or park or {"host": None, "worktree": None}
-    gate = _gate(task, diagnostics)
-    if gate is not None:
-        evidence.append(gate["source"])
-    return {
-        "id": task_id, "status": task["status"], "decayed": is_decayed(task),
-        "open": is_open, "started": started,
-        "started_at": epoch_ms(task["started"]) if "started" in task else None,
-        "park": park, "claim": claim, "session_key": session_key,
-        "harness_session_source": source, "host": location["host"],
-        "worktree": location["worktree"], "gate": gate,
-        "next_step": park["next_step"] if park is not None else None,
-        "associations": associations, "evidence": evidence, "diagnostics": diagnostics,
-    }
-
-
-def claims_dir(env: dict) -> Path:
-    """The directory of shared claim stores the tasks CLI keeps, one per project."""
-    if "XDG_STATE_HOME" in env:
-        base = Path(env["XDG_STATE_HOME"])
-        if not base.is_absolute():
-            raise ValueError("XDG_STATE_HOME must be absolute")
-    elif "HOME" in env:
-        base = Path(env["HOME"]) / ".local/state"
-    else:
-        raise ValueError("neither XDG_STATE_HOME nor HOME is set")
-    return base / "tasks" / "claims"
-
-
-def store_path(task_id: str, env: dict) -> Path:
-    """The shared claim store the tasks CLI keeps for this task's project."""
-    prefix, separator, _ = task_id.rpartition("-")
-    if not separator or not prefix:
-        raise ValueError("task id must be <prefix>-<hex>")
-    return claims_dir(env) / f"{prefix}.toml"
-
-
-def load_store(path: Path) -> dict:
-    """Read a claim store as the tasks CLI wrote it; a missing store is empty."""
-    try:
-        data = path.read_bytes()
-    except FileNotFoundError:
-        return {}
-    try:
-        store = tomllib.loads(data.decode("utf-8"))
-    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
-        raise ValueError(f"unreadable claim store {path}") from error
-    return _validate_store(store, str(path))
-
-
-def read_task(task_id: str, worktree: Path, store: Path, run=subprocess.run, env=None) -> dict:
-    """Resolve one task, by its canonical id, from its owning worktree and the shared store."""
-    env = os.environ if env is None else env
-    canonical = names.canonical_id(task_id, env, run)
-    result = run(["tasks", "-C", str(worktree), "show", canonical],
-                 text=True, capture_output=True, timeout=10, env=env)
-    if result.returncode != 0:
-        detail = result.stderr.strip() or result.stdout.strip()
-        raise ValueError(f"tasks show {canonical} failed: {detail}")
-    show = json.loads(result.stdout)
-    if not isinstance(show, dict) or not isinstance(show.get("task"), dict):
-        raise ValueError(f"tasks show {canonical} returned no task object")
-    if show["task"].get("id") != canonical:
-        raise ValueError(f"tasks show {canonical} answered {show['task'].get('id')!r}: a tasks defect")
-    return normalize_task(show, load_store(store), f"claims:{store}")

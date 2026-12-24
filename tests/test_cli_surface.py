@@ -314,7 +314,7 @@ class Surface(unittest.TestCase):
             self.assertIn('OBS_COLOR',out.stderr)
 
     def test_invalid_color_is_ignored_by_commands_without_color_options(self):
-        for command in (('join','demo-000001'),('index','--json')):
+        for command in (('index-state',),('index','--json')):
             out=self.run_obs(*command,env={'OBS_COLOR':'bad'})
             self.assertNotEqual(out.returncode,2,out.stderr)
             self.assertNotIn('OBS_COLOR',out.stderr)
@@ -416,7 +416,7 @@ class Surface(unittest.TestCase):
         self.assertEqual(json.loads(unreadable_db.stderr)["error"]["kind"], "index_state_failed")
 
     def test_usage_errors_exit_two(self):
-        for args in (["bogus"], ["report", "--bogus"], ["join"], ["help", "bogus"]):
+        for args in (["bogus"], ["report", "--bogus"], ["report"], ["help", "bogus"]):
             out = self.run_obs(*args)
             self.assertEqual((out.returncode, out.stdout), (2, ""), args)
             self.assertTrue(out.stderr.strip() and len(out.stderr.strip().splitlines()) <= 2)
@@ -474,7 +474,7 @@ class Surface(unittest.TestCase):
         self.assertIsInstance(json.loads(self.run_obs("--json", "index-state", env={"OBS_FORMAT": "pretty"}).stdout), dict)
 
     def test_json_failure_is_error_object(self):
-        out = self.run_obs("--json", "join", "zz-000000", "--worktree", self.state)
+        out = self.run_obs("--json", "baseline", "--input", str(Path(self.state) / "missing.jsonl"))
         self.assertEqual((out.returncode, out.stdout), (1, ""))
         error = json.loads(out.stderr)["error"]
         self.assertIsInstance(error["kind"], str); self.assertIsInstance(error["detail"], str)
