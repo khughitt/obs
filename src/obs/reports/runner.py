@@ -134,6 +134,31 @@ COST_DIAGNOSTICS = {
     """,
 }
 
+# `unattributed_turns` for the sessions of one task, given as a JSON array of [harness,
+# session_id] pairs (apply.task_sessions): the global statement's rows for those sessions.
+# A window names each of them or its parent, so it needs no `named` step. The sessions drive
+# the read of turns, which the global statement scans whole.
+TASK_UNATTRIBUTED_TURNS = """
+    WITH scope AS MATERIALIZED (
+      SELECT value ->> 0 AS harness, value ->> 1 AS session_id FROM json_each(?)
+    ), owned AS MATERIALIZED (
+      SELECT DISTINCT harness, response_id FROM turn_owners
+    )
+    SELECT t.harness || ':' || t.session_id AS session_key, COUNT(*) AS turns,
+           SUM(t.context_tokens) AS context_tokens, SUM(t.cached_tokens) AS cached_tokens,
+           SUM(t.uncached_tokens) AS uncached_tokens, SUM(t.output_tokens) AS output_tokens
+    FROM scope k CROSS JOIN turns_unique t ON t.harness = k.harness AND t.session_id = k.session_id
+    JOIN sessions s
+      ON s.file_id = t.file_id AND s.harness = t.harness AND s.session_id = t.session_id
+    CROSS JOIN report_params p
+    WHERE (p.project IS NULL OR s.project = p.project)
+      AND (p.harness IS NULL OR t.harness = p.harness)
+      AND (p.since_ms IS NULL OR t.at_ms >= p.since_ms)
+      AND NOT EXISTS (SELECT 1 FROM owned o
+                      WHERE o.harness = t.harness AND o.response_id = t.response_id)
+    GROUP BY t.harness, t.session_id ORDER BY session_key
+"""
+
 # Report the causes of a shared response in this order.
 CAUSES = ('controller', 'prompt_names_several', 'prompt_names_unopened', 'prompt_names_none',
           'no_prompt', 'prompt_unavailable')
@@ -156,6 +181,36 @@ def concurrency(rows):
         for key in ('turns', 'uncached_tokens', 'output_tokens'):
             shared[key] += row[key]
     return out
+
+
+def _dicts(conn, sql, parameters=()):
+    cursor = conn.execute(sql, parameters)
+    names = [column[0] for column in cursor.description]
+    return [dict(zip(names, row)) for row in cursor]
+
+
+def _cost(conn, task_id, declarations):
+    """The cost rows and their diagnostics. For one task, ownership is resolved only for the
+    sessions its subtree can own responses in, and the three owner diagnostics cover those
+    sessions: `concurrency` through the frozen rows, `unattributed_turns` by its own
+    statement, and `unjoined_sessions` with none, since a window names each session or its
+    parent."""
+    sessions = None if task_id is None else apply.task_sessions(conn, task_id)
+    with apply.frozen_turn_owners(conn, declarations=declarations, sessions=sessions):
+        rows = _dicts(conn, 'SELECT * FROM cost')
+        diagnostics = {}
+        for name, query in COST_DIAGNOSTICS.items():
+            if sessions is not None and name == 'unjoined_sessions':
+                diagnostics[name] = []
+            elif sessions is not None and name == 'unattributed_turns':
+                diagnostics[name] = _dicts(conn, TASK_UNATTRIBUTED_TURNS, (json.dumps(sessions),))
+            elif name == 'concurrency':
+                diagnostics[name] = concurrency(_dicts(conn, query))
+            elif name in ('unstamped_transitions', 'ambiguous_closes'):
+                diagnostics[name] = conn.execute(query).fetchone()[0]
+            else:
+                diagnostics[name] = _dicts(conn, query)
+    return {'rows': rows, 'diagnostics': diagnostics}
 
 
 def run_view(conn, name, project=None, harness=None, since_ms=None, now_ms=None,
@@ -195,20 +250,7 @@ def run_view(conn, name, project=None, harness=None, since_ms=None, now_ms=None,
     if name == 'quiet':
         return quiet_report.assemble(conn)
     if name == 'cost':
-        with apply.frozen_turn_owners(conn, declarations=declarations):
-            cursor = conn.execute('SELECT * FROM cost')
-            keys = [column[0] for column in cursor.description]
-            rows = [dict(zip(keys, row)) for row in cursor]
-            diagnostics = {}
-            for diagnostic, query in COST_DIAGNOSTICS.items():
-                result = conn.execute(query)
-                names = [column[0] for column in result.description]
-                values = [dict(zip(names, row)) for row in result]
-                if diagnostic == 'concurrency':
-                    diagnostics[diagnostic] = concurrency(values)
-                else:
-                    diagnostics[diagnostic] = values[0]['count'] if names == ['count'] else values
-        return {'rows': rows, 'diagnostics': diagnostics}
+        return _cost(conn, task_id, declarations)
     cursor = conn.execute(f'SELECT * FROM {name}')
     keys = [column[0] for column in cursor.description]
     rows = [dict(zip(keys, row)) for row in cursor]

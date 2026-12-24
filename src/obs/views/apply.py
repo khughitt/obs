@@ -37,6 +37,33 @@ OWNER_INDEXES = {
     'owner_session_keys': {'owner_session_keys_by_session': 'harness, session_id'},
 }
 
+# The sessions a task's subtree can own responses in: those a window of the task or of a
+# descendant names, and their subagents, which inherit those windows. Every other session's
+# responses belong to other tasks or to none. The copies of a session decide its parent and
+# subagent flag as owner_session_keys does: any copy will do.
+TASK_SESSIONS = """
+    WITH RECURSIVE members(task_id) AS (
+      SELECT ?
+      UNION
+      SELECT child.task_id FROM members m JOIN task_records child ON child.parent = m.task_id
+    ), held AS MATERIALIZED (
+      SELECT DISTINCT session_key FROM task_windows
+      WHERE task_id IN (SELECT task_id FROM members)
+    ), keys AS MATERIALIZED (
+      SELECT DISTINCT harness, session_id, harness || ':' || session_id AS session_key,
+             parent_session, subagent
+      FROM sessions
+    ), named AS MATERIALIZED (
+      SELECT DISTINCT k.harness, k.session_id FROM held h JOIN keys k ON k.session_key = h.session_key
+    )
+    SELECT harness, session_id FROM named
+    UNION
+    SELECT child.harness, child.session_id FROM named n
+    JOIN keys child ON child.harness = n.harness AND child.parent_session = n.session_id
+     AND child.subagent = 1
+    ORDER BY 1, 2
+"""
+
 
 def owner_stages():
     """The statements of the staged ownership resolution, in order, and the temp tables they
@@ -135,6 +162,14 @@ def freeze_turn_owners(conn, *, declarations, sessions=None):
         raise
 
 
+def task_sessions(conn, task_id):
+    """The (harness, session_id) of every session whose responses the task or a descendant
+    can own or share (TASK_SESSIONS). A freeze for this set gives the subtree the rows a
+    full freeze does: each response still meets every window open in its session, whichever
+    task holds it. Empty for a task no window names. Needs apply_views."""
+    return conn.execute(TASK_SESSIONS, (task_id,)).fetchall()
+
+
 def thaw_turn_owners(conn):
     """Drop the frozen `turn_owners`; it reads as a missing table until the next freeze."""
     try:
@@ -149,10 +184,11 @@ def thaw_turn_owners(conn):
 
 
 @contextlib.contextmanager
-def frozen_turn_owners(conn, *, declarations):
-    """Freeze `turn_owners` for the block, then thaw it. The block's error is the one that
+def frozen_turn_owners(conn, *, declarations, sessions=None):
+    """Freeze `turn_owners` for the block, for `sessions` or for every session when it is
+    None (freeze_turn_owners), then thaw it. The block's error is the one that
     surfaces: a thaw that fails after it is attached to it as a note rather than replacing it."""
-    freeze_turn_owners(conn, declarations=declarations)
+    freeze_turn_owners(conn, declarations=declarations, sessions=sessions)
     try:
         yield
     except BaseException as error:

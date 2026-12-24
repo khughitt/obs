@@ -510,7 +510,10 @@ class ReportTests(unittest.TestCase):
                   "(12, 'codex', 'cx', 'same', 'call-same', 11001, 'exec', 1, 1, 0, 0, 1, 'none', NULL, NULL)")
 
         result = runner.run_view(c, "cost", task_id="demo-parent", now_ms=18000, declarations=DECLARATIONS)
-        rows, diagnostics = result["rows"], result["diagnostics"]
+        rows, scoped = result["rows"], result["diagnostics"]
+        # Without a task the owner diagnostics cover every session (tests/reports/test_cost.py
+        # has the ones of a task).
+        diagnostics = runner.run_view(c, "cost", now_ms=18000, declarations=DECLARATIONS)["diagnostics"]
         with apply.frozen_turn_owners(c, declarations=DECLARATIONS):
             owned = c.execute(
                 "SELECT harness, response_id, COUNT(*) FROM task_turns GROUP BY 1, 2"
@@ -548,10 +551,9 @@ class ReportTests(unittest.TestCase):
                       {row["session_key"] for row in diagnostics["unattributed_turns"]})
         self.assertIn("claude-code:orphan",
                       {row["session_key"] for row in diagnostics["unjoined_sessions"]})
-        self.assertEqual(
-            runner.run_view(c, "cost", task_id="demo-child", now_ms=18000, declarations=DECLARATIONS)["diagnostics"],
-            diagnostics)
-        filtered = runner.run_view(c, "cost", task_id="demo-parent", harness="codex",
+        for name in ("unstamped_transitions", "ambiguous_closes", "keys_without_sessions"):
+            self.assertEqual(scoped[name], diagnostics[name])
+        filtered = runner.run_view(c, "cost", harness="codex",
                                    since_ms=10500, now_ms=18000, declarations=DECLARATIONS)["diagnostics"]
         self.assertFalse(filtered["unjoined_sessions"])
 
