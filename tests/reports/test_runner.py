@@ -15,6 +15,7 @@ from obs.reports import runner
 from obs.collect import pipeline
 from obs.views import apply
 from support import park_notes
+from support.subprocess_env import subprocess_env
 from support.tasks_stubs import tasks_stub
 from obs.work.join import task_index_rows
 
@@ -868,7 +869,8 @@ class ReportTests(unittest.TestCase):
         names = {r[0] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type='view'")}
         self.assertNotIn('cache', names)
         command = [sys.executable, 'bin/obs', '--state-dir', str(self.root / 'obs'), 'report', 'cache', '--json']
-        proc = subprocess.run(command, capture_output=True, text=True, check=True)
+        proc = subprocess.run(command, capture_output=True, text=True, check=True,
+                              env=subprocess_env(self.root))
         self.assertEqual(json.loads(proc.stdout)[0]['context_tokens'], 2500)
         self.assertFalse((self.root / 'transcripts').exists())
         with self.assertRaises(ValueError):

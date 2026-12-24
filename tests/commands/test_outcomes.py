@@ -19,6 +19,7 @@ from support import cohort_fixture  # noqa: E402
 from obs.outcomes import report  # noqa: E402
 from support.dashboard_fixtures import _insert, add_file, add_session  # noqa: E402
 from support.git_fixture import GitFixture  # noqa: E402
+from support.subprocess_env import subprocess_env  # noqa: E402
 from support.tasks_stubs import scratch  # noqa: E402
 
 GOOD = {"followup": "a-000002", "concerned": "a-000001", "kind": "defect",
@@ -48,7 +49,8 @@ class OutcomesCli(unittest.TestCase):
 
     def obs(self, *args, env=None):
         return subprocess.run([sys.executable, str(ROOT / "bin/obs"), "--state-dir", str(self.state), *args],
-                              capture_output=True, text=True, env={**os.environ, **(env or {})})
+                              capture_output=True, text=True,
+                              env=subprocess_env(self.dir, **(env or {})))
 
     def assertCleanFailure(self, result, *needles):
         self.assertEqual((result.returncode, result.stdout), (1, ""), result.stderr)

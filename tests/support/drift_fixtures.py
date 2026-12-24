@@ -10,6 +10,7 @@ from pathlib import Path
 from obs.drift import evaluate
 from obs.collect import pipeline
 from obs.harness import stores
+from support.subprocess_env import subprocess_env
 from support.tasks_stubs import tasks_stub
 
 START = datetime.date(2026, 6, 1)
@@ -125,10 +126,11 @@ class Fixture:
         registry = self.root / "cfg" / "tasks"
         registry.mkdir(parents=True)
         lines = ["[projects]"]
+        git_env = subprocess_env(self.root, git=True)
         for project in ("dots", "lore", "tack"):
             path = self.root / project
             path.mkdir()
-            subprocess.run(["git", "init", "-q", str(path)], check=True)
+            subprocess.run(["git", "init", "-q", str(path)], check=True, env=git_env)
             lines.append(f'{project} = "{path}"')
         (registry / "projects.toml").write_text("\n".join(lines) + "\n")
 

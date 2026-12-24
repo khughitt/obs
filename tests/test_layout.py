@@ -510,6 +510,54 @@ class Layout(unittest.TestCase):
                     offenders.append(f"{path.relative_to(ROOT)}:{body[i].lineno}: trailing {', '.join(trailing)}")
         self.assertEqual(offenders, [], "mid-file or duplicate __main__ guards in tests/")
 
+    def test_subprocesses_build_environments_key_by_key(self):
+        """Tests never copy host `os.environ` into a subprocess `env=` or omit `env=` on
+        `subprocess.{run,Popen,check_output,check_call}`, so credentials cannot leak into
+        failure tracebacks."""
+        from unittest import mock
+        from support.subprocess_env import subprocess_env
+
+        with mock.patch.dict(os.environ, {"PATH": "/usr/bin", "OBS_SECRET_SENTINEL": "leaked"}, clear=True):
+            built = subprocess_env("/tmp/test-home", xdg_config_home="/tmp/cfg",
+                                   xdg_state_home="/tmp/state", git=True, TOKEN="fake", OMIT=None)
+        self.assertEqual(built, {
+            "PATH": "/usr/bin", "HOME": "/tmp/test-home",
+            "XDG_CONFIG_HOME": "/tmp/cfg", "XDG_STATE_HOME": "/tmp/state",
+            "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
+            "TOKEN": "fake",
+        })
+        self.assertNotIn("OBS_SECRET_SENTINEL", built)
+
+        def is_os_environ(node):
+            return (isinstance(node, ast.Attribute) and node.attr == "environ"
+                    and isinstance(node.value, ast.Name) and node.value.id == "os")
+
+        offenders = []
+        for path in sources(ROOT / "tests"):
+            tree = ast.parse(path.read_text(), str(path))
+            rel = path.relative_to(ROOT)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Dict):
+                    for key, value in zip(node.keys, node.values):
+                        if key is None and is_os_environ(value):
+                            offenders.append(f"{rel}:{node.lineno}: **os.environ copy")
+                elif isinstance(node, ast.Call):
+                    if (isinstance(node.func, ast.Attribute)
+                            and node.func.attr in ("copy", "items")
+                            and is_os_environ(node.func.value)):
+                        offenders.append(f"{rel}:{node.lineno}: os.environ.{node.func.attr}() copy")
+                    elif (isinstance(node.func, ast.Name) and node.func.id == "dict"
+                            and node.args and is_os_environ(node.args[0])):
+                        offenders.append(f"{rel}:{node.lineno}: dict(os.environ) copy")
+                    elif (isinstance(node.func, ast.Attribute)
+                            and isinstance(node.func.value, ast.Name)
+                            and node.func.value.id == "subprocess"
+                            and node.func.attr in ("run", "Popen", "check_output", "check_call")):
+                        has_env = any(kw.arg == "env" or kw.arg is None for kw in node.keywords)
+                        if not has_env:
+                            offenders.append(f"{rel}:{node.lineno}: subprocess.{node.func.attr} without env=")
+        self.assertEqual(offenders, [], "subprocess env copies or missing env= in tests/")
+
     def test_data_paths_exist(self):
         for module, constant in DATA_PATHS:
             with self.subTest(module=module, constant=constant):

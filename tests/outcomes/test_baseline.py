@@ -14,6 +14,7 @@ from obs.index import db  # noqa: E402
 from obs.outcomes import baseline  # noqa: E402
 from obs.outcomes.baseline import (baseline_run, proxy_report, read_episodes, indexed_population,  # noqa: E402
                       render)
+from support.subprocess_env import subprocess_env  # noqa: E402
 
 MINUTE = 60_000
 WINDOW = 10 * MINUTE
@@ -275,7 +276,7 @@ class Cli(unittest.TestCase):
 
     def run_obs(self, *args):
         return subprocess.run([sys.executable, str(SCRIPT), "--state-dir", str(self.state), *args],
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, env=subprocess_env(self.dir))
 
     def test_baseline_json_writes_and_prints_the_report(self):
         out = self.run_obs("--json", "baseline", "--input", str(self.input), "--window-minutes", "10")

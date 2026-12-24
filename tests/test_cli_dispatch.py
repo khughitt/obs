@@ -10,6 +10,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from obs import cli  # noqa: E402
+from support.subprocess_env import subprocess_env  # noqa: E402
 
 ARGV = {
     "cleanup": ["cleanup"],
@@ -64,7 +65,7 @@ class Dispatch(unittest.TestCase):
                 with self.subTest(command=command, flags=flags, env=env):
                     calls = {name: mock.Mock(return_value=index + 7)
                              for index, name in enumerate(cli.HANDLERS)}
-                    environ = {k: v for k, v in os.environ.items() if k != "OBS_FORMAT"} | env
+                    environ = subprocess_env("/nonexistent", **env)
                     with mock.patch.dict(cli.HANDLERS, calls), \
                             mock.patch.dict(os.environ, environ, clear=True), \
                             mock.patch.object(sys, "argv", ["obs", *flags, *argv]):

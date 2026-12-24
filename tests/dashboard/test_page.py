@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from obs.dashboard import snapshot
+from support.subprocess_env import subprocess_env
 from support.usage_snapshot_fixture import tables as usage_tables
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,9 +29,12 @@ class Page(unittest.TestCase):
         self.assertIn('href="app.css"', (PAGE / "index.html").read_text())
 
     def test_scripts_parse(self):
-        for name in ("aggregate.js", "aggregate.test.js", "app.js"):
-            result = subprocess.run(["node", "--check", str(PAGE / name)], capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, name + result.stderr)
+        with tempfile.TemporaryDirectory() as home:
+            env = subprocess_env(home)
+            for name in ("aggregate.js", "aggregate.test.js", "app.js"):
+                result = subprocess.run(["node", "--check", str(PAGE / name)],
+                                        capture_output=True, text=True, env=env)
+                self.assertEqual(result.returncode, 0, name + result.stderr)
 
     def test_the_tools_panel_says_where_failure_labels_are(self):
         app = (PAGE / "app.js").read_text()

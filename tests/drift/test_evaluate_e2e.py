@@ -11,6 +11,7 @@ from obs.drift import evaluate
 from obs.index import db
 from obs.drift import _series
 from support.drift_fixtures import Fixture, day
+from support.subprocess_env import subprocess_env
 
 STEP = 35
 GAP_START, GAP_END = 30, 74   # 74 - 30 + 1 = 45 days
@@ -433,9 +434,11 @@ class E2E(unittest.TestCase):
                                  else os.environ.__setitem__("GIT_CEILING_DIRECTORIES", ceiling)))
         dots = fixture.root / "dots"
         (dots / "x.md").write_text("instructions")
-        commit_env = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null",
-                     "GIT_AUTHOR_DATE": f"{day(STEP).isoformat()}T12:00:00Z",
-                     "GIT_COMMITTER_DATE": f"{day(STEP).isoformat()}T12:00:00Z"}
+        commit_env = subprocess_env(
+            fixture.root, git=True,
+            GIT_AUTHOR_DATE=f"{day(STEP).isoformat()}T12:00:00Z",
+            GIT_COMMITTER_DATE=f"{day(STEP).isoformat()}T12:00:00Z",
+        )
         subprocess.run(["git", "-C", str(dots), "add", "x.md"], check=True, env=commit_env)
         subprocess.run(["git", "-C", str(dots), "-c", "user.name=t", "-c", "user.email=t@t",
                         "-c", "commit.gpgsign=false", "commit", "-qm", "instr"],
