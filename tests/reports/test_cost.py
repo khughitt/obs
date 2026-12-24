@@ -129,8 +129,7 @@ class TaskCostTests(unittest.TestCase):
                     self.assertFalse(keys & {row["session_key"] for row in every["unjoined_sessions"]})
         self.assertEqual([row["session_key"] for row in self.report(A)["diagnostics"]["unattributed_turns"]],
                          ["claude-code:agent-sa", "claude-code:ctl"])
-        # C's sessions meet no two unrelated windows but its own subagent's; CA's one shared
-        # response is not A's.
+        # CA's Codex sessions hold one shared response, A's controller tree the others.
         self.assertEqual(self.report(CA)["diagnostics"]["concurrency"]["shared"]["turns"], 1)
         self.assertGreater(self.report(A)["diagnostics"]["concurrency"]["shared"]["turns"], 1)
 
