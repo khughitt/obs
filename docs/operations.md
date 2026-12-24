@@ -128,7 +128,8 @@ Only one index writer holds `<state dir>/index.lock`. `busy` names a competing h
 `index_failed` covers a failed index read/write; `replay_invalid` rejects a pair
 before indexing, `replay_diverged` reports differing archive bytes, and
 `replay_unresolved` reports paths with unresolved relocation evidence. The latter
-two report per-file refusals after indexing other eligible files. Inspect
+two report per-file refusals after indexing other eligible files. A replay whose
+only refusals are unverified digests reports them in the replay summary and exits 0. Inspect
 partial tails, malformed records, missing usage, attribution and stale-extractor
 counts before relying on totals. A failed source is not zero activity. Broken decoder
 transport is also an index failure; it cannot finish the run as an empty success.

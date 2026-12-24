@@ -143,9 +143,10 @@ class IndexFileReplayTests(unittest.TestCase):
 
     def test_a_digestless_row_is_unverified_even_with_matching_size_and_mtime(self):
         self.prune(line("r1") + line("r2"))
+        self.assertEqual(self.replay()["replay"], "reparsed")
         self.conn.execute("UPDATE files SET span_sha256 = NULL")
         before = self.snapshot()
-        stats = self.replay()
+        stats = self.replay(now=11)
         self.assertEqual((stats["replay"], stats["rows"], stats["bytes"]), ("unverified", 0, 0))
         self.assertEqual(self.snapshot(), before)
 
@@ -545,6 +546,45 @@ class RunReplayTests(unittest.TestCase):
             self.assertTrue(Path(path).is_absolute() and Path(path).is_relative_to(real), path)
         again = self.run_index(4000, replay=[(self.archive / "claude", self.claude)])
         self.assertEqual((again["replay"][0]["unchanged"], again["replay"][0]["reparsed"]), (2, 0))
+
+    def test_replay_rejects_empty_project_and_archive_equal_to_store_root(self):
+        self.run_index(1000)
+        self.archive_and_prune()
+        with self.assertRaises(pipeline.ReplayInvalid):
+            pipeline.run(self.state, self.env, ["claude-code", "codex"], "", False, 3000,
+                         replay=self.pairs(), declarations=DECLARATIONS)
+        with self.assertRaises(pipeline.ReplayInvalid):
+            self.run_index(3000, replay=[(self.claude, self.claude)])
+
+    def test_dangling_symlink_at_logical_path_is_not_treated_as_live(self):
+        self.run_index(1000)
+        self.archive_and_prune()
+        self.b.symlink_to(self.root / "missing-target.jsonl")
+        report = self.run_index(3000, replay=[(self.archive / "claude", self.claude)])
+        entry = report["replay"][0]
+        self.assertEqual((entry["live"], entry["reparsed"], entry["refused"]), (1, 2, []))
+        self.assertTrue(self.b.is_symlink() and not self.b.exists())
+
+    def test_replay_leaves_archive_tree_unwritten(self):
+        self.run_index(1000)
+        self.archive_and_prune()
+
+        def tree_state(root):
+            found = []
+            for p in sorted(root.rglob("*")):
+                rel = str(p.relative_to(root))
+                if p.is_file():
+                    st = p.stat()
+                    found.append((rel, "f", st.st_size, st.st_mtime_ns,
+                                  hashlib.sha256(p.read_bytes()).hexdigest()))
+                else:
+                    found.append((rel, "d", 0, 0, ""))
+            return found
+
+        before = tree_state(self.archive)
+        report = self.run_index(3000, replay=self.pairs())
+        self.assertEqual([(e["reparsed"], e["refused"]) for e in report["replay"]], [(2, []), (1, [])])
+        self.assertEqual(tree_state(self.archive), before)
 
 
 if __name__ == "__main__":

@@ -421,7 +421,7 @@ def run(state_dir, env, harnesses, project, full, now_ms, clock=None, replay=Non
             discovered = []
     pairs = None
     if replay:
-        if project:
+        if project is not None:
             raise ReplayInvalid("--replay excludes --project")
         pairs = replay_pairs(env, replay, harnesses=harnesses, discovered=discovered)
         harnesses = sorted({harness for _, _, harness in pairs})

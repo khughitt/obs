@@ -6,7 +6,8 @@ Samples transcripts from <archive root>/<source>, copies the same bytes into a s
 root and a scratch archive root, indexes the live root under a stale rehearsal stamp,
 removes half the sample and indexes again, then runs the real `obs index --replay` twice.
 Reads the archive and nothing under the live stores. Prints one JSON verdict; exit 0 only
-when every check passes."""
+when every check passes (1 on a failed check with JSON, 2 on usage error, 3 on a replay
+subprocess failure)."""
 import argparse
 import hashlib
 import json
@@ -84,7 +85,8 @@ def replay(state, env, archive, live):
                           "index", "--json", "--replay", str(archive), str(live)],
                          capture_output=True, text=True, env=env)
     if out.returncode != 0:
-        raise SystemExit(f"obs index --replay exited {out.returncode}: {out.stderr.strip()}")
+        print(f"obs index --replay exited {out.returncode}: {out.stderr.strip()}", file=sys.stderr)
+        raise SystemExit(3)
     return json.loads(out.stdout)["replay"][0]
 
 
@@ -178,7 +180,8 @@ def main():
                                                 for p in pruned),
             "pruned_read_from_archive": all(after[p][4] == str(archive / Path(p).relative_to(live))
                                             for p in pruned),
-            "pruned_ids_and_missing_kept": all((after[p][0], after[p][3])
+            "pruned_ids_and_missing_kept": all(baseline[p][3] is not None
+                                               and (after[p][0], after[p][3])
                                                == (baseline[p][0], baseline[p][3]) for p in pruned),
             "counts_equal_baseline": counts == baseline_counts,
             "sessions_per_file_equal_baseline": sessions == baseline_sessions,

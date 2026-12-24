@@ -203,6 +203,67 @@ class Surface(unittest.TestCase):
         self.assertIn(f"  refused diverged {live / '-p' / 's1.jsonl'}", pretty.stdout)
         self.assertNotIn("Traceback", pretty.stderr)
 
+    def test_index_replay_unverified_only_exits_zero(self):
+        live, archive, env = self.replay_store()
+        conn = db.open_index(Path(self.state))
+        try:
+            conn.execute("UPDATE files SET span_sha256 = NULL")
+            conn.commit()
+        finally:
+            conn.close()
+        out = self.run_obs("index", "--json", "--replay", str(archive), str(live), env=env)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        refused = json.loads(out.stdout)["replay"][0]["refused"]
+        self.assertEqual(refused, [{"path": str(live / "-p" / "s1.jsonl"), "reason": "unverified"}])
+        self.assertEqual([line for line in out.stderr.splitlines() if not line.startswith(UNCONFIGURED)], [])
+
+    def test_index_replay_empty_project_and_pretty_replay_invalid(self):
+        empty_proj = self.run_obs("index", "--json", "--replay", self.state, self.state, "--project", "")
+        self.assertEqual((empty_proj.returncode, empty_proj.stdout), (1, ""))
+        err = json.loads(empty_proj.stderr)["error"]
+        self.assertEqual(err["kind"], "replay_invalid")
+        self.assertIn("--replay excludes --project and --harness", err["detail"])
+        pretty = self.run_obs("index", "--pretty", "--replay", self.state, self.state, "--project", "demo")
+        self.assertEqual((pretty.returncode, pretty.stdout), (1, ""))
+        self.assertTrue(pretty.stderr.startswith("obs: "), pretty.stderr)
+        self.assertIn("--replay excludes --project and --harness", pretty.stderr)
+        self.assertNotIn("Traceback", pretty.stderr)
+
+    def test_index_replay_names_error_reports_refusals_and_bounds_stderr_paths(self):
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+        from unittest.mock import patch
+        from obs.commands import index as index_cmd
+        refused = [{"path": f"/store/f{i:02d}.jsonl", "reason": "diverged"} for i in range(25)]
+        fake_report = {
+            "names": {"status": "error", "error": "tasks resolve boom"},
+            "replay": [{"archive": "/a", "as": "/store", "harness": "claude-code",
+                        "scanned": 25, "live": 0, "adopted": 0, "unchanged": 0,
+                        "reparsed": 0, "appended": 0, "rows": 0, "bytes": 0, "refused": refused}],
+            "sessions": {"resolved": 0, "unresolved": 0},
+            "superseded": 0,
+        }
+        args = cli.build_parser().parse_args(["--state-dir", self.state, "index", "--replay", "/a", "/store"])
+        with patch("obs.commands.index.metadata.declarations", return_value={}), \
+                patch("obs.commands.index.pipeline.run", return_value=fake_report):
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = index_cmd.run(args, "json")
+            self.assertEqual(code, 1)
+            self.assertEqual(len(json.loads(out.getvalue())["replay"][0]["refused"]), 25)
+            error = json.loads(err.getvalue())["error"]
+            self.assertEqual(error["kind"], "replay_diverged")
+            self.assertIn("(+5 more)", error["detail"])
+            self.assertNotIn("/store/f20.jsonl", error["detail"])
+
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = index_cmd.run(args, "pretty")
+            self.assertEqual(code, 1)
+            self.assertEqual(out.getvalue(), "")
+            self.assertIn("(+5 more)", err.getvalue())
+            self.assertIn("tasks resolve boom", err.getvalue())
+
     def test_surface_equals_table(self):
         live = cli_surface.argparse_rows(cli.build_parser(),tier='automation')
         # obs-5cff80 adopted ops cli.toml while obs-7d7b2a (index --restamp-budget) is unmerged;

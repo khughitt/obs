@@ -19,6 +19,29 @@ from obs import state
 
 
 CHECKOUT = Path(__file__).resolve().parents[3]
+REPLAY_ERROR_SAMPLE = 20
+
+
+def _sample_paths(paths: list[str], limit: int = REPLAY_ERROR_SAMPLE) -> str:
+    if len(paths) <= limit:
+        return ", ".join(paths)
+    return f"{', '.join(paths[:limit])} (+{len(paths) - limit} more)"
+
+
+def _replay_refusal(report: dict) -> tuple[str, str] | None:
+    unresolved = [item["path"] for entry in report.get("replay", ())
+                  for item in entry["refused"]
+                  if item["reason"] in ("ambiguous_relocation", "relocation_path_unavailable")]
+    if unresolved:
+        return ("replay_unresolved",
+                "Could not resolve relocated files for: " + _sample_paths(unresolved))
+    diverged = [item["path"] for entry in report.get("replay", ())
+                for item in entry["refused"] if item["reason"] == "diverged"]
+    if diverged:
+        return ("replay_diverged",
+                f"{len(diverged)} archive copies differ from the bytes obs indexed: "
+                + _sample_paths(diverged))
+    return None
 
 
 def run(args, mode: str) -> int:
@@ -47,12 +70,12 @@ def run(args, mode: str) -> int:
             conn.close()
         print(json.dumps(payload) if mode == "json" else readiness.render(payload))
         return 0
-    if args.replay and (args.project or args.harness):
+    if args.replay and (args.project is not None or args.harness is not None):
         return _output.fail(mode, "replay_invalid", "--replay excludes --project and --harness")
     try:
         state_dir = state.state_dir(args)
         declarations = metadata.declarations(os.environ, CHECKOUT)
-        harnesses = [args.harness] if args.harness else list(stores.HARNESSES)
+        harnesses = [args.harness] if args.harness is not None else list(stores.HARNESSES)
         report = pipeline.run(state_dir, os.environ, harnesses, args.project, args.full,
                             time.time_ns() // 1_000_000, replay=args.replay, declarations=declarations)
     except lock.Busy as error:
@@ -61,10 +84,15 @@ def run(args, mode: str) -> int:
         return _output.fail(mode, "replay_invalid", str(error))
     except (OSError, ValueError, sqlite3.Error, DecoderError) as error:
         return _output.fail(mode, "index_failed", str(error))
+    refusal = _replay_refusal(report)
     if report["names"]["status"] == "error":
         if mode == "json":
             print(json.dumps(report))
+            if refusal is not None:
+                return _output.fail(mode, *refusal)
             return 1
+        if refusal is not None:
+            _output.fail(mode, *refusal)
         return _output.fail(mode, "index_failed", report["names"]["error"])
     if mode == "json":
         print(json.dumps(report))
@@ -139,16 +167,6 @@ def run(args, mode: str) -> int:
         environment = report['environment']
         print(f"environment status={environment['status']} load={environment['load']['status']}"
               + (f" records={environment['load']['records']}" if environment['load']['status'] == 'loaded' else ''))
-    unresolved = [item["path"] for entry in report.get("replay", ())
-                  for item in entry["refused"]
-                  if item["reason"] in ("ambiguous_relocation", "relocation_path_unavailable")]
-    if unresolved:
-        return _output.fail(mode, "replay_unresolved", "Could not resolve relocated files for: "
-                            + ", ".join(unresolved))
-    diverged = [item["path"] for entry in report.get("replay", ())
-                for item in entry["refused"] if item["reason"] == "diverged"]
-    if diverged:
-        return _output.fail(mode, "replay_diverged",
-                    f"{len(diverged)} archive copies differ from the bytes obs indexed: "
-                    + ", ".join(diverged))
+    if refusal is not None:
+        return _output.fail(mode, *refusal)
     return 0

@@ -61,7 +61,7 @@ class RehearsalTests(unittest.TestCase):
     def test_a_codex_sample_with_a_fork_passes(self):
         day = self.archive / "codex" / "2026" / "10" / "01"
         day.mkdir(parents=True)
-        threads = [f"019a0000-0000-7000-8000-00000000000{n}" for n in range(3)]
+        threads = [f"019a0000-0000-7000-8000-00000000000{n}" for n in range(5)]
         for n, thread in enumerate(threads):
             (day / f"rollout-2026-10-01T00-00-0{n}-{thread}.jsonl").write_text(
                 "".join(codex_fixture(thread)) + codex_count())
@@ -78,7 +78,52 @@ class RehearsalTests(unittest.TestCase):
                 self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
                 result = json.loads(out.stdout)
                 self.assertTrue(result["passed"])
+                self.assertEqual((result["sample"], result["pruned"], result["controls"]), (4, 2, 2))
                 self.assertTrue(result["checks"]["sessions_per_file_equal_baseline"])
+        odd = self.rehearse("codex", "--sample", "3", "--seed", "0")
+        self.assertEqual(odd.returncode, 0, odd.stdout + odd.stderr)
+        odd_result = json.loads(odd.stdout)
+        self.assertTrue(odd_result["passed"])
+        self.assertEqual((odd_result["sample"], odd_result["pruned"], odd_result["controls"]), (3, 1, 2))
+
+    def test_failing_check_exits_one_with_json_and_replay_subprocess_failure_exits_three(self):
+        import importlib.util
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+        from unittest.mock import patch
+        self.claude_archive()
+        spec = importlib.util.spec_from_file_location("archive_replay_rehearsal", SCRIPT)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        real_replay = mod.replay
+
+        def bad_first(*args, **kwargs):
+            res = real_replay(*args, **kwargs)
+            return {**res, "reparsed": 0}
+
+        out, err = io.StringIO(), io.StringIO()
+        env = {"PATH": str(self.archive / "bin") + os.pathsep + os.defpath, "HOME": str(self.archive),
+               "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+        with patch.dict(os.environ, env, clear=True), \
+                patch.object(sys, "argv", [str(SCRIPT), str(self.archive), "claude", "--sample", "2", "--seed", "0"]), \
+                patch.object(mod, "replay", side_effect=bad_first), \
+                redirect_stdout(out), redirect_stderr(err):
+            code = mod.main()
+        self.assertEqual(code, 1)
+        payload = json.loads(out.getvalue())
+        self.assertFalse(payload["passed"])
+        self.assertFalse(payload["checks"]["first_reparsed_every_pruned_file"])
+
+        # Replay subprocess failure exits 3 (distinct from exit 1 failed check) with stderr and no JSON.
+        out, err = io.StringIO(), io.StringIO()
+        bad_proc = subprocess.CompletedProcess(["obs"], 1, "", "replay boom\n")
+        with patch.object(mod.subprocess, "run", return_value=bad_proc), \
+                redirect_stdout(out), redirect_stderr(err):
+            with self.assertRaises(SystemExit) as caught:
+                mod.replay(self.archive, {}, self.archive, self.archive)
+        self.assertEqual(caught.exception.code, 3)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("replay boom", err.getvalue())
 
     def test_a_sample_under_two_is_a_usage_error(self):
         (self.archive / "codex").mkdir()
