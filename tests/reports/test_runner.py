@@ -682,14 +682,23 @@ class ReportTests(unittest.TestCase):
                          {("own", "*"): 1, ("own", "scoped"): 0, ("own", "unstaged"): 1})
         # Whether a task has children is one read of task_records for the statement, never
         # a scan of it for each member or selected task (obs-81d100: two thirds of the
-        # view's work). Nothing in the view scans a table once per row of another.
+        # view's work). No correlated subquery in the cost view scans a table.
         with apply.frozen_turn_owners(c, declarations=DECLARATIONS):
             plan = {row[0]: row for row in c.execute("EXPLAIN QUERY PLAN SELECT * FROM cost")}
-        under = [(row[3], plan[row[1]][3]) for row in plan.values() if row[1] in plan]
-        self.assertEqual([node for node, parent in under
-                          if node.startswith("SCAN") and parent.startswith("CORRELATED")], [])
-        self.assertTrue(any(node == "SCAN task_records" and parent.startswith("LIST SUBQUERY")
-                            for node, parent in under))
+
+        def ancestors(row):
+            seen, parent = [], row[1]
+            while parent in plan:
+                seen.append(plan[parent][3])
+                parent = plan[parent][1]
+            return seen
+
+        self.assertEqual([row[3] for row in plan.values()
+                          if row[3].startswith("SCAN")
+                          and any(a.startswith("CORRELATED") for a in ancestors(row))], [])
+        self.assertEqual(sum(row[3] == "SCAN task_records" and row[1] in plan
+                             and plan[row[1]][3].startswith("LIST SUBQUERY")
+                             for row in plan.values()), 3)
 
     def test_cost_lists_keys_without_sessions_from_one_read_of_the_sessions(self):
         c = self.conn
