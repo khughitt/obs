@@ -20,7 +20,11 @@ from obs.evidence import review_text
 
 STRATA = ("project", "size", "complexity", "process", "artifact")
 LIMITATIONS = {"m4": "no exposure: how much the work was touched after close needs the task-to-commit "
-                     "join; defects are counted per task without it"}
+                     "join; defects are counted per task without it; the precision and recall of recorded "
+                     "concerns are unmeasured"}
+DAY_MS = 86_400_000
+FOLLOW_UP_DAYS = derive.WINDOW_MS // DAY_MS
+FOLLOW_UP_RULE = f"m4-m6 leave out a task until {FOLLOW_UP_DAYS} days after its first eligible close"
 METHODS = ("claims", "writes")
 CROSS = ("agree", "write_unavailable", "contradicted", "claim_unavailable")
 MIN_CELL = 5
@@ -342,6 +346,19 @@ def _unit_rows(windowed, factors, links, costs):
             for unit in sorted(windowed, key=lambda unit: unit["task"])]
 
 
+def _follow_up(task_units, now_ms):
+    """Who M4-M6 can count: the rule, how many selected task units it admits, and each one
+    still pending with when its follow-up ends, the first to mature first. The derivation
+    decides eligibility, so a task that matured after it stays pending until the next
+    `obs index`; `awaiting_index` counts those at `now_ms`."""
+    pending = sorted(({"task": unit["task"], "first_close_ms": unit["close_ms"],
+                       "matures_ms": unit["close_ms"] + derive.WINDOW_MS}
+                      for unit in task_units if not unit["complete"]),
+                     key=lambda row: (row["matures_ms"], row["task"]))
+    return {"rule": FOLLOW_UP_RULE, "days": FOLLOW_UP_DAYS, "eligible": len(task_units) - len(pending),
+            "awaiting_index": sum(row["matures_ms"] <= now_ms for row in pending), "pending": pending}
+
+
 DONE_WITHOUT_CLOSE = ("no_done_marker", "stale_record", "recurring", "not_derived")
 
 
@@ -495,7 +512,8 @@ def report(conn, since_ms=None, project=None, factors=None, *, task_since_ms=Non
         for method in METHODS:
             retained += _retained(windowed, factor, method)
         cross_check += _cross_check(windowed, factor)
-    found = {"evidence": "inferred", "coverage": coverage, "measures": measures, "limitations": LIMITATIONS,
+    found = {"evidence": "inferred", "coverage": coverage, "measures": measures,
+            "follow_up": _follow_up(task_units, now_ms), "limitations": LIMITATIONS,
             "unvalidated": {"version": VALIDATION,
                             "measures": {k: v for k, v in held.items() if k in measures}},
             "comparisons": comparisons,
@@ -511,6 +529,19 @@ TOP_SKILLS = 5
 
 def _kv(mapping):
     return " ".join(f"{key}={value}" for key, value in mapping.items()) or "-"
+
+
+def _pending_line(follow_up):
+    """The closures M4-M6 leave out, counted by the UTC day they mature."""
+    pending = follow_up["pending"]
+    line = f"pending follow-up: tasks={len(pending)}"
+    if not pending:
+        return line
+    days = collections.Counter(time.strftime("%Y-%m-%d", time.gmtime(row["matures_ms"] // 1000)) for row in pending)
+    line += f" (left out of m4-m6; listed in JSON) maturing (UTC) {_kv(dict(sorted(days.items())))}"
+    if follow_up["awaiting_index"]:
+        line += f"; already matured={follow_up['awaiting_index']}, run obs index"
+    return line
 
 
 def render(found):
@@ -548,6 +579,8 @@ def render(found):
              f"m2 first-round findings: {_kv(measures['m2'])}{mark('m2')}",
              "m3 findings per round: " + ("; ".join(f"round{n} {_kv(ranks)}" for n, ranks in measures["m3"].items())
                                          or "-") + mark("m3"),
+             f"follow-up rule: {found['follow_up']['rule']}; follow-up complete={found['follow_up']['eligible']}",
+             _pending_line(found["follow_up"]),
              f"m4 defects after close: {_kv(measures['m4'])}{mark('m4')}",
              f"m5 changes after close: {_kv(measures['m5'])}",
              f"m6 reopens: {_kv(measures['m6'])}",

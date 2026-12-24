@@ -738,7 +738,7 @@
    [
     "m4",
     "limitation",
-    "no exposure: how much the work was touched after close needs the task-to-commit join; defects are counted per task without it",
+    "no exposure: how much the work was touched after close needs the task-to-commit join; defects are counted per task without it; the precision and recall of recorded concerns are unmeasured",
     "tasks",
     null
    ]

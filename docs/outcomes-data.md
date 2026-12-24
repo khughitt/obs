@@ -19,6 +19,7 @@ every output except the candidate export, unless a field says otherwise.
 | `evidence` | Always `inferred`. |
 | `coverage` | What the measures could and could not read. |
 | `measures` | The totals, keyed `m1` to `m7`. |
+| `follow_up` | Which selected tasks M4 to M6 can count, and those still pending (below). |
 | `limitations` | Known limits by measure, in words. |
 | `unvalidated` | `version`, the validation that applies, and `measures`, each held-back measure mapped to the evidence class (`E1` or `E2`) that failed. |
 | `comparisons` | Measures compared across the values of one factor. |
@@ -60,6 +61,18 @@ and `not_derived` (closed since the last derivation; run `obs index`).
 M4 to M6 count only tasks whose 30-day follow-up window is complete, so their `tasks`
 can be lower than M7's. M4 and M5 count only follow-ups created within 30 days after
 the task's first eligible close.
+
+### Follow-up
+
+`follow_up` splits the tasks M7 counts by that rule, under the same window, project and
+cohort.
+
+| Field | Meaning |
+| --- | --- |
+| `rule`, `days` | The rule in words, and its length in days. |
+| `eligible` | Tasks whose follow-up is complete: the `tasks` of M4 and M6. |
+| `pending` | One row per remaining task, the first to mature first: `task`, `first_close_ms` and `matures_ms`, when its follow-up ends. |
+| `awaiting_index` | Pending tasks that have matured since the last derivation. They stay out of M4 to M6 until the next `obs index`. |
 
 ### Comparisons
 
