@@ -2,8 +2,9 @@
 
 `flow-graph skill` writes a stamp into `skills/flow/SKILL.md` whose `inputs` digest covers the
 skill's fragments, and a session that loads the skill keeps that stamp in its transcript.
-Each gate note names the session that wrote it. The latest stamp in that session's transcript
-at or before the gate is the revision the gate ran under. A gate without one keeps the reason
+Other rendered skills carry the same kind of stamp, so one counts only where the text before
+it names the flow skill. Each gate note names the session that wrote it. The latest flow stamp
+in that session's transcript at or before the gate is the revision the gate ran under. A gate without one keeps the reason
 and is never assigned a revision from its date or the task's close.
 
 Reads the index and the transcripts it names; writes nothing. Only digests and times leave a
@@ -23,6 +24,12 @@ from obs.outcomes.overrides import PAST_SCOPED
 SKILL_FILE = "skills/flow/SKILL.md"
 STAMP = re.compile(rb"flow-render \d+; inputs sha256:([0-9a-f]{64}); body sha256:[0-9a-f]{64}")
 MARK = b"flow-render "
+# Every rendered skill carries such a stamp. What precedes it names the skill: the directory
+# Claude Code's Skill tool prints, or the frontmatter a read of the file shows. Both end at a
+# line break, which a JSONL record escapes.
+SKILL = b"flow"
+NAMED = re.compile(rb'(?:Base directory for this skill: [^"\\]*/|name: )([\w.-]+) *(?=\\)')
+NAME_REACH = 2000   # bytes before a stamp that hold the frontmatter, its description included
 TIME_FIELDS = ("timestamp", "created_at")
 # Notes keep whole seconds, so a stamp later in the gate's own second still precedes it.
 GATE_PRECISION_MS = 1000
@@ -60,6 +67,18 @@ def history(checkout: Path) -> dict[str, dict]:
     return found
 
 
+def _flow_stamps(raw: bytes) -> tuple[set[bytes], bool]:
+    """The flow skill's digests on a transcript line, and whether it shows any other stamp."""
+    digests, others = set(), False
+    for stamped in STAMP.finditer(raw):
+        names = NAMED.findall(raw, max(0, stamped.start() - NAME_REACH), stamped.start())
+        if names and names[-1] == SKILL:
+            digests.add(stamped.group(1))
+        else:
+            others = True
+    return digests, others
+
+
 def _line_ms(raw: bytes) -> int | None:
     """A transcript line's own time, or None when it is not a record with one."""
     try:
@@ -88,7 +107,7 @@ class _Transcripts:
                 "FROM sessions s JOIN files f USING (file_id)"):
             self.paths[f"{harness}:{session}"].add(path)
         self.read = {}
-        self.undated = self.mixed = self.missing_files = 0
+        self.undated = self.mixed = self.other = self.missing_files = 0
 
     def _stamps(self, key: str) -> tuple[list[tuple[int, str]], bool]:
         """The session's `(at_ms, inputs)` stamps in time order, and whether any file could be read."""
@@ -104,7 +123,8 @@ class _Transcripts:
                 for raw in handle:
                     if MARK not in raw:
                         continue
-                    digests = set(STAMP.findall(raw))
+                    digests, others = _flow_stamps(raw)
+                    self.other += others
                     if not digests:
                         continue
                     if len(digests) > 1:   # a diff or a log of the skill, not one loaded revision
@@ -115,7 +135,7 @@ class _Transcripts:
                         self.undated += 1
                         continue
                     stamps.append((at_ms, digests.pop().decode()))
-        return sorted(stamps), readable
+        return sorted(stamps, key=lambda stamp: stamp[0]), readable
 
     def at_gate(self, key: str | None, gate_ms: int) -> tuple[int | None, str | None, str | None]:
         """`(stamp_at_ms, inputs, missing)` for a gate that session wrote."""
@@ -205,6 +225,7 @@ def report(conn, committed: dict[str, dict], since_ms: int | None = None, projec
                 gate["missing"] for gate in gates if gate["missing"]).items())),
             "sessions_read": len(transcripts.read), "missing_files": transcripts.missing_files,
             "undated_stamps": transcripts.undated, "mixed_lines": transcripts.mixed,
+            "other_stamps": transcripts.other,
         },
         "revisions": revisions,
         "unknown": [unit["task_id"] for unit in units if unit["exposure"] == "unknown"],
@@ -221,7 +242,8 @@ def render(found: dict) -> str:
         + ",".join(f"{part}:{kind}" for part, kind in found["evidence"].items()),
         "coverage: " + " ".join(f"{name}={coverage[name]}" for name in (
             "closed_tasks", "units", "one", "multiple", "unknown", "complete", "gates", "gates_with_stamp",
-            "sessions_read", "missing_files", "missing_records", "undated_stamps", "mixed_lines")),
+            "sessions_read", "missing_files", "missing_records", "undated_stamps", "mixed_lines",
+            "other_stamps")),
     ]
     if coverage["gates_missing"]:
         lines.append("missing: " + " ".join(f"{reason}={count}" for reason, count in coverage["gates_missing"].items()))

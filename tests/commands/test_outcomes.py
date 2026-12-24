@@ -551,7 +551,7 @@ class OverridesCli(unittest.TestCase):
         skill.write_text(f"---\nname: flow\n---\n{stamp}\n")
         commit = flows.commit("skill", "2026-12-07T00:00:00Z")
         transcript = self.home / "s1.jsonl"
-        transcript.write_text(json.dumps({"timestamp": "2026-12-07T09:00:00Z", "content": stamp}) + "\n")
+        transcript.write_text(json.dumps({"timestamp": "2026-12-07T09:00:00Z", "content": skill.read_text()}) + "\n")
         conn = db.open_index(self.state)
         try:
             add_file(conn, 1, "claude-code", path=str(transcript))

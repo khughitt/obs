@@ -101,6 +101,8 @@ the change can close after it, so the close date alone puts work in the wrong gr
   identifies the text of the whole skill directory, apart from `steps/`. The history of
   the registered flows checkout names the first commit that carried each digest. A
   digest no commit there carries, such as an unmerged draft, stays listed without one.
+  Other rendered skills carry the same kind of stamp. A stamp counts only where the text
+  before it names the flow skill, and `other_stamps` counts the lines with any other.
 - **Attribution.** Each `gate:` note names the session that wrote it. The latest stamp in
   that session at or before the gate is the gate's revision. The stamp and its time are
   observed, the note's session is claimed, and the match between them is inferred.
@@ -109,7 +111,8 @@ the change can close after it, so the close date alone puts work in the wrong gr
   unit with a gap may have run under another revision too.
 - **Gaps.** A gate without a revision keeps its reason and is never placed by date:
   `no_session`, `session_not_indexed`, `transcript_missing`, `no_stamp` or
-  `stamp_after_gate`. Stamps exist only since 2026-12-06, so earlier work is `no_stamp`.
+  `stamp_after_gate`. `no_stamp` covers all work before 2026-12-06, when stamps began, and
+  any later session that shows no flow stamp.
 
 The digest is the revision at load time. A session reads the skill's step files later,
 from the checkout as it then stands, so a skill change during a session is not seen

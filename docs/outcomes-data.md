@@ -171,7 +171,7 @@ Every listed task has `task_id`, `close_ms`, `closed_at` (the same time as text)
 | `complete` | Units whose every gate has a revision. |
 | `gates`, `gates_with_stamp`, `gates_missing` | The units' gates, those with a revision, and the rest by reason. |
 | `sessions_read`, `missing_files` | Sessions whose transcripts were read, and indexed transcript files that no longer exist. |
-| `undated_stamps`, `mixed_lines` | Transcript lines left out: with a stamp but no time, and with more than one revision. |
+| `undated_stamps`, `mixed_lines`, `other_stamps` | Transcript lines with a flow stamp but no time, with more than one flow revision, and with a stamp not shown to be the flow skill's. The first two are left out, and so is every stamp the third counts. |
 
 A unit has `task_id`, `project`, `close_ms`, `closed_at`, `exposure` (`one`, `multiple` or
 `unknown`), `revisions` (digests in gate order), `complete` and `gates`. A gate has
