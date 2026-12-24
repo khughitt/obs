@@ -106,6 +106,26 @@ class DriftCommandTests(unittest.TestCase):
         with self.assertRaises(evaluate.Busy):
             evaluate.run(self.state, self.env, 1000, declarations=DECLARATIONS)
 
+    def test_non_blocking_flock_error_closes_lock_fd(self):
+        opened = []
+        real_open = os.open
+        def track_open(path, *args, **kwargs):
+            fd = real_open(path, *args, **kwargs)
+            if path == "drift.lock":
+                opened.append(fd)
+            return fd
+        with patch("os.open", side_effect=track_open), \
+                patch("fcntl.flock", side_effect=OSError("flock failed")):
+            with self.assertRaisesRegex(OSError, "flock failed"):
+                evaluate.run(self.state, self.env, 1000, declarations=DECLARATIONS)
+        self.assertEqual(len(opened), 1)
+        try:
+            with self.assertRaises(OSError):
+                os.fstat(opened[0])
+        except AssertionError:
+            os.close(opened[0])
+            raise
+
     def test_one_evaluation_reads_one_snapshot(self):
         writer = db.open_index(self.state)
         self.addCleanup(writer.close)

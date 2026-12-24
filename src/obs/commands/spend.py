@@ -3,7 +3,6 @@ index (the acceptance gate) and the one-time import of an accepted replay's epis
 
 import argparse
 from datetime import date
-import fcntl
 import hashlib
 import json
 import os
@@ -263,16 +262,7 @@ def _verified(path: Path, digest: str) -> tuple[dict, list[dict]]:
 def _import(state_dir: Path, episodes: list[dict]) -> None:
     """Write `episodes` as the history of `spend-state.json` under `spend.lock`; refuses a
     state whose history is not empty."""
-    directory = state.state_directory(state_dir)
-    try:
-        lock = os.open(signals.LOCK, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600, dir_fd=directory)
-    finally:
-        os.close(directory)
-    try:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as error:
-            raise watch.Busy("a spend cycle is running") from error
+    with state.exclusive_lock(state_dir, signals.LOCK, watch.Busy, "a spend cycle is running"):
         try:
             current = json.loads((state_dir / signals.STATE).read_bytes())
         except FileNotFoundError:
@@ -283,8 +273,6 @@ def _import(state_dir: Path, episodes: list[dict]) -> None:
             raise ValueError(f"{signals.STATE} already has a history of {len(current['history'])} "
                              "episodes; seed-history imports only into an empty one")
         state.write_private(state_dir, signals.STATE, {**current, "history": episodes})
-    finally:
-        os.close(lock)
 
 
 def _seed(args, mode: str) -> int:

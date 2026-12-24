@@ -1,7 +1,6 @@
 """Validated tasks operations and durable original trigger evidence."""
 from collections import Counter, defaultdict
-from contextlib import closing, contextmanager
-import fcntl
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -17,7 +16,7 @@ from obs.work import names
 from obs.postmortem import metadata
 from obs.views import apply
 from obs.postmortem.task_profile import examples
-from obs.state import private, state_directory
+from obs.state import exclusive_lock, private, state_directory
 
 STATUSES = ('idea', 'todo', 'doing', 'blocked', 'shelved', 'done', 'dropped', 'moved')
 STRUCTURE = ('parent', 'process', 'lane', 'every', 'source')
@@ -227,23 +226,8 @@ def collect(env, project, *, run=subprocess.run):
             'divergent_task_ids': sorted(set(divergent)), 'investigations': investigations}
 
 
-@contextmanager
 def filing_lock(state_dir):
-    directory = state_directory(Path(state_dir))
-    try:
-        fd = os.open('postmortem.lock', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600,
-                     dir_fd=directory)
-    finally:
-        os.close(directory)
-    try:
-        private(os.fstat(fd), 0o600)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise Busy('postmortem filer busy') from exc
-        yield
-    finally:
-        os.close(fd)
+    return exclusive_lock(state_dir, 'postmortem.lock', Busy, 'postmortem filer busy')
 
 
 def _result_path(state_dir, source):

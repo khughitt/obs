@@ -3,8 +3,6 @@ drift.json (docs/drift.md). Reads the index read-only; never
 runs `index`; never runs from a harness hook."""
 
 from collections import Counter
-import fcntl
-import os
 from pathlib import Path
 import subprocess
 
@@ -14,7 +12,7 @@ from obs.drift import context_events
 from obs.drift import _detect
 from obs.index import db
 from obs.drift import _publish
-from obs.state import state_directory, write_private
+from obs.state import exclusive_lock, write_private
 from obs.drift import _series
 
 SCHEMA = 1
@@ -71,26 +69,10 @@ def _evaluate_index(state_dir, env, catalog_path, overrides, run_git, declaratio
         conn.close()
 
 
-def _lock(state_dir):
-    directory = state_directory(Path(state_dir))
-    try:
-        lock = os.open("drift.lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600,
-                       dir_fd=directory)
-    finally:
-        os.close(directory)
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError as error:
-        os.close(lock)
-        raise Busy("drift is already running") from error
-    return lock
-
-
 def run(state_dir, env, now, catalog_path=metric_catalog.METRICS, overrides=None,
         run_git=subprocess.run, *, declarations):
     state_dir = Path(state_dir)
-    lock = _lock(state_dir)
-    try:
+    with exclusive_lock(state_dir, "drift.lock", Busy, "drift is already running"):
         loaded, result = _evaluate_index(state_dir, env, catalog_path, overrides, run_git, declarations)
         state, cold = _publish.load_state(state_dir)
         episodes, resolved = [], []
@@ -103,8 +85,6 @@ def run(state_dir, env, now, catalog_path=metric_catalog.METRICS, overrides=None
                 "coverage": {**result["coverage"], "cold_start": cold}}
         write_private(state_dir, VIEW, view)
         return view
-    finally:
-        os.close(lock)
 
 
 def published_since(state_dir, since_ms):
