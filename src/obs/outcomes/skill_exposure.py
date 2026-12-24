@@ -27,7 +27,7 @@ MARK = b"flow-render "
 # Every rendered skill carries such a stamp. What precedes it names the skill: the directory
 # Claude Code's Skill tool prints, or the frontmatter a read of the file shows. Both end at a
 # line break, which a JSONL record escapes.
-SKILL = b"flow"
+FLOW_NAME = b"flow"
 NAMED = re.compile(rb'(?:Base directory for this skill: [^"\\]*/|name: )([\w.-]+) *(?=\\)')
 NAME_REACH = 2000   # bytes before a stamp that hold the frontmatter, its description included
 TIME_FIELDS = ("timestamp", "created_at")
@@ -72,7 +72,7 @@ def _flow_stamps(raw: bytes) -> tuple[set[bytes], bool]:
     digests, others = set(), False
     for stamped in STAMP.finditer(raw):
         names = NAMED.findall(raw, max(0, stamped.start() - NAME_REACH), stamped.start())
-        if names and names[-1] == SKILL:
+        if names and names[-1] == FLOW_NAME:
             digests.add(stamped.group(1))
         else:
             others = True
