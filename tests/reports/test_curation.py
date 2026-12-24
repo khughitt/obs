@@ -161,6 +161,7 @@ class Need(unittest.TestCase):
             with self.subTest(reason=reason):
                 self.assertGreater(score, 0)
                 self.assertLess(score, base)
+        self.assertEqual(self.score(project("a", code=(None, 200))), self.score(project("a", code=(None, 9000))))
         self.assertEqual(self.score(self.row(total_tasks=1000)) / base,
                          math.log1p(1000) / math.log1p(10))
 
