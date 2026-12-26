@@ -20,7 +20,6 @@ name = "band"
 prefix = "band"
 url = "https://github.com/khughitt/band"
 label = "Single- and multi-agent orchestration across harnesses"
-access = "private"
 
 [[members]]
 name = "familiar"
@@ -33,14 +32,12 @@ name = "flows"
 prefix = "flows"
 url = "https://github.com/khughitt/flows"
 label = "Task states, gates, evidence and the tools that judge them"
-access = "private"
 
 [[members]]
 name = "forge"
 prefix = "forge"
 url = "https://github.com/khughitt/forge"
 label = "Pet themes from picked images"
-access = "private"
 
 [[members]]
 name = "hq"
@@ -59,7 +56,6 @@ name = "obs"
 prefix = "obs"
 url = "https://github.com/khughitt/obs"
 label = "Execution evidence and historical analysis"
-access = "private"
 
 [[members]]
 name = "ops"
@@ -101,4 +97,3 @@ sections = ["Install", "Usage", "Configuration", "Layout", "Documentation", "Lic
 
 # Members follow the code organization guide.
 [code]
-
