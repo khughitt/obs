@@ -4,10 +4,12 @@ from collections import defaultdict
 import datetime as dt
 import os
 
+import ops_terminal as terminal
+
 from obs.dashboard import _cohorts, _terminal
 from obs.dashboard.health_view import COMPACTION_COLUMNS
 from obs.views import style as terminal_style
-from obs.views.table import clip_display, wrap_lines
+from obs.views.table import wrap_lines
 
 COLUMNS = ('turns','tokens','active','tool_err','interr','words')
 
@@ -41,7 +43,7 @@ def _markers(daily, markers):
     return strip
 
 
-def _graphs(health, height, width, color):
+def _graphs(health, height, width, painter):
     daily = health['daily']
     series = []
     for name,title,style in (('tokens','tokens/day',None),
@@ -70,7 +72,7 @@ def _graphs(health, height, width, color):
                 blocks.extend(_terminal.wrap(f"{daily[start]['day'][5:]} to {daily[end-1]['day'][5:]}",width))
             for label,rows,style in series:
                 blocks.extend(_terminal.wrap(label,width))
-                blocks.extend(terminal_style.paint(row[start:end],style,color) for row in rows)
+                blocks.extend(painter.paint(row[start:end],style) for row in rows)
             if stamp is not None:
                 blocks.extend(_terminal.wrap('changes',width))
                 blocks.append(stamp[start:end])
@@ -78,7 +80,7 @@ def _graphs(health, height, width, color):
     lines = []
     for label,rows,style in series:
         for i,row in enumerate(rows):
-            lines.append(f'{label if i==0 else "":>{label_width}}  '+terminal_style.paint(row,style,color))
+            lines.append(f'{label if i==0 else "":>{label_width}}  '+painter.paint(row,style))
     if markers is not None:
         lines.append(f'{"changes":>{label_width}}  '+_markers(daily,markers))
     return lines
@@ -101,8 +103,7 @@ def _count(value):
     return '–' if value is None else str(value)
 
 
-def render_health(payload, color, *, width=100, terminal_rows=None, graph_height=2,
-                  truecolor=False):
+def render_health(payload, depth, *, width=100, terminal_rows=None, graph_height=2):
     snap = payload['snapshot']
     if snap['status']!='ok':
         return 'snapshot: missing; run obs dashboard build'
@@ -115,9 +116,8 @@ def render_health(payload, color, *, width=100, terminal_rows=None, graph_height
     warning_title = ' · '.join(['obs', *warnings])
     description = f"last {health['window']} · typical session"
     title = warning_title+' · '+description
-    footer = f"obs · {clip_display(snap['host'],16)} · built {snap['age_ms']//60000} min ago{stale} · {index}"
+    footer = f"obs · {terminal.clip(snap['host'],16)} · built {snap['age_ms']//60000} min ago{stale} · {index}"
     content_width = max(1, width-4)
-    painter = terminal_style.Painter(truecolor=truecolor)
     prefix, intro = [], []
     if len(title)>width-6:
         if len(warning_title)<=width-6:
@@ -132,32 +132,32 @@ def render_health(payload, color, *, width=100, terminal_rows=None, graph_height
                            for line in _terminal.wrap(warning+(';' if i<len(warnings)-1 else ''),width)])
             intro = _terminal.wrap('obs · '+description,content_width)
 
-    def chrome(text, decorate):
-        return terminal_style.paint(text,terminal_style.CHROME,decorate)
+    def chrome(text, painter):
+        return painter.paint(text,terminal_style.CHROME)
 
-    def key(texts, decorate):
-        return [chrome(line,decorate) for text in texts for line in _terminal.wrap(text,content_width)]
+    def key(texts, painter):
+        return [chrome(line,painter) for text in texts for line in _terminal.wrap(text,content_width)]
 
     def missing(names):
         return [line for text in _missing(name for name in names if name in health['missing'])
                 for line in _terminal.wrap(text,content_width)]
 
-    def details(decorate):
-        paint = lambda text: chrome(text,decorate)
+    def details(painter):
+        paint = lambda text: chrome(text,painter)
         hooks = missing(['health_hooks'])
         if health['hooks'] is not None:
             hooks += _cohorts.table(health['hooks'],['blocked_share','hook_ms'],
-                                    ['blocked','ms/turn end'],content_width,decorate,painter,hooks=True)
+                                    ['blocked','ms/turn end'],content_width,painter,hooks=True)
         tail = _terminal.panel('hooks · turn-end samples',hooks,width,chrome=paint)
         trend = []
         if health['daily'] is not None:
-            trend += _graphs(health,graph_height,content_width,decorate)
-            trend += [_terminal.Rule(), *key(TREND_KEY,decorate)]
+            trend += _graphs(health,graph_height,content_width,painter)
+            trend += [_terminal.Rule(), *key(TREND_KEY,painter)]
         trend += missing(['health_daily','health_commits'])
         markers = health['markers'] if health['window']=='30d' else (health['markers'] or [])[-5:]
         if markers or 'health_markers' in health['missing']:
             trend.append(_terminal.Rule('recent changes · versions/instructions/configuration'))
-            trend += [clip_display(f"{m['day'][5:]} {m['text']}",content_width) for m in markers or []]
+            trend += [terminal.clip(f"{m['day'][5:]} {m['text']}",content_width) for m in markers or []]
             trend += missing(['health_markers'])
             if markers:
                 trend += _terminal.wrap('details: obs dashboard changes',content_width)
@@ -173,31 +173,31 @@ def render_health(payload, color, *, width=100, terminal_rows=None, graph_height
         tail += _terminal.panel('elsewhere',lines,width,footer=footer,chrome=paint)
         return tail
 
-    plain_tail = details(False)
+    plain_tail = details(terminal_style.PLAIN)
 
-    def compose(hidden, decorate=False):
+    def compose(hidden, painter=terminal_style.PLAIN):
         lines = intro + missing(['health_sessions'])
         if health['rows'] is not None:
             visible = [r for i,r in enumerate(health['rows']) if i not in hidden]
             names = [name for name in COLUMNS if name!='words' or
                      any(r['cells']['words']['value'] is not None for r in visible)]
             lines += _cohorts.table(visible,names,[name.replace('_',' ') for name in names],
-                                    content_width,decorate,painter)
+                                    content_width,painter)
             lines.append(_terminal.Rule('compaction incidence by session tree'))
             lines += _cohorts.table(visible,COMPACTION_COLUMNS,
                                     [name.removeprefix('compact_').replace('_',' ') for name in COMPACTION_COLUMNS],
-                                    content_width,decorate,painter)
+                                    content_width,painter)
             if hidden:
                 sessions = sum(health['rows'][i]['sessions'] for i in hidden)
                 lines += _terminal.wrap(f"other: {len(hidden)} cohort{'s' if len(hidden)!=1 else ''} · "
                                         f"{sessions} session{'s' if sessions!=1 else ''}",content_width)
-            lines += [_terminal.Rule(), *key(LEGEND,decorate)]
-        return (prefix + _terminal.panel(title,lines,width,chrome=lambda text: chrome(text,decorate))
-                + (details(True) if decorate else plain_tail))
+            lines += [_terminal.Rule(), *key(LEGEND,painter)]
+        return (prefix + _terminal.panel(title,lines,width,chrome=lambda text: chrome(text,painter))
+                + (details(painter) if painter.depth else plain_tail))
 
     def physical(lines):
         # Layout uses unstyled blocks; SGR never contributes terminal cells.
-        return sum(max(1,(_terminal.visible(line)+width-1)//width) for line in lines)
+        return sum(max(1,(terminal.display_width(line)+width-1)//width) for line in lines)
 
     full = compose(set())
     small = [i for i,r in enumerate(health['rows'] or []) if r['sessions']<5]
@@ -218,7 +218,7 @@ def render_health(payload, color, *, width=100, terminal_rows=None, graph_height
             else:
                 if physical(compose(all_small))<size:
                     hidden = all_small
-    return '\n'.join(compose(hidden,color))
+    return '\n'.join(compose(hidden,terminal_style.Painter(depth)))
 
 
 def _stale(table):

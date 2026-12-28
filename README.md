@@ -98,8 +98,8 @@ supply a second task workflow.
 ## License
 
 MIT; see [LICENSE](LICENSE). It also covers the material copied from the same
-author's other projects: the ops tools under `tools/`, the schemas
-under `vendor/`, and the hq and lore fixtures under `tests/fixtures/`.
+author's other projects: the ops tools under `tools/`, the ops terminal
+renderer and the schemas under `vendor/`, and the hq and lore fixtures under `tests/fixtures/`.
 
 ## Develop
 

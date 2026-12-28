@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # The harnesses this study's pilot samples and requires, fixed when the study was built;
 # Pi joined obs's public harnesses later (obs-5cff80) and is outside the study.
 STUDY_HARNESSES = ('claude-code', 'codex', 'agy')
-sys.path.insert(0, str(ROOT / 'src'))
+sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'vendor/ops')]
 
 from obs.harness import activity_runs
 from obs.evidence import followups

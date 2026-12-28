@@ -44,7 +44,7 @@ under `~/.local/bin`.
 ## Layout
 
 `bin/obs` runs the CLI (`src/obs/cli.py`) and `bin/session-logs` the session-logs
-reader. Both put `src/` on the path. The `src/obs/` package has one directory per
+reader. Both put `src/` and `vendor/ops/` on the path. The `src/obs/` package has one directory per
 subsystem (evidence, decoder, index, harness, work, environment, timing, views,
 spend, evals, outcomes, drift, cleanup, session_logs, pilots, reports, collect,
 postmortem, dashboard) beside the command modules in `src/obs/commands/`; each
@@ -59,7 +59,8 @@ directory (`tests/<subsystem>/test_<module or behaviour>.py`). Shared helpers li
 helpers from another, never a TestCase. `scripts/` holds obs's own scripts;
 `skills/obs/` holds the `/obs` quick-review skill, a procedure over the published views;
 `vendor/tasks/`, `vendor/lore/` and `vendor/flows/` hold schemas copied from the tasks, lore and flows
-repositories; `tools/` holds copies vendored from ops (`tools/README.md`); never edit a
+repositories, and `vendor/ops/` the terminal renderer and its cases, copied from one ops
+commit that `tests/views/test_ops_terminal.py` pins; `tools/` holds copies vendored from ops (`tools/README.md`); never edit a
 vendored copy. `docs/` holds current references; update the owning reference when
 its behavior changes. Put working designs, plans, briefs, handoffs and historical
 evidence in the private records directory reported by `tasks where`.

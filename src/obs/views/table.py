@@ -1,6 +1,6 @@
 """The plain table every report's rows render as."""
 
-import unicodedata
+import ops_terminal as terminal
 
 from obs.views import style
 
@@ -8,28 +8,18 @@ from obs.views import style
 DECIMALS = {'days_overdue': 1, 'days_unresolved': 1}
 
 
-def _char_width(char):
-    if unicodedata.category(char) in {"Mn", "Me", "Cf"}:
-        return 0
-    return 2 if unicodedata.east_asian_width(char) in {"W", "F"} else 1
-
-
-def display_width(text):
-    return sum(map(_char_width, text))
-
-
 def wrap_display(text, width):
-    """Break plain text on spaces, or split a long label at display-cell boundaries."""
+    """Break plain text on spaces, or split a long label between display groups. Each part
+    holds at least one group, even one wider than `width`."""
     text = text.rstrip()
     while text:
         used = 0
         end = 0
-        for char in text:
-            cells = _char_width(char)
+        for group, cells in terminal.display_groups(text):
             if end and used + cells > width:
                 break
             used += cells
-            end += 1
+            end += len(group)
         if end == len(text):
             yield text
             return
@@ -43,7 +33,7 @@ def wrap_display(text, width):
 
 def wrap_lines(lines, width):
     for line in lines:
-        if display_width(line) <= width:
+        if terminal.display_width(line) <= width:
             yield line
             continue
         indent = line[:len(line) - len(line.lstrip())]
@@ -51,7 +41,7 @@ def wrap_lines(lines, width):
         for word in line.split():
             if current.strip():
                 next_line = f"{current} {word}"
-                if display_width(next_line) <= width:
+                if terminal.display_width(next_line) <= width:
                     current = next_line
                 else:
                     yield current
@@ -59,17 +49,6 @@ def wrap_lines(lines, width):
             else:
                 current += word
         yield current
-
-
-def clip_display(text, width):
-    if display_width(text) <= width:
-        return text
-    used = 0
-    for index, char in enumerate(text):
-        used += _char_width(char)
-        if used >= width:
-            return text[:index].rstrip() + "…"
-    raise AssertionError("display width disagrees with cell counts")
 
 
 def table(rows, *, painter=None, cell_style=None, width=None, format_cell=None):
@@ -89,10 +68,10 @@ def table(rows, *, painter=None, cell_style=None, width=None, format_cell=None):
         return f'{item:.{DECIMALS.get(key, 2)}f}' if isinstance(item, float) else str(item)
 
     cells = [[value(key, row[key]) for key in keys] for row in rows]
-    widths = [max(display_width(key), *(display_width(row[i]) for row in cells)) for i, key in enumerate(keys)]
+    widths = [max(terminal.display_width(key), *(terminal.display_width(row[i]) for row in cells)) for i, key in enumerate(keys)]
     # A column is numeric when any row holds a number there, so its empty cells align too.
     numeric = {key for key in keys if any(isinstance(row[key], (int, float)) for row in rows)}
-    enabled = painter is not None and painter.enabled
+    enabled = painter is not None and painter.depth is not None
 
     def decoration(key, row):
         if not enabled:
@@ -100,7 +79,7 @@ def table(rows, *, painter=None, cell_style=None, width=None, format_cell=None):
         return style.CHROME if row[key] is None else cell_style(key, row) if cell_style else None
 
     def cell(text, size, right, sgr):
-        pad = " " * max(0, size - display_width(text))
+        pad = " " * max(0, size - terminal.display_width(text))
         painted = painter.paint(text, sgr) if enabled else text
         return pad + painted if right else painted + pad
 
@@ -115,7 +94,7 @@ def table(rows, *, painter=None, cell_style=None, width=None, format_cell=None):
             for key, value in zip(keys[1:], values[1:]):
                 label = f"{key}:"
                 sgr = decoration(key, row)
-                if display_width(label) + display_width(value) + 3 <= width:
+                if terminal.display_width(label) + terminal.display_width(value) + 3 <= width:
                     lines.append(f"  {label} " + cell(value, 0, False, sgr))
                 else:
                     lines.extend("  " + part for part in wrap_display(label, max(1, width - 2)))

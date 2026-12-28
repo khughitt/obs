@@ -65,9 +65,8 @@ def run(args, mode: str) -> int:
             payload = snapshot.summary(state_dir,out_dir,now,args.window)
             def text():
                 width,rows = render.terminal_size(sys.stdout)
-                return render.render_health(payload,style.color_enabled(sys.stdout,args.summary_color),
-                                            width=width,terminal_rows=rows,graph_height=args.graph_height,
-                                            truecolor=style.truecolor(os.environ))
+                return render.render_health(payload,args.summary_color,
+                                            width=width,terminal_rows=rows,graph_height=args.graph_height)
         elif command == "tasks":
             payload = snapshot.task_records(out_dir)
             text = lambda:render.render_tasks(payload,width=render.terminal_size(sys.stdout)[0])

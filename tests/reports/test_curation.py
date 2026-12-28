@@ -10,8 +10,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import ops_terminal as terminal
+
 from obs.reports import _curation_need, curation
-from obs.views import style, table
+from obs.views import style
 
 
 def run(project, key, mode, **extra):
@@ -96,7 +98,7 @@ class History(unittest.TestCase):
         self.assertRegex(curation.render(report(row)), r"(?m)^a .* 9d \(0\)")
 
     def test_backlog_colors_cells_on_a_clipped_scale_without_changing_text(self):
-        painter = style.Painter(True, True, projects={"a": ("#112233", 23)})
+        painter = style.Painter("truecolor", projects={"a": ("#112233", 23)})
         seen = []
         for count in (0, 1, 10, 50, 150, 200, 5000, None):
             with self.subTest(count=count):
@@ -104,25 +106,52 @@ class History(unittest.TestCase):
                 color = curation.render(value, width=80, painter=painter)
                 cell = f"never ({'?' if count is None else count})"
                 sgr = None if count is None else painter.heat(_curation_need.backlog(count))
-                self.assertIn(style.paint(cell, sgr, True) + "  ", color)
-                self.assertIn(style.paint("a", painter.project("a"), True), color)
+                self.assertIn(painter.paint(cell, sgr) + "  ", color)
+                self.assertIn(painter.paint("a", painter.project("a")), color)
                 self.assertEqual(re.sub(r"\x1b\[[0-9;]*m", "", color), curation.render(value, width=80))
                 seen.append(sgr)
         self.assertEqual(len(set(seen[:6])), 6)
         self.assertEqual(seen[5], seen[6])
 
-    def test_scaled_names_keep_columns_and_give_way_when_too_wide(self):
+    def test_scaled_names_and_their_data_share_one_centred_line(self):
+        value = report(dict(project("big", code=(None, 7)), total_tasks=1000),
+                       dict(project("tiny", code=(None, 1234)), total_tasks=1))
+        tall = curation.render(value, width=60, painter=style.Painter("256", sizing=True))
+        header, *body = tall.split("\n")
+        # Each project reserves its second row, draws from the first and leaves on the second.
+        self.assertEqual(len(body), 6)
+        self.assertEqual((body[0], body[2], body[3], body[5]), ("", "", "", ""))
+        drawn = [re.sub(r"\x1b\[[0-9;]*m", "", body[i]).removeprefix("\x1b[1A") for i in (1, 4)]
+        self.assertTrue(drawn[0].startswith("\x1b]66;s=2;big\x07"), ascii(drawn[0]))
+        self.assertTrue(drawn[1].startswith("\x1b]66;s=2:n=3:d=5:w=3:v=2;tiny\x07"), ascii(drawn[1]))
+        self.assertIn(";never    (7)\x07", drawn[0])
+        self.assertIn(";never (1234)\x07", drawn[1])
+        plain_header = re.sub(r"\x1b\[[0-9;]*m", "", header)
+        for line in drawn:
+            # Everything after the full-size or fractional name is centred, never on one row.
+            self.assertNotIn(":v=1", line)
+            starts, at, used = [], 0, 0
+            for run in re.finditer(r"( *)\x1b\]66;s=2(?::n=\d:d=\d:w=(\d):v=2)?;([^\x07]*)\x07", line):
+                self.assertEqual(run.start(), at)
+                at, used = run.end(), used + len(run[1])
+                if run[1] or not starts:
+                    starts.append(used)
+                used += 2 * (int(run[2]) if run[2] else len(run[3]))
+            self.assertEqual(line[at:], "")
+            self.assertEqual(starts, [plain_header.index(title) for title in ("Project", "Code", "Tasks", "Docs")])
+            self.assertLessEqual(used, 60)
+
+    def test_scaled_rows_give_way_when_too_wide(self):
         value = report(dict(project("big"), total_tasks=1000), dict(project("tiny"), total_tasks=1))
-        plain = style.Painter(True)
-        tall = curation.render(value, width=60, painter=style.Painter(True, sizing=True))
-        self.assertEqual(tall.count("\x1b[2A"), 2)
-        self.assertIn("\x1b[2A\x1b]66;s=2;big\x07\x1b[1B  ", tall)
-        self.assertIn("\x1b]66;s=2:n=3:d=5:w=3:v=1;tiny\x07", tall)
-        # Each row's last line starts its first cell in the column after the widest name.
-        self.assertEqual({len(line.split("\x1b[1B")[1].split("\x1b[")[0]) + cells
-                          for line, cells in zip(tall.split("\n")[3::3], (6, 6))}, {len("Project") + 2})
-        narrow = curation.render(value, width=20, painter=style.Painter(True, sizing=True))
-        self.assertEqual(narrow, curation.render(value, width=20, painter=plain))
+        plain, sized = style.Painter("256"), style.Painter("256", sizing=True)
+        fits = [width for width in range(10, 80)
+                if curation.render(value, width=width, painter=sized) != curation.render(value, width=width, painter=plain)]
+        full = curation.render(value, width=80, painter=sized)
+        header = re.sub(r"\x1b\[[0-9;]*m", "", full.split("\n")[0])
+        self.assertEqual(fits, list(range(fits[0], 80)))
+        # The last column's cells end past its short heading.
+        self.assertGreaterEqual(fits[0], len(header))
+        self.assertEqual({curation.render(value, width=width, painter=sized) for width in fits}, {full})
 
     def test_cut_report_says_how_many_projects_it_left_out(self):
         self.assertTrue(curation.render(dict(report(project("a")), omitted=4)).endswith("\n1 of 5 projects"))
@@ -132,7 +161,7 @@ class History(unittest.TestCase):
     def test_narrow_terminal_labels_each_reading(self):
         value = dict(report(project("a", code=(None, 1234)), project("b")), warnings=["registry warning " * 4])
         text = curation.render(value, width=24)
-        self.assertTrue(all(table.display_width(line) <= 24 for line in text.splitlines()), text)
+        self.assertTrue(all(terminal.display_width(line) <= 24 for line in text.splitlines()), text)
         self.assertIn("  Code: never (1234)", text)
 
 
