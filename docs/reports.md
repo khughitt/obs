@@ -115,14 +115,15 @@ Color marks the backlog on one continuous scale, from gray at 0 through yellow
 near 50 to red at 200 and above. The scale is logarithmic and fixed, so one huge
 count does not wash out the others and a count keeps its color between runs. Ops
 [CLI conventions](https://github.com/khughitt/ops/blob/main/docs/cli-conventions.md)
-own the scale. An unknown count stays plain.
+own the scale. With 256 colors each step takes the nearest entry that keeps 3:1
+contrast on dark and white backgrounds. An unknown count stays plain.
 
 In a kitty terminal, project names are scaled by their number of tasks against
-the largest project shown, as in `tasks projects`. Names keep their normal size
-in tmux, when output is piped, or when the table would not fit.
-`OBS_TEXT_SIZING=never` turns this off. `always` skips the terminal check but
-still needs color. Pretty output fails with exit 1 on any value other than
-`auto`, `always` or `never`. JSON ignores the setting.
+the largest project shown, as in `tasks projects`. Each row's data is centred on
+its name's line. Names keep their normal size in tmux, when output is piped, or
+when the table would not fit. `OBS_TEXT_SIZING=never` turns this off. `always`
+skips the terminal check but still needs color. Pretty output fails with exit 1
+on any value other than `auto`, `always` or `never`. JSON ignores the setting.
 
 ### Rank and narrow
 

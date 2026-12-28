@@ -60,13 +60,11 @@ def project_colors(env):
 
 def report_painter(args, env, stream):
     """Pretty report styling under the resolved color mode; JSON never reaches here."""
-    enabled = style.color_enabled(stream,args.report_color)
-    sizing = args.view == "curation" and style.text_sizing(env, stream, enabled=enabled)
-    if not enabled:
+    sizing = args.view == "curation" and style.text_sizing(env, stream, args.report_color)
+    if args.report_color is None:
         return style.PLAIN
     projects = args.view == "curation" or args.project is not None
-    return style.Painter(enabled=True, truecolor=style.truecolor(env), sizing=sizing,
-                         projects=project_colors(env) if projects else {})
+    return style.Painter(args.report_color, sizing=sizing, projects=project_colors(env) if projects else {})
 
 
 def lore_roots(env):

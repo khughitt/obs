@@ -427,12 +427,12 @@ def main() -> int:
     if args.command == "report" and args.view in ("usage-trend", "curation"):
         try:
             default = "auto" if args.view == "curation" else "never"
-            args.report_color = style.resolve_color(args.color, os.environ, default=default)
+            args.report_color = style.color_depth(args.color, os.environ, sys.stdout, default=default)
         except ValueError as error:
             parser.error(str(error))
     if args.command == "dashboard" and args.dashboard_command == "summary":
         try:
-            args.summary_color = style.resolve_color(args.color,os.environ)
+            args.summary_color = style.color_depth(args.color,os.environ,sys.stdout)
         except ValueError as error:
             parser.error(str(error))
         if args.graph_height is not None and mode == "json":

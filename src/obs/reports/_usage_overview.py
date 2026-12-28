@@ -3,9 +3,11 @@ import collections
 import datetime as dt
 from zoneinfo import ZoneInfo
 
+import ops_terminal as terminal
+
 from obs.harness.stores import HARNESSES, LABELS
 from obs.views import style
-from obs.views.table import display_width, wrap_display
+from obs.views.table import wrap_display
 
 
 _METRICS=(('start_context','Start context','tok','start'),
@@ -187,7 +189,7 @@ def _wrap(lines, width, painter):
 def _pack(fields, width):
     line = ''
     for field in (field for field in fields if field):
-        if line and display_width(f'{line} {field}') > width:
+        if line and terminal.display_width(f'{line} {field}') > width:
             yield line
             line = field
         else:
@@ -265,7 +267,7 @@ def render(payload, *, width, painter=style.PLAIN):
                 (f'{label}:', raw, inline_change, f'| obs/adj {counts}', f'| Unr {share}'), width))
             narrow_lines.extend(_pack(
                 (missing, f'med {med_change}', f'adj {adj_change}', f'top {top_share}'), width))
-        widths=[max(display_width(h),*(display_width(r[i]) for r in table_rows))
+        widths=[max(terminal.display_width(h),*(terminal.display_width(r[i]) for r in table_rows))
                 for i,h in enumerate(_HEADERS)]
         if sum(widths) + len(widths) - 1 <= width:
             fmt=lambda r:f'{r[0]:{widths[0]}} '+' '.join(f'{r[i]:>{widths[i]}}' for i in range(1,len(_HEADERS)))

@@ -29,9 +29,9 @@ git := "git --no-literal-pathspecs"
 
 tt := "python3 tools/tt"
 # No affected-only selection: fast and full are the same run.
-test_cmd := "PYTHONPATH=src python3 -m unittest discover -s tests ${OBS_TEST_VERBOSE:+-v} 2>&1"
+test_cmd := "PYTHONPATH=src:vendor/ops python3 -m unittest discover -s tests ${OBS_TEST_VERBOSE:+-v} 2>&1"
 fast_cmd := test_cmd
-one_cmd := "PYTHONPATH=src:tests python3 -m unittest"
+one_cmd := "PYTHONPATH=src:tests:vendor/ops python3 -m unittest"
 
 setup:
     {{tt}} setup -- just _setup
@@ -101,7 +101,7 @@ vendor-session-logs hq:
     (dest / "SOURCE.json").write_text(json.dumps({"hq_commit": commit, "files": hashes}, indent=2) + "\n")
     print(f"vendored {len(hashes)} files from hq {commit}")
 
-# One module, class or test, named from tests/ (src/ and tests/ on the path):
+# One module, class or test, named from tests/ (src/, tests/ and vendor/ops/ on the path):
 # just test-one collect.test_pipeline.IndexLockTests
 test-one +args:
     {{tt}} test-one -- sh -c '{{one_cmd}} "$@" 2>&1' test-one "$@"

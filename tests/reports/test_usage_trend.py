@@ -562,14 +562,14 @@ class FullPresentation(unittest.TestCase):
 
     def test_expanded_narrow_header_and_small_deltas(self):
         import copy
-        from obs.views.table import display_width
+        from ops_terminal import display_width
 
         observed = (0.001, -0.001, 0.0)
         change = self.payload['changes'][0]
         keys = ('mean_change_pct', 'median_change_pct', 'adjusted_mean_change_pct')
         change.update(zip(keys, observed))
         before = copy.deepcopy(self.payload)
-        painter = style.Painter(enabled=True, projects={'a': ('#112233', 23)})
+        painter = style.Painter('256', projects={'a': ('#112233', 23)})
         plain = usage_trend.render(self.payload, width=28)
         painted = usage_trend.render(self.payload, width=28, painter=painter)
         for indication in ('+<0.1%', '−<0.1%', '+0.0%'):
@@ -579,7 +579,7 @@ class FullPresentation(unittest.TestCase):
         self.assertEqual(self.payload, before)
 
     def test_color_is_decoration_over_identical_plain_layout(self):
-        painter=style.Painter(enabled=True,projects={'a':('#112233',23)})
+        painter=style.Painter('256',projects={'a':('#112233',23)})
         plain=usage_trend.render(self.payload)
         painted=usage_trend.render(self.payload,painter=painter)
         self.assertEqual(SGR.sub('',painted),plain)

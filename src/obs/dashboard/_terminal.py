@@ -1,21 +1,18 @@
 """Unstyled terminal text blocks, laid out before per-line decoration."""
 
 import math
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from obs.views.table import display_width, wrap_display
+import ops_terminal as terminal
+
+from obs.views.table import wrap_display
 
 SPARK = '▁▂▃▄▅▆▇█'
 
 
 def wrap(text: str, width: int) -> list[str]:
     return list(wrap_display(text.translate(str.maketrans('\t\n\r', '   ')), width)) or ['']
-
-
-def visible(text: str) -> int:
-    return display_width(re.sub(r'\x1b\[[0-9;]*m', '', text))
 
 
 @dataclass(frozen=True)
@@ -28,15 +25,15 @@ def panel(title: str | None, body: list[str | Rule], width: int, *,
     content_width = max(1, width - 4)
 
     def fits(label):
-        return label is not None and visible(label) <= width - 6
+        return label is not None and terminal.display_width(label) <= width - 6
 
     def border(left, right, label=None):
         if fits(label):
-            return chrome(left+'─ ') + label + chrome(' '+'─'*(width-visible(label)-5)+right)
+            return chrome(left+'─ ') + label + chrome(' '+'─'*(width-terminal.display_width(label)-5)+right)
         return chrome(left+'─'*max(0, width-2)+right)
 
     def content(line):
-        padding = content_width - visible(line)
+        padding = content_width - terminal.display_width(line)
         return chrome('│ ') + line + (chrome(' '*padding+' │') if padding >= 0 else '')
 
     lines = [border('╭', '╮', title)]

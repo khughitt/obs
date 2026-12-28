@@ -311,7 +311,8 @@ def worker(tree, state, now_ms, days, mode, store=None, save_store=None):
             raise ValueError(f"{name} is already imported; the worker must import {tree.name}'s "
                              f"code, not another tree's")
     era = layout(tree)
-    sys.path.insert(0, str(tree / "src") if era == "package" else str(tree))
+    # A tree from before vendor/ops/ imports nothing from it.
+    sys.path[:0] = [str(tree / "src"), str(tree / "vendor/ops")] if era == "package" else [str(tree)]
     if era == "package":
         import obs.dashboard.snapshot as dashboard_module
         import obs.index.db as index_module

@@ -14,6 +14,8 @@ import re
 import shutil
 import subprocess
 
+import ops_terminal as terminal
+
 from obs.reports import _curation_need
 from obs.views import style, table
 from obs.work import task_records
@@ -468,17 +470,22 @@ def _cell(item, count, as_of):
     return age, f'({"?" if count is None else count})'
 
 
-_PAD = "\u00a0"
-
-
-def _tall(text, names):
-    """Give each body row the rows its scaled name covers, with the rest on the last one.
-    Rows are reserved before drawing, so a row at the bottom of the screen scrolls first."""
-    header, *body = text.split("\n")
-    rows = style.PROJECT_ROWS
-    return "\n".join([header, *(
-        "\n" * rows + f"\x1b[{rows}A{name}\x1b[{rows - 1}B{line[cells:]}"
-        for line, (name, cells) in zip(body, names, strict=True))])
+def _tall(rows, names, cell_style, painter, width):
+    """Two terminal rows per project, its scaled name and its data centred on one line, or
+    None when the columns do not fit. A block two rows tall needs its second row to exist first."""
+    columns = ["Project", *COLUMNS]
+    drawn = [[name, *(terminal.beside_scaled(row[column]) for column in COLUMNS)]
+             for row, name in zip(rows, names, strict=True)]
+    sizes = [max(len(column), *(cells[i][1] for cells in drawn)) for i, column in enumerate(columns)]
+    if sum(sizes) + 2 * (len(sizes) - 1) > width:
+        return None
+    lines = ["  ".join(painter.paint(column, style.CHROME) + " " * (size - len(column))
+                       for column, size in zip(columns, sizes)).rstrip()]
+    for row, cells in zip(rows, drawn):
+        line = "  ".join(painter.paint(text, cell_style(column, row)) + " " * (size - used)
+                         for column, (text, used), size in zip(columns, cells, sizes)).rstrip()
+        lines.append(f"\n\x1b[1A{line}\n")
+    return "\n".join(lines)
 
 
 def render(report, *, width=None, painter=style.PLAIN):
@@ -516,14 +523,9 @@ def render(report, *, width=None, painter=style.PLAIN):
     text = table.table(rows, painter=painter, cell_style=cell_style, width=width)
     if painter.sizing and rows:
         largest = max(project["total_tasks"] or 0 for project in projects)
-        names = [painter.sized_project(project["project"], project["total_tasks"] or 0, largest)
+        names = [terminal.scaled_name(project["project"], project["total_tasks"] or 0, largest)
                  for project in projects]
-        # Pad each name to its scaled width. A table too wide for that keeps normal names.
-        held = [dict(row, Project=row["Project"].ljust(cells, _PAD)) for row, (_, cells) in zip(rows, names)]
-        scaled = table.table(held, painter=painter, width=width, cell_style=lambda key, row: (
-            None if key == "Project" else colors.get((row["Project"].rstrip(_PAD), key))))
-        if len(scaled.split("\n")) == len(rows) + 1:
-            text = _tall(scaled, names)
+        text = _tall(rows, names, cell_style, painter, width) or text
     lines = [part for warning in warnings
              for part in table.wrap_display("Warning  " + " ".join(warning.split()), width)]
     if report.get("omitted"):

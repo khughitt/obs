@@ -10,7 +10,7 @@ from support.usage_trend_fixture import overview_payload
 
 SGR=re.compile(r'\x1b\[[0-9;]*m')
 LONG='p'*90
-PAINT=style.Painter(enabled=True,truecolor=True,
+PAINT=style.Painter('truecolor',
                     projects={'obs':('#9e83eb',141),LONG:('#112233',23)})
 
 
@@ -354,12 +354,12 @@ class ColoredOverview(unittest.TestCase):
         p=self.payload(LONG)
         for width in (60,80):
             for painter in (style.PLAIN,PAINT):
-                with self.subTest(width=width,painted=painter.enabled):
+                with self.subTest(width=width,depth=painter.depth):
                     text=usage_trend.render(p,compact=True,width=width,painter=painter)
                     lines=SGR.sub('',text).splitlines()
                     self.assertTrue(all(len(line)<=width for line in lines),lines[:3])
                     self.assertIn(LONG,''.join(lines))
-                    if painter.enabled:
+                    if painter.depth:
                         self.assertGreaterEqual(text.count('\x1b[38;2;17;34;51m'),2)
 
     def test_control_whitespace_in_a_selection_keeps_offsets(self):

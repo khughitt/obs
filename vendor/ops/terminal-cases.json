@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "width": [
+    ["", 0], ["abc", 3], ["cafe\u0301", 4], ["\u20dd", 0],
+    ["\u754c\uff21", 4], ["a\u200db", 2], ["a\u200bb", 2],
+    ["\u001b[1;31m\u754c\u001b[0m", 2], ["\u001b[38:5:7mX\u001b[m", 1],
+    ["\u26a0", 1], ["\u26a0\ufe0f", 2], ["A\ufe0f", 1], ["1\ufe0f\u20e3", 2],
+    ["\u261d", 2], ["\u26f9", 2], ["\u270c", 2], ["\u270d", 2],
+    ["\ud83c\udfcb", 2], ["\ud83c\udfcc", 2], ["\ud83d\udd74", 2],
+    ["\ud83d\udd75", 2], ["\ud83d\udd90", 2], ["\u261d\ufe0e", 1],
+    ["\u231a\ufe0e", 1], ["\ud83d\ude42\ufe0e", 1], ["\ud83d\udc4b\ufe0e", 1],
+    ["\u26bd\ufe0e", 1], ["\u754c\ufe0e", 2],
+    ["\u2764\u200d\ud83d\udd25", 1], ["\u2764\u200d\ud83e\ude79", 1],
+    ["\ud83c\udff3\u200d\ud83c\udf08", 1], ["\u26d3\u200d\ud83d\udca5", 1],
+    ["\u2764\ufe0f\u200d\ud83d\udd25", 2], ["\ud83d\ude42\u200d\u2194\ufe0f", 2],
+    ["\ud83d\udc69\ud83c\udffd\u200d\ud83d\udcbb", 2],
+    ["1\u200d2", 2], ["1\ufe0f\u200d2\ufe0f", 4], ["\u754c\u200d\u754c", 4],
+    ["\ud83c\uddfa", 2], ["\ud83c\uddfa\ud83c\uddf8", 2],
+    ["\ud83c\uddfa\ud83c\uddf8\ud83c\udde8", 4],
+    ["\ud83c\uddfa\ud83c\uddf8\ud83c\udde8\ud83c\udde6", 4]
+  ],
+  "clip": [
+    ["abc", 0, ""], ["abc", 1, "\u2026"], ["abc", 3, "abc"],
+    ["a\u0301bc", 2, "a\u0301\u2026"], ["\u754cxy", 2, "\u2026"],
+    ["\ud83c\uddfa\ud83c\uddf8xy", 3, "\ud83c\uddfa\ud83c\uddf8\u2026"],
+    ["\ud83d\udc69\ud83c\udffd\u200d\ud83d\udcbbxy", 3, "\ud83d\udc69\ud83c\udffd\u200d\ud83d\udcbb\u2026"]
+  ],
+  "color_depth": [
+    [null, null, "never", true, {}, null],
+    [null, null, "auto", true, {}, "256"],
+    [null, "auto", "never", false, {}, null],
+    [null, "always", "never", false, {"NO_COLOR":""}, "256"],
+    [null, "always", "auto", true, {"NO_COLOR":"0"}, null],
+    ["auto", "always", "never", false, {}, null],
+    ["auto", "never", "never", true, {"NO_COLOR":"1"}, null],
+    ["auto", "never", "never", true, {"COLORTERM":"24bit"}, "truecolor"],
+    ["always", "never", "never", false, {"NO_COLOR":"0","COLORTERM":"truecolor"}, "truecolor"],
+    ["never", "always", "auto", true, {}, null]
+  ],
+  "xterm_index": [
+    [[128,128,128],244], [[170,137,64],136], [[195,124,0],136],
+    [[196,124,0],136], [[200,118,0],166], [[202,115,0],166], [[219,66,65],167]
+  ],
+  "foreground": [
+    ["256",[219,66,65],160,"38;5;160"],
+    ["256",[219,66,65],0,"38;5;0"],
+    ["256",[219,66,65],null,"38;5;167"],
+    ["truecolor",[219,66,65],160,"38;2;219;66;65"],
+    [null,[219,66,65],160,""]
+  ],
+  "text_sizing": [
+    ["always",null,true,{"TERM":"xterm-kitty"},false],
+    ["always","256",false,{"TMUX":"yes"},true],
+    ["never","256",true,{"TERM":"xterm-kitty"},false],
+    ["auto","truecolor",true,{"TERM":"xterm-kitty"},true],
+    ["auto",null,true,{"TERM":"xterm-kitty"},false],
+    ["auto","256",true,{"TERM":"xterm-kitty","TMUX":"yes"},false],
+    ["auto","256",false,{"TERM":"xterm-kitty"},false],
+    ["auto","256",true,{"TERM":"xterm"},false]
+  ],
+  "scaled_name": [
+    ["ops",0,0,"\u001b]66;s=2;ops\u0007",6],
+    ["ops",2,1000,"\u001b]66;s=2:n=3:d=5:w=2:v=2;ops\u0007",4],
+    ["ops",3,1000,"\u001b]66;s=2:n=2:d=3:w=2:v=2;ops\u0007",4],
+    ["ops",14,1000,"\u001b]66;s=2:n=2:d=3:w=2:v=2;ops\u0007",4],
+    ["ops",15,1000,"\u001b]66;s=2:n=3:d=4:w=3:v=2;ops\u0007",6],
+    ["ops",62,1000,"\u001b]66;s=2:n=3:d=4:w=3:v=2;ops\u0007",6],
+    ["ops",63,1000,"\u001b]66;s=2:n=5:d=6:w=3:v=2;ops\u0007",6],
+    ["ops",250,1000,"\u001b]66;s=2:n=5:d=6:w=3:v=2;ops\u0007",6],
+    ["ops",251,1000,"\u001b]66;s=2;ops\u0007",6],
+    ["abcdefghijkl",0,1,"\u001b]66;s=2:n=3:d=5:w=7:v=2;abcdefghijk\u0007\u001b]66;s=2:n=3:d=5:w=1:v=2;l\u0007",16]
+  ],
+  "beside_scaled": [
+    ["",false,"",0],
+    ["abc",false,"\u001b]66;s=2:n=1:d=2:w=2:v=2;abc \u0007",4],
+    ["123",true,"\u001b]66;s=2:n=1:d=2:w=2:v=2; 123\u0007",4],
+    ["abcdefghijklmno",false,"\u001b]66;s=2:n=1:d=2:w=7:v=2;abcdefghijklmn\u0007\u001b]66;s=2:n=1:d=2:w=1:v=2;o \u0007",16],
+    ["a\u754cb",false,"\u001b]66;s=2:n=1:d=2:w=1:v=2;a \u0007\u001b]66;s=2:n=1:d=2:w=1:v=2;\u754c\u0007\u001b]66;s=2:n=1:d=2:w=1:v=2;b \u0007",6]
+  ],
+  "beside_groups": [
+    ["\ud83c\uddfa\ud83c\uddf8",false,"\u001b]66;s=2:n=1:d=2:w=1:v=2;\ud83c\uddfa\ud83c\uddf8\u0007",2],
+    ["a\ud83d\ude42\ufe0e",true,"\u001b]66;s=2:n=1:d=2:w=1:v=2; a\u0007\u001b]66;s=2:n=1:d=2:w=1:v=2; \ud83d\ude42\ufe0e\u0007",4],
+    ["e\u0301\u26a0\ufe0f",false,"\u001b]66;s=2:n=1:d=2:w=1:v=2;e\u0301 \u0007\u001b]66;s=2:n=1:d=2:w=1:v=2;\u26a0\ufe0f\u0007",4]
+  ]
+}

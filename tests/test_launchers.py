@@ -44,9 +44,16 @@ class Launchers(unittest.TestCase):
         self.assertEqual(done.returncode, 2, done.stderr)
         self.assertTrue(done.stderr.startswith("usage: session-logs"), done.stderr[:80])
 
+    def test_scripts_that_import_the_renderer_find_the_copy(self):
+        for name in ("health_calibration.py", "postmortem_calibrate.py"):
+            with self.subTest(name=name):
+                done = self.run_it([sys.executable, "-B", str(ROOT / "scripts" / name), "--help"])
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertTrue(done.stdout.startswith(f"usage: {name}"), done.stdout[:80])
+
     def test_python_m_obs(self):
         done = self.run_it([sys.executable, "-m", "obs", "--help"], cwd=ROOT,
-                           env={**self.env, "PYTHONPATH": "src"})
+                           env={**self.env, "PYTHONPATH": "src:vendor/ops"})
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertTrue(done.stdout.startswith("usage: obs "), done.stdout[:80])
 

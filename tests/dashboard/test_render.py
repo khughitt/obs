@@ -6,13 +6,14 @@ import unittest
 from unittest.mock import patch
 
 from obs.dashboard import health_view, render
+from obs.views import style
 from dashboard.test_health_view import fixture as health_fixture
 from support.health_render import payload, unboxed
 
 
 class Render(unittest.TestCase):
     def test_four_panels_in_order_without_blank_lines(self):
-        text=render.render_health(payload(),False)
+        text=render.render_health(payload(),None)
         self.assertIn('2 elapsed deferrals', text)
         tops=[line for line in text.splitlines() if line.startswith('╭')]
         self.assertEqual(len(tops),4)
@@ -23,7 +24,7 @@ class Render(unittest.TestCase):
         self.assertTrue(text.splitlines()[-1].startswith('╰─ obs · fixture · built 12 min ago'))
 
     def test_footer_moves_below_its_border_when_it_does_not_fit(self):
-        lines=render.render_health(payload(),False,width=40).splitlines()
+        lines=render.render_health(payload(),None,width=40).splitlines()
         last=max(i for i,line in enumerate(lines) if line.startswith('╰'))
         self.assertEqual(lines[last],'╰'+'─'*38+'╯')
         self.assertEqual(' '.join(lines[last+1:]),'obs · fixture · built 12 min ago · index 13 min old')
@@ -31,7 +32,7 @@ class Render(unittest.TestCase):
 
     def test_keys_sit_below_a_divider(self):
         p=self.small_cohorts([4,3,3])
-        lines=render.render_health(p,False).splitlines()
+        lines=render.render_health(p,None).splitlines()
         key=next(i for i,line in enumerate(lines) if 'medians:' in line)
         self.assertTrue(lines[key-1].startswith('├'))
         self.assertTrue(any('other:' in line for line in lines[:key-1]))
@@ -43,7 +44,7 @@ class Render(unittest.TestCase):
         p=payload();p['snapshot'].update(stale=True,index_age_ms=None)
         for width in [100,45,24,20]:
             with self.subTest(width=width):
-                lines=render.render_health(p,False,width=width).splitlines()
+                lines=render.render_health(p,None,width=width).splitlines()
                 if width==100:
                     self.assertIn('STALE',lines[0]);self.assertIn('index age unknown',lines[0])
                 elif width==45:
@@ -52,13 +53,13 @@ class Render(unittest.TestCase):
                 elif width==24:self.assertEqual(lines[0],'STALE; index age unknown')
                 else:self.assertEqual(lines[:2],['STALE;','index age unknown'])
         p['snapshot']['index_age_ms']=0
-        self.assertTrue(render.render_health(p,False,width=30).startswith('╭─ obs · STALE ─'))
-        self.assertEqual(render.render_health(p,False,width=14).splitlines()[0],'STALE')
+        self.assertTrue(render.render_health(p,None,width=30).startswith('╭─ obs · STALE ─'))
+        self.assertEqual(render.render_health(p,None,width=14).splitlines()[0],'STALE')
 
     def test_each_panel_names_its_own_missing_table(self):
         p=payload();p['health'].update(rows=None,hooks=None,daily=None,markers=None,trend_markers=None,
             commits=None,missing=['health_sessions','health_hooks','health_daily','health_markers','health_commits'])
-        text=render.render_health(p,False)
+        text=render.render_health(p,None)
         panels=text.split('╭')[1:]
         self.assertEqual(len(panels),4)
         for table,index in [('health_sessions',0),('health_hooks',1),('health_daily',2),
@@ -68,11 +69,11 @@ class Render(unittest.TestCase):
 
     def test_words_column_hides_until_a_reading_exists(self):
         p=payload();before=deepcopy(p)
-        text=render.render_health(p,False,width=180)
+        text=render.render_health(p,None,width=180)
         self.assertNotIn('words',text)
         self.assertEqual(p,before)
         p['health']['rows'][0]['cells']['words']['value']=42
-        text=render.render_health(p,False,width=180)
+        text=render.render_health(p,None,width=180)
         self.assertIn('words',text)
         self.assertIn('42',next(l for l in unboxed(text) if l.startswith('claude-code')))
 
@@ -82,8 +83,8 @@ class Render(unittest.TestCase):
             for cell in row['cells'].values():cell['normal']=cell['value']
         for width in [100,180]:
             with self.subTest(width=width):
-                colored=render.render_health(p,True,width=width)
-                self.assertEqual(re.sub(r'\x1b\[[0-9;]*m','',colored),render.render_health(p,False,width=width))
+                colored=render.render_health(p,'256',width=width)
+                self.assertEqual(re.sub(r'\x1b\[[0-9;]*m','',colored),render.render_health(p,None,width=width))
                 self.assertIn('\x1b[2m╭',colored)
 
     def test_narrow_two_line_colour_strips_to_plain_with_blank_final_comparison(self):
@@ -121,8 +122,8 @@ class Render(unittest.TestCase):
         seen_two_line = {'session': False, 'compaction': False, 'hooks': False}
         for width in (50, 60, 66, 70, 71):
             with self.subTest(width=width):
-                plain = render.render_health(p, False, width=width)
-                colored = render.render_health(p, True, width=width)
+                plain = render.render_health(p, None, width=width)
+                colored = render.render_health(p, '256', width=width)
                 self.assertIn('opus-5-5', plain)
                 self.assertIn('fable-5-2', plain)
                 if '│     turns  ' in plain:
@@ -156,24 +157,24 @@ class Render(unittest.TestCase):
         self.assertEqual(seen_two_line, {'session': True, 'compaction': True, 'hooks': True})
 
     def test_narrow_panel_keeps_its_right_border_and_all_graph_days(self):
-        text=render.render_health(payload(),False,width=45)
+        text=render.render_health(payload(),None,width=45)
         self.assertIn('229k',text)
         content=[line for line in text.splitlines() if line.startswith('│ ')]
         self.assertTrue(content)
         self.assertTrue(all(line.endswith('│') and len(line)==45 for line in content))
-        graph = render._graphs(payload()['health'], 2, 36, False)
+        graph = render._graphs(payload()['health'], 2, 36, style.PLAIN)
         self.assertTrue(any(len(line)==30 for line in graph))
 
     def test_wide_marker_cells_and_graph_lines_count_toward_the_fold(self):
-        from obs.views.table import display_width
+        from ops_terminal import display_width
 
         p = self.small_cohorts([3,3,3])
         p['health']['markers'] = [{'day':'2026-09-25','text':'漢'*42}]
         width = 40
-        full = render.render_health(p,False,width=width)
+        full = render.render_health(p,None,width=width)
         height = len(full.splitlines())
-        self.assertNotIn('other:', render.render_health(p,False,width=width,terminal_rows=height+1))
-        narrow = render.render_health(p,False,width=width,terminal_rows=height)
+        self.assertNotIn('other:', render.render_health(p,None,width=width,terminal_rows=height+1))
+        narrow = render.render_health(p,None,width=width,terminal_rows=height)
         self.assertIn('other:', narrow)
         self.assertIn('recorded zero', narrow)
         self.assertIn('漢', narrow)
@@ -183,14 +184,14 @@ class Render(unittest.TestCase):
     def test_viewport_folding_counts_borders_and_two_line_cohorts(self):
         p=self.small_cohorts([3,3,3])
         for row in p['health']['rows']:row['model']='long-model-name-for-two-line-layout'
-        full=render.render_health(p,False,width=100)
+        full=render.render_health(p,None,width=100)
         self.assertIn('│     turns',full)
         height=len(full.splitlines())
-        text=render.render_health(p,False,width=100,terminal_rows=height)
+        text=render.render_health(p,None,width=100,terminal_rows=height)
         self.assertIn('other: 2 cohorts · 6 sessions',text)
         self.assertIn('h0',text)
         self.assertLessEqual(len(text.splitlines()),height-1)
-        self.assertNotIn('other:',render.render_health(p,False,width=100,terminal_rows=height+1))
+        self.assertNotIn('other:',render.render_health(p,None,width=100,terminal_rows=height+1))
 
     def test_old_markers_reach_the_trend_without_widening_recent_details(self):
         snap=health_fixture()
@@ -199,7 +200,7 @@ class Render(unittest.TestCase):
             ['2026-09-01','model','codex','old marker'],
             ['2026-09-25','harness_version','codex','recent marker']]
         p=payload();p['health']=health_view.health(snap,'24h')
-        text=render.render_health(p,False)
+        text=render.render_health(p,None)
         line=next(line for line in unboxed(text) if line.lstrip().startswith('changes'))
         strip=line[line.index('changes')+9:].ljust(30)
         self.assertEqual((len(strip),strip[4],strip[28]),(30,'m','v'))
@@ -213,7 +214,7 @@ class Render(unittest.TestCase):
                 self.assertEqual(render.render_changes(h).count('marker'),len(expected))
 
     def test_health_has_separate_aligned_identity_and_metric_columns(self):
-        text=render.render_health(payload(),False,width=160)
+        text=render.render_health(payload(),None,width=160)
         lines=unboxed(text)
         header=next(line for line in lines if line.startswith('harness') and 'model' in line)
         row=next(line for line in lines if line.startswith('claude-code'))
@@ -224,7 +225,7 @@ class Render(unittest.TestCase):
         self.assertIn('typical session',text)
 
     def test_compaction_incidence_table_follows_a_labelled_divider(self):
-        text=render.render_health(payload(),False,width=160)
+        text=render.render_health(payload(),None,width=160)
         start=next(i for i,line in enumerate(text.splitlines())
                    if line.startswith('├─ compaction incidence by session tree ─'))
         table=unboxed(text)[start+1:start+4]
@@ -236,7 +237,7 @@ class Render(unittest.TestCase):
     def test_out_of_band_cells_get_arrows_without_colour(self):
         p=payload(); cells=p['health']['rows'][0]['cells']
         cells['tokens']['state']='far_high';cells['turns']['state']='low'
-        text=render.render_health(p,False)
+        text=render.render_health(p,None)
         self.assertIn('229k↑↑',text);self.assertIn('41↓',text)
         self.assertNotIn('\x1b',text)
 
@@ -244,20 +245,20 @@ class Render(unittest.TestCase):
         p=payload();p['health']['rows'][0]['cells']['tokens']['state']='far_high'
         p['health']['rows'][0]['cells']['turns']['state']='high'
         p['health']['rows'][1]['cells']['active']['state']='dim'
-        text=render.render_health(p,True)
+        text=render.render_health(p,'256')
         self.assertIn('\x1b[1;38;5;160m',text)
         self.assertIn('\x1b[38;5;138m',text)
         self.assertIn('↑↑',text)
-        self.assertEqual(re.sub(r'\x1b\[[0-9;]*m','',text),render.render_health(p,False))
+        self.assertEqual(re.sub(r'\x1b\[[0-9;]*m','',text),render.render_health(p,None))
         self.assertIn('\x1b[2m',text.splitlines()[0])
 
     def test_default_width_keeps_regular_labels_and_cells_within_one_hundred_columns(self):
-        text=render.render_health(payload(),False)
+        text=render.render_health(payload(),None)
         self.assertTrue(all(len(line)<=100 for line in text.splitlines()))
 
     def test_a_missing_component_names_the_rebuild_and_the_rest_renders(self):
         p=payload();p['health']['hooks']=None;p['health']['missing']=['health_hooks']
-        text=render.render_health(p,False)
+        text=render.render_health(p,None)
         self.assertIn('health_hooks: not built; run obs dashboard build',text)
         self.assertIn('opus-5-5',text);self.assertIn('tokens/day',text)
 
@@ -268,34 +269,34 @@ class Render(unittest.TestCase):
                 row=p['health']['rows'][0];row['sessions']=n
                 for cell in row['cells'].values():cell['n']=n
                 row['cells']['tokens'].update(normal=199000,state='far_high')
-                text=render.render_health(p,False,width=180)
+                text=render.render_health(p,None,width=180)
                 self.assertEqual(text.count('(+30k)'),int(n>=5))
                 self.assertEqual('229k↑↑' in text,n>=10)
                 self.assertEqual('low n' in next(l for l in unboxed(text) if l.startswith('claude-code')),n<10)
                 if n>=5:self.assertIn('+30k',text)
-                if 5<=n<10:self.assertIn('\x1b[2m',render.render_health(p,True,width=180))
+                if 5<=n<10:self.assertIn('\x1b[2m',render.render_health(p,'256',width=180))
 
     def test_partial_normals_are_annotated_once_without_empty_parentheticals(self):
         p=payload();p['health']['rows']=p['health']['rows'][:1]
         row=p['health']['rows'][0];row['cells']['tokens']['normal']=199000
-        text=render.render_health(p,False,width=180)
+        text=render.render_health(p,None,width=180)
         absolute=next(l for l in unboxed(text) if l.startswith('claude-code'))
         self.assertTrue(absolute.endswith('partial'))
         self.assertIn('(+30k)',absolute)
         self.assertEqual(absolute.count('('),1)
         self.assertNotIn('(–)',absolute)
         row['cells']['tokens']['normal']=None
-        absolute=next(l for l in unboxed(render.render_health(p,False,width=180)) if l.startswith('claude-code'))
+        absolute=next(l for l in unboxed(render.render_health(p,None,width=180)) if l.startswith('claude-code'))
         self.assertNotIn('(',absolute)
 
     def test_wrapped_identities_notes_and_colour_reset_on_each_line(self):
         p=payload();p['health']['rows']=p['health']['rows'][:1]
         p['health']['rows'][0]['model']='claude-'+('long-model-'*6)
-        plain=render.render_health(p,False,width=85)
-        colored=render.render_health(p,True,width=85)
+        plain=render.render_health(p,None,width=85)
+        colored=render.render_health(p,'256',width=85)
         self.assertEqual(re.sub(r'\x1b\[[0-9;]*m','',colored),plain)
         self.assertNotIn('…',plain[:plain.index('hooks')])
-        self.assertGreater(len(plain.splitlines()),len(unboxed(render.render_health(payload(),False))))
+        self.assertGreater(len(plain.splitlines()),len(unboxed(render.render_health(payload(),None))))
         for line in colored.splitlines():
             if '\x1b[' in line:self.assertTrue(line.rsplit('\x1b[',1)[1].startswith('0m'))
 
@@ -303,7 +304,7 @@ class Render(unittest.TestCase):
         p=payload();hook=p['health']['hooks'][0]
         for name in ('blocked_share','hook_ms'):hook[name]['n']=5
         hook['hook_ms']['normal']=200
-        text=render.render_health(p,False,width=180)
+        text=render.render_health(p,None,width=180)
         hook_text=text[text.index('hooks'):]
         header=next(l for l in unboxed(hook_text) if 'blocked' in l)
         absolute=next(l for l in unboxed(hook_text) if l.startswith('claude-code'))
@@ -316,10 +317,10 @@ class Render(unittest.TestCase):
     def test_unknown_identities_are_neutral_and_known_hues_select_colour_depth(self):
         p=payload();p['health']['rows']=p['health']['rows'][:1];p['health']['hooks']=[]
         p['health']['rows'][0].update(harness='unknown', model='unidentified')
-        self.assertNotIn('\x1b[38;',render.render_health(p,True,width=160))
+        self.assertNotIn('\x1b[38;',render.render_health(p,'256',width=160))
         p['health']['rows'][0]['harness']='claude-code'
-        self.assertIn('\x1b[38;5;166m',render.render_health(p,True,width=160))
-        self.assertIn('\x1b[38;2;217;126;56m',render.render_health(p,True,width=160,truecolor=True))
+        self.assertIn('\x1b[38;5;166m',render.render_health(p,'256',width=160))
+        self.assertIn('\x1b[38;2;217;126;56m',render.render_health(p,'truecolor',width=160))
 
     def live_like(self):
         p=payload();rows=p['health']['rows']
@@ -332,7 +333,7 @@ class Render(unittest.TestCase):
         return p
 
     def test_identity_columns_take_natural_widths_when_they_fit(self):
-        lines=unboxed(render.render_health(self.live_like(),False,width=200))
+        lines=unboxed(render.render_health(self.live_like(),None,width=200))
         header=next(l for l in lines if l.startswith('harness') and 'model' in l)
         row=next(l for l in lines if l.startswith('claude-code'))
         self.assertEqual(header.index('model'),row.index('fable-5-2'))
@@ -340,7 +341,7 @@ class Render(unittest.TestCase):
         self.assertTrue(all(len(l)<=200 for l in lines))
 
     def test_identity_lines_wrap_whole_labels_when_table_does_not_fit(self):
-        lines=unboxed(render.render_health(self.live_like(),False,width=86))
+        lines=unboxed(render.render_health(self.live_like(),None,width=86))
         self.assertIn('codex · gpt-6.1-sol · 24 sessions · partial',lines)
         self.assertIn('claude-code · fable-5-2 · 10 sessions · partial',lines)
         self.assertTrue(any(l.startswith('    turns') for l in lines))
@@ -349,7 +350,7 @@ class Render(unittest.TestCase):
     def test_hook_harness_column_is_natural_width_at_regular_widths(self):
         for width in (100,200):
             with self.subTest(width=width):
-                text=render.render_health(payload(),False,width=width)
+                text=render.render_health(payload(),None,width=width)
                 hooks=unboxed(text[text.index('hooks ·'):])
                 header=next(l for l in hooks if l.startswith('harness'))
                 row=next(l for l in hooks if l.startswith('claude-code'))
@@ -357,7 +358,7 @@ class Render(unittest.TestCase):
 
     def test_arrow_slots_align_digits_and_parentheses_in_summary(self):
         p=self.live_like();p['health']['rows'][1]['cells']['tokens']['state']='far_low'
-        lines=unboxed(render.render_health(p,False,width=180))
+        lines=unboxed(render.render_health(p,None,width=180))
         first=next(l for l in lines if l.startswith('codex'))
         second=next(l for l in lines if l.startswith('claude-code'))
         end=first.index('229k')+4
@@ -367,7 +368,7 @@ class Render(unittest.TestCase):
         self.assertEqual(first.index('(+30k)'),second.index('(+29k)'))
 
     def test_legend_explains_comparison_arrows_and_names_no_invisible_styling(self):
-        text=render.render_health(payload(),False)
+        text=render.render_health(payload(),None)
         self.assertIn('Δ in ( ): difference from normal, the median of the preceding 30 full local days (n ≥5)',text)
         self.assertIn('sign is not good/bad',text)
         self.assertIn('↑ ↓: outside the p10–p90 normal band; ↑↑ ↓↓: more than one band-width outside '
@@ -379,7 +380,7 @@ class Render(unittest.TestCase):
                                     (None,'0','coverage unknown')):
             with self.subTest(recorded=recorded):
                 p=payload();p['health']['hooks'][1]['recorded']=recorded
-                text=render.render_health(p,False)
+                text=render.render_health(p,None)
                 row=next(l for l in unboxed(text[text.index('hooks ·'):]) if l.startswith('codex'))
                 self.assertEqual(row.split()[1],count)
                 self.assertTrue(row.endswith(note))
@@ -387,24 +388,24 @@ class Render(unittest.TestCase):
 
 
     def test_extremely_narrow_table_keeps_numbers_instead_of_clipping_them(self):
-        text=render.render_health(payload(),False,width=24)
+        text=render.render_health(payload(),None,width=24)
         self.assertIn('229k',text)
         self.assertIn('1.4%',text)
 
     def test_a_missing_snapshot_names_the_build(self):
-        self.assertEqual(render.render_health({'snapshot':{'status':'missing'}},False),
+        self.assertEqual(render.render_health({'snapshot':{'status':'missing'}},None),
                          'snapshot: missing; run obs dashboard build')
 
     def test_a_pre_change_snapshot_names_each_missing_part(self):
         p=payload();p['health'].update(rows=None,hooks=None,daily=None,markers=None,trend_markers=None,
             commits=None,missing=['health_sessions','health_hooks','health_daily','health_markers','health_commits'])
-        text=render.render_health(p,False)
+        text=render.render_health(p,None)
         self.assertEqual(text.count('run obs dashboard build'),5)
 
     def test_graph_height_maxima_and_honest_none_recorded_key(self):
         p=payload();p['health']['daily'][0]['tokens']=None
         for height in (1,2,3):
-            text=render.render_health(p,False,graph_height=height)
+            text=render.render_health(p,None,graph_height=height)
             self.assertIn('max 1k',text)
             self.assertIn('· recorded zero; × none recorded',text)
             self.assertNotIn('× missing',text)
@@ -414,7 +415,7 @@ class Render(unittest.TestCase):
 
     def test_freshness_is_last_but_stale_and_unknown_index_tags_are_first(self):
         p=payload();p['snapshot'].update(stale=True,index_age_ms=None)
-        text=render.render_health(p,False)
+        text=render.render_health(p,None)
         self.assertIn('STALE',unboxed(text)[0])
         self.assertIn('index age unknown',unboxed(text)[0])
         self.assertNotIn('built',unboxed(text)[0])
@@ -433,47 +434,47 @@ class Render(unittest.TestCase):
         return p
 
     def test_population_folding_saves_space_but_never_hides_a_lone_cohort(self):
-        p=self.small_cohorts([1]);text=render.render_health(p,False,terminal_rows=1)
+        p=self.small_cohorts([1]);text=render.render_health(p,None,terminal_rows=1)
         self.assertIn('h0',text);self.assertNotIn('other:',text)
         p=self.small_cohorts([4,3,3]);before=deepcopy(p)
-        text=render.render_health(p,False)
+        text=render.render_health(p,None)
         self.assertIn('other: 3 cohorts · 10 sessions',text)
         self.assertEqual(p,before)
-        self.assertNotIn('other:',render.render_health(self.small_cohorts([3,3,3]),False))
+        self.assertNotIn('other:',render.render_health(self.small_cohorts([3,3,3]),None))
 
     def test_viewport_folding_uses_minimum_suffix_and_reserves_the_prompt(self):
         p=self.small_cohorts([3,3,3])
-        full=render.render_health(p,False,width=160)
+        full=render.render_health(p,None,width=160)
         height=len(full.splitlines())
-        text=render.render_health(p,False,width=160,terminal_rows=height)
+        text=render.render_health(p,None,width=160,terminal_rows=height)
         self.assertIn('other: 2 cohorts · 6 sessions',text)
         self.assertIn('h0',text)
         self.assertLessEqual(len(unboxed(text)),height-1)
-        self.assertNotIn('other:',render.render_health(p,False,width=160,terminal_rows=height+1))
-        self.assertIn('other: 3 cohorts · 9 sessions',render.render_health(p,False,terminal_rows=1))
+        self.assertNotIn('other:',render.render_health(p,None,width=160,terminal_rows=height+1))
+        self.assertIn('other: 3 cohorts · 9 sessions',render.render_health(p,None,terminal_rows=1))
 
     def test_viewport_counts_hooks_deltas_wrapping_and_selected_graph_height(self):
         p=self.small_cohorts([3,3,3]);p['health']['hooks'][0]['hook_ms']['normal']=200
         p['health']['rows'][0]['model']='a-long-model-name-that-wraps'
-        small=render.render_health(p,False,width=100,graph_height=1)
+        small=render.render_health(p,None,width=100,graph_height=1)
         limit=len(small.splitlines())+1
-        self.assertNotIn('other:',render.render_health(p,False,width=100,graph_height=1,terminal_rows=limit))
-        text=render.render_health(p,True,width=100,graph_height=3,terminal_rows=limit)
+        self.assertNotIn('other:',render.render_health(p,None,width=100,graph_height=1,terminal_rows=limit))
+        text=render.render_health(p,'256',width=100,graph_height=3,terminal_rows=limit)
         self.assertIn('other:',text)
         self.assertEqual(re.sub(r'\x1b\[[0-9;]*m','',text),
-                         render.render_health(p,False,width=100,graph_height=3,terminal_rows=limit))
+                         render.render_health(p,None,width=100,graph_height=3,terminal_rows=limit))
 
     def test_marker_priority_and_limit(self):
         p=payload()
         p['health']['markers']=[{'day':'2026-09-25','kind':kind,'text':f'marker {i}', 'harness':None}
                                for i,kind in enumerate(['model','instruction_commit','harness_version']*3)]
         p['health']['trend_markers']=p['health']['markers']
-        text=render.render_health(p,False)
+        text=render.render_health(p,None)
         self.assertEqual(sum('marker ' in line for line in unboxed(text)),5)
         changes=next(line for line in unboxed(text) if line.lstrip().startswith('changes'))
         self.assertEqual(changes[changes.index('changes')+9:].ljust(30)[-2],'V')
         p['health']['window']='30d'
-        self.assertEqual(render.render_health(p,False).count('marker '),9)
+        self.assertEqual(render.render_health(p,None).count('marker '),9)
 
     def test_marker_strip_shows_the_most_significant_kind_uppercased_when_several(self):
         daily=[{'day':f'2026-09-{d:02}'} for d in range(1,8)]
@@ -489,14 +490,14 @@ class Render(unittest.TestCase):
         every=[m for d in range(1,8) for m in marks(d,'instruction_commit','model')]
         self.assertEqual(render._markers(daily,every),'M'*7)
         self.assertEqual(render._markers(daily[:2],marks(1,'x','y')),'? ')
-        key=next(line for line in unboxed(render.render_health(payload(),False,width=180))
+        key=next(line for line in unboxed(render.render_health(payload(),None,width=180))
                  if line.startswith('changes:'))
         self.assertTrue(key.endswith('V M L: several that day, most significant'))
         self.assertNotIn('+ multiple',key)
 
     def test_single_unknown_marker_does_not_reuse_the_recorded_zero_glyph(self):
         p=payload();p['health']['trend_markers']=[{'day':'2026-09-25','kind':'new-kind'}]
-        changes=next(line for line in unboxed(render.render_health(p,False))
+        changes=next(line for line in unboxed(render.render_health(p,None))
                      if line.lstrip().startswith('changes'))
         self.assertEqual(changes[changes.index('changes')+9:].ljust(30)[-2],'?')
 

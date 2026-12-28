@@ -22,7 +22,7 @@ class Cohorts(unittest.TestCase):
     def table(self, rows, width, color=False):
         names = ['turns','tokens','active','tool_err','interr','compact_unknown']
         return _cohorts.table(rows, names, ['turns','tokens','active','tool err','interr','compact_unknown'],
-                              width, color, style.Painter())
+                              width, style.Painter('256' if color else None))
 
     def test_turns_delta_rounding(self):
         for value, normal, want in [(30.5,25,'+5.5'), (25.5,58.25,'−32.8'),
@@ -91,7 +91,7 @@ class Cohorts(unittest.TestCase):
             for width in [96,40]:
                 with self.subTest(recorded=recorded, width=width):
                     lines = _cohorts.table(rows, ['blocked_share','hook_ms'],
-                                          ['blocked','ms/turn end'],width,False,style.Painter(),hooks=True)
+                                          ['blocked','ms/turn end'],width,style.PLAIN,hooks=True)
                     line = next(line for line in lines if line.startswith('codex'))
                     if width == 40:
                         self.assertEqual(line, f'codex · {count} samples · {note}')
@@ -148,11 +148,10 @@ class Cohorts(unittest.TestCase):
         )
         for label, table_rows, names, headings, is_hooks, widths in cases:
             for width in widths:
-                for truecolor in (False, True):
-                    with self.subTest(table=label, width=width, truecolor=truecolor):
-                        painter = style.Painter(truecolor=truecolor)
-                        plain = _cohorts.table(table_rows, names, headings, width, False, painter, hooks=is_hooks)
-                        painted = _cohorts.table(table_rows, names, headings, width, True, painter, hooks=is_hooks)
+                for depth in ('256', 'truecolor'):
+                    with self.subTest(table=label, width=width, depth=depth):
+                        plain = _cohorts.table(table_rows, names, headings, width, style.PLAIN, hooks=is_hooks)
+                        painted = _cohorts.table(table_rows, names, headings, width, style.Painter(depth), hooks=is_hooks)
                         self.assertTrue(plain[0].startswith(f'    {headings[0]}  '))
                         self.assertTrue(any(' · ' in line for line in plain))
                         colored_text = '\n'.join(painted)
