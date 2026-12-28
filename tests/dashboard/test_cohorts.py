@@ -3,6 +3,7 @@ import unittest
 from copy import deepcopy
 
 from obs.dashboard import _cohorts
+from obs.dashboard.health_view import COMPACTION_COLUMNS
 from obs.views import style
 from support.health_render import payload
 
@@ -106,6 +107,59 @@ class Cohorts(unittest.TestCase):
             colored = '\n'.join(self.table(rows, width, True))
             self.assertIn('\x1b[2m(', colored)
             self.assertEqual(re.sub(r'\x1b\[[0-9;]*m','',colored), '\n'.join(self.table(rows,width)))
+
+    def test_narrow_two_line_colour_strips_to_plain_with_blank_final_comparison(self):
+        rows = self.rows()
+        rows[1]['sessions'] = 7
+        rows.append(deepcopy(rows[1]))
+        rows[2].update(model='claude-fable-5-2', sessions=4)
+        for row in rows:
+            for cell in row['cells'].values():
+                cell.update(n=row['sessions'], normal=cell['value'])
+        rows[0]['cells']['interr'].update(value=0.12, normal=0.05, state='far_high')
+        rows[0]['cells']['compact_unknown'].update(value=0.15, normal=0.05, state='far_high')
+        rows[1]['cells']['interr']['normal'] = None
+        rows[1]['cells']['compact_unknown']['normal'] = None
+
+        hooks = payload()['health']['hooks']
+        hooks[0]['blocked_share'].update(n=22, normal=0.005, state='high')
+        hooks[0]['hook_ms'].update(value=240, n=22, normal=200, state='far_high')
+        hooks[1].update(
+            harness='claude-code',
+            recorded=True,
+            blocked_share={'value': 0.01, 'normal': 0.01, 'band': None, 'n': 7, 'state': 'dim'},
+            hook_ms={'value': 180, 'normal': None, 'band': None, 'n': 7, 'state': 'dim'},
+        )
+        hooks.append({
+            'harness': 'codex',
+            'recorded': True,
+            'blocked_share': {'value': 0.02, 'normal': 0.01, 'band': None, 'n': 4, 'state': 'dim'},
+            'hook_ms': {'value': 150, 'normal': 140, 'band': None, 'n': 4, 'state': 'dim'},
+        })
+
+        session_names = ['turns', 'tokens', 'active', 'tool_err', 'interr']
+        session_headings = [name.replace('_', ' ') for name in session_names]
+        compaction_headings = [name.removeprefix('compact_').replace('_', ' ')
+                               for name in COMPACTION_COLUMNS]
+        cases = (
+            ('session', rows, session_names, session_headings, False, (62, 71)),
+            ('compaction', rows, list(COMPACTION_COLUMNS), compaction_headings, False, (66, 71)),
+            ('hooks', hooks, ['blocked_share', 'hook_ms'], ['blocked', 'ms/turn end'], True, (50, 65)),
+        )
+        for label, table_rows, names, headings, is_hooks, widths in cases:
+            for width in widths:
+                for truecolor in (False, True):
+                    with self.subTest(table=label, width=width, truecolor=truecolor):
+                        painter = style.Painter(truecolor=truecolor)
+                        plain = _cohorts.table(table_rows, names, headings, width, False, painter, hooks=is_hooks)
+                        painted = _cohorts.table(table_rows, names, headings, width, True, painter, hooks=is_hooks)
+                        self.assertTrue(plain[0].startswith(f'    {headings[0]}  '))
+                        self.assertTrue(any(' · ' in line for line in plain))
+                        colored_text = '\n'.join(painted)
+                        self.assertIn('\x1b[', colored_text)
+                        stripped = re.sub(r'\x1b\[[0-9;]*m', '', colored_text)
+                        self.assertEqual(stripped, '\n'.join(plain))
+                        self.assertTrue(all(line == line.rstrip() for line in stripped.splitlines()))
 
     def test_narrow_measurements_keep_labels_and_values_as_visible_cells(self):
         rows = self.rows()

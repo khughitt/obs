@@ -86,6 +86,75 @@ class Render(unittest.TestCase):
                 self.assertEqual(re.sub(r'\x1b\[[0-9;]*m','',colored),render.render_health(p,False,width=width))
                 self.assertIn('\x1b[2m╭',colored)
 
+    def test_narrow_two_line_colour_strips_to_plain_with_blank_final_comparison(self):
+        p = payload()
+        rows = p['health']['rows']
+        rows[0].update(harness='codex', model='gpt-6.1-sol', sessions=22)
+        rows[1].update(harness='claude-code', model='claude-opus-5-5', sessions=7)
+        rows.append(deepcopy(rows[1]))
+        rows[2].update(harness='claude-code', model='claude-fable-5-2', sessions=4)
+        for row in rows:
+            for cell in row['cells'].values():
+                cell.update(n=row['sessions'], normal=cell['value'])
+        rows[0]['cells']['tokens'].update(value=233000, normal=192000, state='high')
+        rows[0]['cells']['interr'].update(value=0.12, normal=0.05, state='far_high')
+        rows[0]['cells']['compact_unknown'].update(value=0.15, normal=0.05, state='far_high')
+        rows[1]['cells']['interr']['normal'] = None
+        rows[1]['cells']['compact_unknown']['normal'] = None
+
+        hooks = p['health']['hooks']
+        hooks[0]['blocked_share'].update(n=22, normal=0.005, state='high')
+        hooks[0]['hook_ms'].update(value=240, n=22, normal=200, state='far_high')
+        hooks[1].update(
+            harness='claude-code',
+            recorded=True,
+            blocked_share={'value': 0.01, 'normal': 0.01, 'band': None, 'n': 7, 'state': 'dim'},
+            hook_ms={'value': 180, 'normal': None, 'band': None, 'n': 7, 'state': 'dim'},
+        )
+        hooks.append({
+            'harness': 'codex',
+            'recorded': True,
+            'blocked_share': {'value': 0.02, 'normal': 0.01, 'band': None, 'n': 4, 'state': 'dim'},
+            'hook_ms': {'value': 150, 'normal': 140, 'band': None, 'n': 4, 'state': 'dim'},
+        })
+
+        seen_two_line = {'session': False, 'compaction': False, 'hooks': False}
+        for width in (50, 60, 66, 70, 71):
+            with self.subTest(width=width):
+                plain = render.render_health(p, False, width=width)
+                colored = render.render_health(p, True, width=width)
+                self.assertIn('opus-5-5', plain)
+                self.assertIn('fable-5-2', plain)
+                if '│     turns  ' in plain:
+                    seen_two_line['session'] = True
+                if '│     idle observed  ' in plain:
+                    seen_two_line['compaction'] = True
+                if '│     blocked  ' in plain:
+                    seen_two_line['hooks'] = True
+                stripped = re.sub(r'\x1b\[[0-9;]*m', '', colored)
+                self.assertEqual(stripped, plain)
+                content = [line for line in stripped.splitlines() if line.startswith('│ ')]
+                self.assertTrue(content)
+                self.assertTrue(all(line.endswith('│') and len(line) == width for line in content))
+                colored_lines = colored.splitlines()
+                comp_start = next(i for i, line in enumerate(colored_lines)
+                                  if 'compaction incidence by session tree' in line)
+                hooks_start = next(i for i, line in enumerate(colored_lines)
+                                   if 'hooks · turn-end samples' in line)
+                trend_start = next(i for i, line in enumerate(colored_lines)
+                                   if '30 days · trend and change markers' in line)
+                self.assertIn('\x1b[2m0%\x1b[0m', '\n'.join(colored_lines[:comp_start]))
+                self.assertIn('\x1b[2m0%\x1b[0m', '\n'.join(colored_lines[comp_start:hooks_start]))
+                self.assertIn('\x1b[2m180 ms\x1b[0m', '\n'.join(colored_lines[hooks_start:trend_start]))
+                cohort_panels = '\n'.join(colored_lines[:trend_start])
+                trailing_painted_spaces = [
+                    m.group(0)
+                    for m in re.finditer(r'\x1b\[[0-9;]*m[^\x1b]* \x1b\[0m', cohort_panels)
+                    if not re.sub(r'\x1b\[[0-9;]*m', '', m.group(0)).endswith(('│ ', '─ '))
+                ]
+                self.assertEqual(trailing_painted_spaces, [])
+        self.assertEqual(seen_two_line, {'session': True, 'compaction': True, 'hooks': True})
+
     def test_narrow_panel_keeps_its_right_border_and_all_graph_days(self):
         text=render.render_health(payload(),False,width=45)
         self.assertIn('229k',text)
