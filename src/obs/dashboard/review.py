@@ -1,6 +1,6 @@
 """The quick review's numbers since a date (docs/dashboard.md, Quick review), from what obs
-already published and the user manager's record of its units. A number that cannot be read is
-None, never zero."""
+already published, the user manager's record of its units, and the approval requests in the
+task records and transcripts. A number that cannot be read is None, never zero."""
 
 import datetime as dt
 import json
@@ -10,6 +10,7 @@ import subprocess
 
 from obs.dashboard import health_view, snapshot
 from obs.drift import evaluate
+from obs.reports import approvals
 from obs.spend import signals
 
 TIMERS = ("obs-index", "obs-spend", "obs-spend-baseline")
@@ -175,4 +176,5 @@ def review(state_dir, out_dir, now_ms, since, env, *, run=subprocess.run, tz=Non
                         [m for m in markers if m["day"] >= markers_from],
                         "marker_days": None if markers is None else
                         _marker_days(markers, today)},
-            "spend": _spend(state_dir, now_ms)}
+            "spend": _spend(state_dir, now_ms),
+            "approvals": approvals.collect(state_dir, env, since_ms, now_ms, tz)}

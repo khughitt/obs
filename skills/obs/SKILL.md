@@ -52,9 +52,9 @@ doing, use the inferred shape and the claimed waiting actor and reason.
 
     obs dashboard review --since <from> --pretty
 
-It prints the index age, the failed runs, the three timers, drift, spend, credits and the
-harness markers. `--json` holds the same numbers in full. `?`, `unknown` and `null` mean the
-number could not be read: write `?` for it in the log line and the stats line, never 0, and
+It prints the index age, the failed runs, the three timers, drift, spend, credits, the
+harness markers and the approval requests that repeat. `--json` holds the same numbers in
+full. `?`, `unknown` and `null` mean the number could not be read: write `?` for it in the log line and the stats line, never 0, and
 raise one `Unread number` signal for it. The `?` inside a finding's own values, a `?` 24 h
 change and `none sampled` credits are not that: obs has no such value.
 
@@ -69,6 +69,19 @@ change and `none sampled` credits are not that: obs has no such value.
   day of it. The last line under `changes` says, for each harness, on how many of the last
   30 days a marker is that near; a harness it does not name has none.
 - Take the values once; the spend file is rewritten every two minutes.
+- `approvals` lists candidates, so judge each one. For a line under `repeats to judge`, read the
+  request and the accepted one after `follows`: `tasks show` on each of the two tasks, then the
+  decision whose id starts with the eight characters given. For a line under `approvals no typed
+  decision records`, read the ask before it with `session-logs show "<ref>"`. A case is
+  **avoidable** when the user was asked again for authority over a goal they had already approved,
+  and the request names no new spend, external or live effect, changed goal, new data access or
+  stop the user set. First approvals, design and plan reviews, and pushes do not count. A
+  `New boundary` line is a claim to check, not a verdict.
+  Judge at most 15: up to 5 unrecorded ones, newest first, and the rest repeats, from the sessions
+  with the most repeats first (`--json` has every case; pretty output only the newest 20). Say
+  how many were left. The worst chain is the most avoidable cases in one asking session.
+  An `unreadable:` line means some cases may be missing: raise `Unread number` for it and keep the
+  counts. Keep transcript text out of the report and the log.
 
 ## 3. Sort each signal
 
@@ -88,9 +101,10 @@ The signals, and the term to search obs's open tasks with:
 | Drift loss | each `loss` group (harness and day) | each category in the group (in brackets), then each series name |
 | Drift shifts | all `shift` groups together, as one signal | none: it gets no task |
 | Mark | each `↑↑` or `↓↓`, in any panel | the column's subject in words (`compaction`, `interruption`, `tool errors`, `hooks`) |
+| Repeat approvals | one or more cases judged avoidable | `repeat approval` |
 | Task health | a count more than a fifth above the last review's; never on a first review | none: its rows already are tasks |
 | Failed command | a collection command failed | the command name |
-| Unread number | the `index`, `index runs`, `timers`, `drift`, `spend` or `changes` line has a `?`, `unknown`, `missing` or `unreadable`, and no signal above already reports that view | the command or view it names |
+| Unread number | the `index`, `index runs`, `timers`, `drift`, `spend`, `changes` or `approvals` line, or a line under it, has a `?`, `unknown`, `missing` or `unreadable`, and no signal above already reports that view | the command or view it names |
 
 Give each signal one verdict, testing in this order:
 
@@ -113,7 +127,7 @@ Drift published before the window is backlog: it appears only in the open total.
   When the evidence already shows another project's tool at fault, file it there
   with `tasks feedback --project <owner>` instead.
 - **`known`**: when the last review's line carries this signal's number (failed
-  runs, spend trees, credits) and it is higher now, add
+  runs, spend trees, credits, avoidable approvals) and it is higher now, add
   `tasks note <id> "<date>: <signal> now <value>, was <value>"`. Otherwise write
   nothing.
 - **Drift shifts and task health**: reported, never filed.
@@ -122,7 +136,7 @@ Drift published before the window is backlog: it appears only in the open total.
   that count, such as "3 of 15 sessions".
 
 File at most three ideas in one review, the most consequential first: lost input, then
-stale views, then spend, then marks. The rest are reported as `unfiled`.
+stale views, then spend, then repeat approvals, then marks. The rest are reported as `unfiled`.
 
 ## 5. Reflect
 
@@ -142,7 +156,7 @@ that task; otherwise
 
 ## 6. Close the log
 
-    tasks done <log id> "obs review: <all good|nothing new|k new>; host <name>; window <from>..<to>; drift <open> (+<new>/-<resolved>); failed runs <n>/<streak>; spend trees <n>; credits <p>%; missed recurrences <n>; elapsed deferrals <n>; doc findings <n>; long doing <n>; filed <ids|none>; noted <ids|none>"
+    tasks done <log id> "obs review: <all good|nothing new|k new>; host <name>; window <from>..<to>; drift <open> (+<new>/-<resolved>); failed runs <n>/<streak>; spend trees <n>; credits <p>%; missed recurrences <n>; elapsed deferrals <n>; doc findings <n>; long doing <n>; avoidable approvals <n> of <judged>/<cases>, worst chain <n>; filed <ids|none>; noted <ids|none>"
 
 Use one line with these fields in order and separate ids by commas. The next
 review parses it. Use `?` for a count absent from an older log or unavailable
@@ -161,7 +175,7 @@ The final message, after the log is closed. The headline is one of three:
 
     - **<signal>**: <observed value and its baseline> (<task id> | unfiled)
     still showing: <task id> <signal and its number>; <task id> ...
-    stats: drift <open> (+<new>/-<resolved>), failed runs <n>, credits <p>%, index <age> old
+    stats: drift <open> (+<new>/-<resolved>), failed runs <n>, credits <p>%, avoidable approvals <n> of <judged>, index <age> old
     task attention: missed recurrences <n>, elapsed deferrals <n>, aged doc findings <n>, long doing <n>
     tooling: <feedback ids from step 5>
 
