@@ -353,11 +353,12 @@ def _history(payload):
     return f" (publication history starts {dt.datetime.fromtimestamp(start / 1000, dt.timezone.utc).date()} UTC)"
 
 
-APPROVAL_COLUMNS = (('week', 'week'), ('harness', 'harness'), ('sessions', 'sessions'), ('requests', 'asked'),
+APPROVAL_COLUMNS = (('week', 'period'), ('harness', 'harness'), ('sessions', 'sessions'), ('requests', 'asked'),
                     ('repeats', 'repeats'), ('boundary_named', 'boundary named'),
                     ('repeat_sessions', 'sessions repeating'), ('most_in_session', 'most in one'),
                     ('elapsed_median_min', 'elapsed median min'), ('unrecorded', 'unrecorded'))
 APPROVAL_LINES = 20
+APPROVAL_BASELINE_SINCE = '2026-11-24'
 
 
 def _utc(at_ms):
@@ -381,8 +382,11 @@ def _approvals(found):
     if coverage['unreadable'] or coverage['transcripts_unreadable']:
         lines.append(f"  unreadable: {', '.join(coverage['unreadable']) or 'no records'}; "
                      f"{coverage['transcripts_unreadable']} transcripts")
+    rows = [{**row, 'week': f"total ({row['week']})"} for row in found['baseline']] + list(found['weeks'])
     lines += ['  ' + line for line in table([{title: row[key] for key, title in APPROVAL_COLUMNS}
-                                             for row in found['baseline'] + found['weeks']]).splitlines()]
+                                             for row in rows]).splitlines()]
+    if found['baseline']:
+        lines.append(f'  baseline rows are totals since {APPROVAL_BASELINE_SINCE}, not weekly rates')
     lines += [f"  {_utc(change['at_ms'])} UTC: {change['text']}" for change in found['changes']]
     lines += _latest('repeats to judge (UTC)', found['repeats'], lambda row: (
         f"{_utc(row['asked_ms'])} {row['session']} {row['task']} {row['decision'][:8]}, "

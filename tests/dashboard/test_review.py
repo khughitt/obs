@@ -306,8 +306,24 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("    09-10 00:00 codex:a demo-000000 0199aaaa, follows demo-0000ff 0199bbbb: accept, 2.5 min elapsed, "
                       "boundary not named", text)
         self.assertIn("    09-10 00:00 reply file:/t/a.jsonl#L7", text)
-        self.assertRegex(text, r"before 12-27 +agy +- +77 ")
+        self.assertRegex(text, r"  period +harness ")
+        self.assertRegex(text, r"total \(before 12-27\) +agy +- +77 ")
+        self.assertRegex(text, r"\n  all +agy +- +30 ")
+        self.assertIn("  baseline rows are totals since 2026-11-24, not weekly rates", text)
         self.assertNotIn("unreadable:", text)
+
+    def test_approvals_omit_baseline_note_when_no_baseline_rows(self):
+        for name, weeks in (("weeks only", self.approvals()["weeks"]), ("empty table", [])):
+            with self.subTest(name):
+                payload = {**self.approvals(), "baseline": [], "weeks": weeks}
+                with patch.object(approvals, "collect", return_value=payload):
+                    text = self.text()
+                self.assertNotIn("baseline rows are totals", text)
+                if weeks:
+                    self.assertRegex(text, r"  period +harness ")
+                    self.assertRegex(text, r"\n  all +agy +- +30 ")
+                else:
+                    self.assertNotIn("  period ", text)
 
     def test_long_approval_lists_keep_the_newest_and_gaps_are_named(self):
         with patch.object(approvals, "collect", return_value=self.approvals(
