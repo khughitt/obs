@@ -87,7 +87,8 @@ without health tables asks for a rebuild rather than inventing values.
 ### Quick review
 
 `obs dashboard review --since DATE` prints the numbers the `/obs` skill reports, for the
-window from local midnight of the date to now. It only reads. A number it cannot read is
+window from local midnight of the date to now. It only reads. Everything but `approvals`
+comes from views obs already published. A number it cannot read is
 null in JSON and `?` or `unknown` in pretty output, never zero, and one unreadable source
 leaves the others as they are.
 
@@ -100,6 +101,7 @@ leaves the others as they are.
 | `drift.groups` | The new findings still open, by kind, harness and `first_day`. A `loss` lost measured input; any other finding is a `shift`. Each finding keeps the numerator and denominator behind its value. `markers` lists the harness's version and model markers within a day of `first_day`. |
 | `changes` | Harness version and model markers dated in the window or yesterday, without instruction commits, and the marker inputs the snapshot lacks (`missing`). `marker_days` counts, per harness, the days among the last 30 within a day of one of its markers; a harness it does not name has none. When most days are, a marker near a shift is expected by chance and explains nothing. |
 | `spend` | `status`, `stale` and open `trees` of spend-signals.json, and the Codex account with the highest weekly use, null when no account has a weekly sample. |
+| `approvals` | Repeat approval requests per week and harness; see [Repeat approvals](reports.md#repeat-approvals). `status` is `unreadable`, with the reason, when the task records or the index cannot be read. Pretty output lists the newest 20 of each list. |
 
 ### Reuse between builds
 

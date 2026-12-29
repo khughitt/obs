@@ -4,8 +4,10 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from obs.dashboard import render, review, snapshot
+from obs.reports import approvals
 from obs.spend import signals
 from obs.state import write_private
 
@@ -273,6 +275,46 @@ class ReviewTests(unittest.TestCase):
         spend = self.review()["spend"]
         self.assertEqual((spend["status"], spend["trees"], spend["credits"]), ("error", None, None))
         self.assertIn("spend: error (no_view), trees ?, credits ?", self.text())
+
+    # approvals
+
+    def approvals(self, repeats=1, **coverage):
+        week = {"week": "all", "harness": "agy", "sessions": None, "requests": 30, "repeats": repeats,
+                "boundary_named": 0, "repeat_sessions": 1, "most_in_session": repeats, "elapsed_median_min": 2.5,
+                "elapsed_total_min": 2.5, "design_reviews": 0, "withdrawn": 0, "replies": None, "unrecorded": None}
+        repeat = {"asked_ms": SINCE_MS, "session": "codex:a", "decision": "d", "follows": "c", "boundary": None,
+                  "outcome": "accept", "elapsed_min": 2.5}
+        return {"status": "ok", "weeks": [week],
+                "repeats": [{**repeat, "task": f"demo-{number:06x}"} for number in range(repeats)],
+                "unrecorded": [{"at_ms": SINCE_MS, "session": "codex:a", "form": "reply", "ref": "file:/t/a.jsonl#L7"}],
+                "changes": [{"at_ms": SINCE_MS, "text": "rules changed"}],
+                "coverage": {"projects": 2, "unreadable": [], "transcripts_unreadable": 0, "typed_only": ["agy", "pi"],
+                             "typed_from_ms": SINCE_MS, **coverage}}
+
+    def test_unreadable_approvals_are_unknown_and_leave_the_rest(self):
+        payload = self.review()
+        self.assertEqual((payload["approvals"]["status"], payload["index"]["status"]), ("unreadable", "ok"))
+        self.assertIn("approvals: unknown (", render.render_review(payload))
+
+    def test_approvals_take_the_review_window_and_list_what_to_judge(self):
+        with patch.object(approvals, "collect", return_value=self.approvals()) as collect:
+            text = self.text()
+        self.assertEqual(collect.call_args.args, (self.dir, {"PATH": "/usr/bin"}, SINCE_MS, NOW, UTC))
+        self.assertIn("approvals: ok, 2 projects, this host's transcripts, no transcripts read for agy, pi", text)
+        self.assertIn("  09-10 00:00 UTC: rules changed", text)
+        self.assertIn("    09-10 00:00 codex:a demo-000000 accept, 2.5 min elapsed, boundary not named", text)
+        self.assertIn("    09-10 00:00 reply file:/t/a.jsonl#L7", text)
+        self.assertNotIn("not read:", text)
+
+    def test_long_approval_lists_keep_the_newest_and_gaps_are_named(self):
+        with patch.object(approvals, "collect", return_value=self.approvals(
+                21, unreadable=["demo-0000aa"], transcripts_unreadable=3)):
+            text = self.text()
+        self.assertIn("repeats to judge (UTC): 21", text)
+        self.assertNotIn("demo-000000 ", text)
+        self.assertIn("demo-000014 ", text)
+        self.assertIn("    1 earlier in --json", text)
+        self.assertIn("not read: demo-0000aa; 3 transcripts", text)
 
 
 if __name__ == "__main__":

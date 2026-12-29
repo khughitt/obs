@@ -9,4 +9,5 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "vendor/ops")]
 
 from obs.cli import main  # noqa: E402
 
-raise SystemExit(main())
+if __name__ == "__main__":     # worker processes import this file
+    raise SystemExit(main())

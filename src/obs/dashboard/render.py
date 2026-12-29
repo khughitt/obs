@@ -9,7 +9,7 @@ import ops_terminal as terminal
 from obs.dashboard import _cohorts, _terminal
 from obs.dashboard.health_view import COMPACTION_COLUMNS
 from obs.views import style as terminal_style
-from obs.views.table import wrap_lines
+from obs.views.table import table, wrap_lines
 
 COLUMNS = ('turns','tokens','active','tool_err','interr','words')
 
@@ -353,6 +353,45 @@ def _history(payload):
     return f" (publication history starts {dt.datetime.fromtimestamp(start / 1000, dt.timezone.utc).date()} UTC)"
 
 
+APPROVAL_COLUMNS = (('week', 'week'), ('harness', 'harness'), ('sessions', 'sessions'), ('requests', 'asked'),
+                    ('repeats', 'repeats'), ('boundary_named', 'boundary named'),
+                    ('repeat_sessions', 'sessions repeating'), ('most_in_session', 'most in one'),
+                    ('elapsed_median_min', 'elapsed median min'), ('unrecorded', 'unrecorded'))
+APPROVAL_LINES = 20
+
+
+def _utc(at_ms):
+    return f'{dt.datetime.fromtimestamp(at_ms / 1000, dt.timezone.utc):%m-%d %H:%M}'
+
+
+def _latest(title, rows, line):
+    """The newest rows of one approval list, oldest first, and how many were left out."""
+    lines = [f'  {title}: {len(rows) or "none"}'] + [f'    {line(row)}' for row in rows[-APPROVAL_LINES:]]
+    if len(rows) > APPROVAL_LINES:
+        lines.append(f'    {len(rows) - APPROVAL_LINES} earlier in --json')
+    return lines
+
+
+def _approvals(found):
+    if found['status'] != 'ok':
+        return [f"approvals: unknown ({found['reason']})"]
+    coverage = found['coverage']
+    lines = [f"approvals: ok, {coverage['projects']} projects, this host's transcripts, no transcripts read for "
+             f"{', '.join(coverage['typed_only'])}"]
+    if coverage['unreadable'] or coverage['transcripts_unreadable']:
+        lines.append(f"  not read: {', '.join(coverage['unreadable']) or 'no records'}; "
+                     f"{coverage['transcripts_unreadable']} transcripts")
+    lines += ['  ' + line for line in table([{title: row[key] for key, title in APPROVAL_COLUMNS}
+                                             for row in found['weeks']]).splitlines()]
+    lines += [f"  {_utc(change['at_ms'])} UTC: {change['text']}" for change in found['changes']]
+    lines += _latest('repeats to judge (UTC)', found['repeats'], lambda row: (
+        f"{_utc(row['asked_ms'])} {row['session']} {row['task']} {row['outcome']}, "
+        + ('no answer yet' if row['elapsed_min'] is None else f"{row['elapsed_min']} min elapsed")
+        + f", boundary {row['boundary'] or 'not named'}"))
+    return lines + _latest('approvals no typed decision records (UTC)', found['unrecorded'], lambda row: (
+        f"{_utc(row['at_ms'])} {row['form']} {row['ref']}"))
+
+
 def render_review(payload, *, width=100):
     index, runs, drift = payload['index'], payload['runs'], payload['drift']
     changes, spend = payload['changes'], payload['spend']
@@ -388,4 +427,5 @@ def render_review(payload, *, width=100):
         lines.append('  days within a day of a marker, of the last 30: ' +
                      (', '.join(f'{harness} {days}' for harness, days in changes['marker_days'].items()) or 'none'))
     lines.extend(_missing(changes['missing']))
-    return '\n'.join(wrap_lines(lines, width))
+    # The approval table and its refs keep their columns and stay copyable, so they do not wrap.
+    return '\n'.join([*wrap_lines(lines, width), *_approvals(payload['approvals'])])
