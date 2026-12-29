@@ -72,7 +72,11 @@ change and `none sampled` credits are not that: obs has no such value.
 - `approvals` lists candidates, so judge each one. For a line under `repeats to judge`, read the
   request and the accepted one after `follows`: `tasks show` on each of the two tasks, then the
   decision whose id starts with the eight characters given. For a line under `approvals no typed
-  decision records`, read the ask before it with `session-logs show "<ref>"`. A case is
+  decision records`, use `bin/session-logs` in the obs checkout (`session-logs` is not on `PATH`):
+  for a `question` line run `bin/session-logs show "<ref>"`; for a `reply` line drop `#L<n>` from
+  `<ref>` and run `bin/session-logs show "file:<path>" --lines A-B` with `B = n` and
+  `A = max(1, n - 50)` (widening `A` earlier if the preceding assistant text is still before `A`),
+  since a typed reply starts its own turn and `show "<ref>"` omits the ask before it. A case is
   **avoidable** when the user was asked again for authority over a goal they had already approved,
   and the request names no new spend, external or live effect, changed goal, new data access or
   stop the user set. First approvals, design and plan reviews, and pushes do not count. A
