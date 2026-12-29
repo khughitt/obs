@@ -83,14 +83,16 @@ persisted and unknown readings distinct; it is not a complete failure taxonomy.
 ## Repeat approvals
 
 `obs dashboard review --since DATE` counts how often agents ask the user again for authority
-already given. It has no `obs report` view. `--since 2026-11-24` covers every typed approval,
-so it prints the baseline beside the current weeks.
+already given. It has no `obs report` view. The baseline, every typed request before the rules
+first changed on 2026-12-27, is printed above the window's weeks whatever the window is.
 
 A **repeat** is an approval request made while an accepted approval for the same work stood.
-The rule is the task tracker's own refusal, applied as of the time of the ask. The same work
-is the task, the task its `source` names and the tasks filed from either. A later decline ends
-an acceptance, and so does the close of the source task. Reviews of a spec or plan and
-withdrawn requests are counted apart and never repeat.
+The rule follows the task tracker's own refusal, applied as of the time of the ask. The same
+work is the task, the task its `source` names and the tasks filed from either. A later decline
+ends an acceptance, and so does the close of the source task. Reviews of a spec or plan and
+withdrawn requests are counted apart and never repeat. It differs from the tracker in two ways:
+it sees related tasks in every project, where the tracker reads only the asking one, and an
+earlier request still waiting for an answer does not make the next one a repeat.
 
 A repeat is a candidate (`inferred`), not a failure, so someone still has to judge each one.
 In 20 sessions coded by hand in December 2026 the rule flagged 89 typed requests, where the
@@ -99,6 +101,7 @@ avoidable. That compares counts per session, not request by request.
 
 | Field | Meaning |
 | --- | --- |
+| `baseline` | One row per harness, from 2026-11-24 up to the change on 2026-12-27. Its transcript fields are null. |
 | `weeks` | One row per harness and week (from Monday), and `all` for the window. The harness is the one that asked. |
 | `requests`, `repeats` | Approval requests, without design reviews and withdrawn ones, and the repeats among them. |
 | `boundary_named` | Repeats whose text claims a `New boundary:`. The claim is not checked. |
@@ -106,8 +109,8 @@ avoidable. That compares counts per session, not request by request.
 | `elapsed_median_min`, `elapsed_total_min` | Time from ask to answer over the repeats, nights included. It is not the user's effort. |
 | `sessions` | Interactive root sessions that started in the week, the ordinary use behind the counts. |
 | `replies`, `unrecorded` | Approvals found in transcripts, and those with no typed decision of any kind asked or answered by that session within 30 minutes. |
-| `repeats[]`, `unrecorded[]` | Each case to judge: the asking session, task and decision, or a `session-logs show` ref. Transcript text is never printed. |
-| `changes` | When the instructions about repeat approvals changed. |
+| `repeats[]`, `unrecorded[]` | Each case to judge: the asking session, task and decision with the accepted decision it follows and that one's task, or a `session-logs show` ref. Transcript text is never printed. |
+| `changes` | When the instructions about repeat approvals changed, up to now. |
 
 A transcript approval is a turn of at most 100 characters that opens with approve or
 authorize, a longer one whose last line does, or a question tool whose question or answer
@@ -116,7 +119,8 @@ uses those words. A bare "yes" or "proceed" is left out, so `unrecorded` is a lo
 Coverage: typed decisions start on 2026-11-24 and include every host whose records are
 synced. Only main record files are read, not worktree copies. Transcripts are this host's
 Codex and Claude Code sessions as of the last index run. For agy and pi `sessions`, `replies`
-and `unrecorded` are null.
+and `unrecorded` are null. A record or transcript that cannot be read, or holds a line of an
+unexpected shape, is left out whole and reported under `coverage` (`unreadable:` in pretty output).
 
 ## Harness declarations
 

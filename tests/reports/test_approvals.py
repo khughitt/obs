@@ -1,5 +1,6 @@
 """Repeat approvals per week and harness, and transcript approvals no typed decision records."""
 
+from concurrent.futures import BrokenExecutor
 import datetime as dt
 import json
 from pathlib import Path
@@ -75,6 +76,22 @@ class ReportTests(unittest.TestCase):
         self.assertEqual((total["repeats"], total["repeat_sessions"], total["most_in_session"]), (3, 2, 2))
         self.assertEqual([r["decision"] for r in payload["repeats"]], ["2", "3", "4"])
 
+    def test_a_repeat_names_the_task_of_the_request_it_follows(self):
+        payload = self.report([request(1, START - DAY, START - DAY, task="demo-0000ff"), request(2, START, repeats="1")])
+        (repeat,) = payload["repeats"]
+        self.assertEqual((repeat["task"], repeat["follows"], repeat["follows_task"]), ("demo-00000a", "1", "demo-0000ff"))
+
+    def test_the_baseline_is_every_typed_request_before_the_rules_changed(self):
+        change = int(dt.datetime.fromisoformat(approvals.CHANGES[0][0]).timestamp() * 1000)
+        early = [request(1, START - 30 * DAY, START - 30 * DAY), request(2, START - 29 * DAY, repeats="1"),
+                 request(3, START, asked_by="agy:a"), request(4, change - 1, repeats="1"), request(5, change, repeats="1"),
+                 request(6, START, kind="question")]
+        later = approvals.report(early, [], [], change, change + DAY, UTC)
+        self.assertEqual([(r["week"], r["harness"], r["requests"], r["repeats"], r["sessions"], r["replies"],
+                           r["unrecorded"]) for r in later["baseline"]],
+                         [("before 12-27", "agy", 1, 0, None, None, None), ("before 12-27", "codex", 3, 2, None, None, None)])
+        self.assertEqual([r["requests"] for r in later["weeks"] if r["week"] == "all"], [1])
+
     def test_a_transcript_approval_is_recorded_only_by_its_own_session_nearby(self):
         def reply(session, at_ms):
             return _approval_replies.Reply(session, at_ms, "reply", "/t/x.jsonl", 7)
@@ -98,9 +115,9 @@ class ReportTests(unittest.TestCase):
         self.assertEqual([(r["week"], r["sessions"]) for r in payload["weeks"]],
                          [("2026-12-14", 1), ("2026-12-21", 1), ("all", 2)])
 
-    def test_instruction_changes_are_marked_only_inside_the_window(self):
+    def test_instruction_changes_stay_marked_after_their_week(self):
         self.assertEqual(approvals.report([], [], [], START, START + 7 * DAY, UTC)["changes"], [])
-        later = approvals.report([], [], [], START, END + 7 * DAY, UTC)["changes"]
+        later = approvals.report([], [], [], END + 6 * DAY, END + 7 * DAY, UTC)["changes"]
         self.assertEqual([stamp(change["at_ms"])[:10] for change in later], ["2026-12-27", "2026-12-29"])
 
 
@@ -154,6 +171,22 @@ class ScanTests(unittest.TestCase):
         found, _, missing = self.scan()
         self.assertEqual((len(found), missing), (1, 1))
 
+    def test_a_codex_question_joins_only_the_next_typed_turn(self):
+        self.session("codex", "a", codex_question(START + 1, "Approve the run?"), codex_turn(START + 2, "fix it first"),
+                     codex_turn(START + 3, "Approved"), codex_question(START + 4, "Approve the run?"),
+                     codex_turn(START + 5, "<environment_context>"), codex_turn(START + 6, "Approved"))
+        self.assertEqual([(at_ms, form) for _, at_ms, form, _ in self.scan()[0]],
+                         [(1, "question"), (3, "reply"), (6, "reply")])
+
+    def test_a_record_of_unexpected_shape_makes_its_file_unreadable(self):
+        good, text = claude_turn(START + 1, "Approve"), {"content": [{"type": "text", "text": 5}]}
+        self.session("claude-code", "good", good)
+        for number, bad in enumerate(({**good, "message": "Approve"}, [good], {**good, "message": text},
+                                      {**good, "timestamp": "never"}, {k: v for k, v in good.items() if k != "timestamp"})):
+            self.session("claude-code", f"bad-{number}", bad)
+        found, _, missing = self.scan()
+        self.assertEqual((found, missing), ([("claude-code:good", 1, "reply", 1)], 5))
+
     def test_injected_records_are_not_the_users(self):
         self.session("claude-code", "a", *(claude_turn(START + n, "Approve", **{flag: True}) for n, flag in
                                            enumerate(("isMeta", "isSidechain", "isCompactSummary"))))
@@ -185,11 +218,21 @@ class CollectTests(unittest.TestCase):
 
     def test_a_missing_index_or_tracker_is_unreadable_not_zero(self):
         with tempfile.TemporaryDirectory() as temp:
-            with patch.object(decisions, "read", return_value=([], {}, {"projects": 0, "unreadable": []})):
+            with patch.object(decisions, "read", return_value=([], {}, {"projects": 1, "unreadable": []})):
                 self.assertEqual(approvals.collect(Path(temp), {}, START, END, UTC)["status"], "unreadable")
             payload = approvals.collect(Path(temp), {"PATH": temp}, START, END, UTC)
             self.assertEqual(payload["status"], "unreadable")
             self.assertIn("tasks", payload["reason"])
+
+    def test_no_readable_project_or_a_killed_worker_is_unreadable_not_zero(self):
+        with tempfile.TemporaryDirectory() as temp:
+            db.open_index(Path(temp)).close()
+            with patch.object(decisions, "read", return_value=([], {}, {"projects": 0, "unreadable": ["demo"]})):
+                payload = approvals.collect(Path(temp), {}, START, END, UTC)
+            self.assertEqual((payload["status"], "demo" in payload["reason"]), ("unreadable", True))
+            with patch.object(decisions, "read", return_value=([], {}, {"projects": 1, "unreadable": []})), \
+                    patch.object(_approval_replies, "scan", side_effect=BrokenExecutor("killed")):
+                self.assertEqual(approvals.collect(Path(temp), {}, START, END, UTC)["status"], "unreadable")
 
 
 if __name__ == "__main__":

@@ -69,14 +69,19 @@ change and `none sampled` credits are not that: obs has no such value.
   day of it. The last line under `changes` says, for each harness, on how many of the last
   30 days a marker is that near; a harness it does not name has none.
 - Take the values once; the spend file is rewritten every two minutes.
-- `approvals` lists candidates, so judge each one under `repeats to judge`: read the request and
-  the one it follows (`tasks show <task>`; `--json` names it in `follows`). It is **avoidable**
-  when the user was asked again for authority over a goal they had already approved, and the
-  request names no new spend, external or live effect, changed goal, new data access or stop the
-  user set. A `New boundary` line is a claim to check, not a verdict. Then read each ref under
-  `approvals no typed decision records` with `session-logs show "<ref>"` and judge the ask before
-  it the same way. Above 15 cases in total, judge the sessions with the most repeats first, stop
-  at 15 and say how many were left. Keep transcript text out of the report and the log.
+- `approvals` lists candidates, so judge each one. For a line under `repeats to judge`, read the
+  request and the accepted one after `follows`: `tasks show` on each of the two tasks, then the
+  decision whose id starts with the eight characters given. For a line under `approvals no typed
+  decision records`, read the ask before it with `session-logs show "<ref>"`. A case is
+  **avoidable** when the user was asked again for authority over a goal they had already approved,
+  and the request names no new spend, external or live effect, changed goal, new data access or
+  stop the user set. First approvals, design and plan reviews, and pushes do not count. A
+  `New boundary` line is a claim to check, not a verdict.
+  Judge at most 15: up to 5 unrecorded ones, newest first, and the rest repeats, from the sessions
+  with the most repeats first (`--json` has every case; pretty output only the newest 20). Say
+  how many were left. The worst chain is the most avoidable cases in one asking session.
+  An `unreadable:` line means some cases may be missing: raise `Unread number` for it and keep the
+  counts. Keep transcript text out of the report and the log.
 
 ## 3. Sort each signal
 
@@ -99,7 +104,7 @@ The signals, and the term to search obs's open tasks with:
 | Repeat approvals | one or more cases judged avoidable | `repeat approval` |
 | Task health | a count more than a fifth above the last review's; never on a first review | none: its rows already are tasks |
 | Failed command | a collection command failed | the command name |
-| Unread number | the `index`, `index runs`, `timers`, `drift`, `spend`, `changes` or `approvals` line has a `?`, `unknown`, `missing` or `unreadable`, and no signal above already reports that view | the command or view it names |
+| Unread number | the `index`, `index runs`, `timers`, `drift`, `spend`, `changes` or `approvals` line, or a line under it, has a `?`, `unknown`, `missing` or `unreadable`, and no signal above already reports that view | the command or view it names |
 
 Give each signal one verdict, testing in this order:
 

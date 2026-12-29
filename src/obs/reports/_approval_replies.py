@@ -42,12 +42,16 @@ class Reply:
         return self.session.split(":", 1)[0]
 
 
+def _injected(text):
+    return text.startswith("# AGENTS.md") or (text.startswith("<") and not text.startswith("<pasted_content"))
+
+
 def approves(text):
     """Whether a human turn is an approval: a short one that opens with it, or one whose last
     line does."""
     text = text.strip()
-    if text.startswith("# AGENTS.md") or (text.startswith("<") and not text.startswith("<pasted_content")):
-        return False    # injected, not typed
+    if _injected(text):
+        return False
     if len(text) <= SHORT:
         return REPLY.match(text) is not None
     last = text.splitlines()[-1].strip()
@@ -61,6 +65,7 @@ def _texts(content):
 
 
 def _codex(line):
+    """The time and form of what one line holds; `turn` is a typed turn that approves nothing."""
     if b'"role":"user"' not in line and b"request_user_input" not in line:
         return None
     record = json.loads(line)
@@ -68,7 +73,10 @@ def _codex(line):
     if record.get("type") != "response_item" or not isinstance(item, dict):
         return None
     if item.get("type") == "message" and item.get("role") == "user":
-        return (record["timestamp"], "reply") if approves(_texts(item.get("content"))) else None
+        text = _texts(item.get("content"))
+        if _injected(text.strip()):
+            return None
+        return record["timestamp"], "reply" if approves(text) else "turn"
     if item.get("type") == "function_call" and item.get("name") in ANSWER_TOOLS \
             and ASKS.search(item.get("arguments") or ""):
         return record["timestamp"], "question"
@@ -104,17 +112,17 @@ def _read(source):
                 if hit is not None:
                     at_ms = int(dt.datetime.fromisoformat(hit[0]).timestamp() * 1000)
                     found.append(Reply(f"{harness}:{session_id}", at_ms, hit[1], path, number))
-    except OSError:
-        return None
-    return found
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None     # gone, or a record is not in the shape the harness wrote until now
+    return _merged(found)
 
 
 def _merged(found):
     """A Codex question is answered by the next typed turn: when that is an approval, the two
     are one."""
     return [reply for reply, after in zip(found, [*found[1:], None])
-            if not (reply.harness == "codex" and reply.form == "question"
-                    and after is not None and after.form == "reply")]
+            if reply.form != "turn" and not (reply.harness == "codex" and reply.form == "question"
+                                             and after is not None and after.form == "reply")]
 
 
 def scan(conn, start_ms, end_ms):
@@ -126,7 +134,7 @@ def scan(conn, start_ms, end_ms):
         results = list(pool.map(_read, jobs, chunksize=8))
     seen, replies = set(), []
     for found in results:
-        for reply in _merged(found or []):
+        for reply in found or ():
             # A resumed or copied transcript repeats earlier records under a new session.
             key = reply.harness, reply.at_ms, reply.form
             if start_ms <= reply.at_ms < end_ms and key not in seen:

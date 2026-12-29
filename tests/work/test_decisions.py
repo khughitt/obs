@@ -107,6 +107,18 @@ class DecisionTests(unittest.TestCase):
         self.record("demo-00000b", decision(3, at(3)), source="demo-0000ff")
         self.assertEqual(self.repeats(), [])
 
+    def test_a_later_drop_leaves_an_earlier_repeat(self):
+        self.record("demo-00000a", decision(1, at(1)), resolution(2, 1, at(2)), source="demo-0000ff",
+                    status="dropped", closed=at(4))
+        self.record("demo-00000b", decision(3, at(3)), decision(4, at(5)), source="demo-0000ff")
+        self.assertEqual(self.repeats(), [entry_id(3)])
+
+    def test_related_tasks_in_other_projects_count_and_end_like_its_own(self):
+        self.project("next")
+        self.record("next-0000ff", decision(1, at(1)), resolution(2, 1, at(2)), closed=at(4), status="done")
+        self.record("demo-00000a", decision(3, at(3)), decision(4, at(5)), source="next-0000ff")
+        self.assertEqual(self.repeats(), [entry_id(3)])
+
     def test_a_moved_tasks_old_copy_does_not_count_twice(self):
         self.project("next")
         self.record("next-00000a", decision(1, at(1)), resolution(2, 1, at(2)))
@@ -121,6 +133,12 @@ class DecisionTests(unittest.TestCase):
         requests, coverage = self.read()
         self.assertEqual([r.task for r in requests], ["demo-00000b"])
         self.assertEqual(coverage["unreadable"], ["demo-00000a", "gone"])
+
+    def test_a_directory_that_cannot_be_listed_is_not_an_empty_project(self):
+        self.project("shut")
+        (self.root / "shut" / "tasks").chmod(0)
+        self.addCleanup((self.root / "shut" / "tasks").chmod, 0o700)
+        self.assertEqual(self.read()[1], {"projects": 1, "unreadable": ["shut"]})
 
 
 if __name__ == "__main__":

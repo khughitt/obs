@@ -379,13 +379,14 @@ def _approvals(found):
     lines = [f"approvals: ok, {coverage['projects']} projects, this host's transcripts, no transcripts read for "
              f"{', '.join(coverage['typed_only'])}"]
     if coverage['unreadable'] or coverage['transcripts_unreadable']:
-        lines.append(f"  not read: {', '.join(coverage['unreadable']) or 'no records'}; "
+        lines.append(f"  unreadable: {', '.join(coverage['unreadable']) or 'no records'}; "
                      f"{coverage['transcripts_unreadable']} transcripts")
     lines += ['  ' + line for line in table([{title: row[key] for key, title in APPROVAL_COLUMNS}
-                                             for row in found['weeks']]).splitlines()]
+                                             for row in found['baseline'] + found['weeks']]).splitlines()]
     lines += [f"  {_utc(change['at_ms'])} UTC: {change['text']}" for change in found['changes']]
     lines += _latest('repeats to judge (UTC)', found['repeats'], lambda row: (
-        f"{_utc(row['asked_ms'])} {row['session']} {row['task']} {row['outcome']}, "
+        f"{_utc(row['asked_ms'])} {row['session']} {row['task']} {row['decision'][:8]}, "
+        f"follows {row['follows_task']} {row['follows'][:8]}: {row['outcome']}, "
         + ('no answer yet' if row['elapsed_min'] is None else f"{row['elapsed_min']} min elapsed")
         + f", boundary {row['boundary'] or 'not named'}"))
     return lines + _latest('approvals no typed decision records (UTC)', found['unrecorded'], lambda row: (

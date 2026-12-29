@@ -94,12 +94,13 @@ def read(env):
     """Every typed decision by ask time, the tasks they name, and what could not be read."""
     requests, tasks, unreadable, projects = {}, {}, [], 0
     for prefix, (records, _) in sorted(task_records.layouts(env).items()):
-        directory = records / "tasks"
-        if not directory.is_dir():
+        try:
+            paths = sorted(path for path in (records / "tasks").iterdir() if path.suffix == ".md")
+        except OSError:
             unreadable.append(prefix)
             continue
         projects += 1
-        for path in sorted(directory.glob("*.md")):
+        for path in paths:
             try:
                 task, found = _record(path.stem, path.read_text(encoding="utf-8"))
             except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -114,6 +115,11 @@ def read(env):
     return ordered, tasks, {"projects": projects, "unreadable": unreadable}
 
 
+def _gone(task, at_ms):
+    """Whether the task had been dropped or moved by then; one with no closing time always was."""
+    return task.dropped and (task.closed_ms is None or task.closed_ms <= at_ms)
+
+
 def _same_work(task_id, other_id, tasks):
     source, other = tasks[task_id].source, tasks[other_id].source
     return other == task_id or source == other_id or (source is not None and source == other)
@@ -125,7 +131,8 @@ def mark_repeats(requests, tasks):
     The rule is the tracker's own refusal (tasks `src/decisions/repeat.rs`), applied as of the
     ask: the same work is the task, the task its `source` names, and the tasks filed from either.
     A later decline ends an acceptance, and so does the close of the source task. Reviews of a
-    spec or plan and withdrawn requests neither repeat nor stand."""
+    spec or plan and withdrawn requests neither repeat nor stand. It differs from the tracker
+    twice: it sees related tasks in every project, and an unanswered request does not count."""
     runs = [r for r in requests if r.kind == "approval" and not r.design and r.outcome != "withdraw"]
     for request in runs:
         source = tasks.get(tasks[request.task].source)
@@ -134,6 +141,7 @@ def mark_repeats(requests, tasks):
             prior for prior in runs
             if prior.answered_ms is not None and prior.answered_ms <= request.asked_ms and prior is not request
             and (prior.task == request.task
-                 or not expired and not tasks[prior.task].dropped and _same_work(request.task, prior.task, tasks))]
+                 or not expired and not _gone(tasks[prior.task], request.asked_ms)
+                 and _same_work(request.task, prior.task, tasks))]
         latest = max(answered, key=lambda prior: prior.answered_ms, default=None)
         request.repeats = latest.id if latest is not None and latest.outcome == "accept" else None
